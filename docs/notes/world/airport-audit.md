@@ -20,7 +20,7 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 | # | Finding | Kind | Where | Size | Sure |
 |---|---|---|---|---|---|
 | 1 | **The published London has no airport.** `regions/london` on the owner's PC (Dec 23) holds no `airport_site_CYXU.json`, so a normal launch has no terminal, flights or traffic there. A build of Dec 25 with that file lies in `E:/UnitSportSwitzerland/scratch/2600/london` (898 leaves, published 490). To do: check that build, then publish it with the undoable script of PR 3188. The owner's word is needed; the server needs the same map | missing | `src/Terrain/LocalChunkSource.cs:182`; the folders' lists | S | read |
-| 2 | **Driving on the apron gets no reaction**, against the owner's own line in the plan (`airports.md:27`). The guards skip whoever sits in a vehicle; a call comes only when somebody blocks an aircraft's way for a while, crashes or an aircraft is in trouble | missing | `Guards/World/AirportGuards.cs:90`, `Ramp/AirCall.cs:13`, `Ramp/World/AirCalls.cs:95-101` | S-M | read |
+| 2 | ~~**Driving on the apron gets no reaction**, against the owner's own line in the plan (`airports.md:27`). The guards skip whoever sits in a vehicle; a call comes only when somebody blocks an aircraft's way for a while, crashes or an aircraft is in trouble~~ done, #3264 | missing | `Guards/World/AirportGuards.cs:90`, `Ramp/AirCall.cs:13`, `Ramp/World/AirCalls.cs:95-101` | S-M | read |
 | 3 | **A rented car loses its lock when the renter parks it and logs out.** The old node still has the name when the car is put back in the same call, so it gets a new one (`veh_r_…`); the rental finds its car by name only. Anybody may then drive it, and the record points at nothing | server | `src/Vehicles/VehicleManager.cs:102, 509-519`, `Rental/World/RentalDesks.cs:218` | S | read; run: `airportstaycheck` with a logout |
 | 4 | **The same when a car is parked through its passengers**: `ParkFor` names it anew without `Kept`. And a driver who drops out alone seems to leave no car at all (every vehicle, not only rentals) | server | `VehicleManager.cs:373`, `src/Vehicles/PassengerService.cs:364, 412-415` | S | read; the second half: run, disconnect at the wheel |
 | 5 | **Guards do not know a pilot on a server.** Crew is whoever's `Vehicle` is a `Flyer`, and that is set only on the player's own machine; a pilot who gets out on the stand counts as an intruder. `KnockedOut` is never true there either. The replicated `Ride` would do | server | `Guards/World/AirportGuards.cs:86, 90`, `src/Player/FootPlayer.cs:932, 1067` | S | read; run: land, get out, stand on the apron |
@@ -71,9 +71,9 @@ No hard dead end was found on the way to the seat. The weak ends are few flights
 |---|---|---|---|---|---|
 | 36 | ~~**Parked aircraft pile up: #3168's fault in #422's aircraft.** A stand is filled again 5 min after its aircraft was taken, and the containers keep the one left elsewhere for ever; offline the clean-up takes it. #3168's rule fits ("stays empty while one is about")~~ done, #3281 | server | `src/World/AirportStands.cs:188-199`, `src/World/ObjectContainers.cs:122` | S-M | read; run: `--standrespawn 10` with containers |
 | 37 | ~~**After a restart a stand is filled without looking whether something stands there**~~ done, #3281 | server | `src/World/AirportStands.cs:198` | S, with 36 | read; run: park on an empty stand, restart |
-| 38 | **A dropped player's bag goes round the belt for everybody** until the server stops; the owner loses nothing | server | `Passenger/World/AirPassengers.Server.cs:145, 302, 314` | S | read |
-| 39 | **Who comes near after a follow-me car or salute was called does not see it**: `Led` goes to those near at that moment and to who joins | server | `Ramp/World/AirCalls.cs:183, 228` | S | read |
-| 40 | **A changed client can have its weapons back airside**: `Down` returns all without asking whether the player is down | server | `Passenger/World/AirPassengers.Server.cs:166-168` | S | read |
+| 38 | ~~**A dropped player's bag goes round the belt for everybody** until the server stops; the owner loses nothing~~ settled by #3230 | server | `Passenger/World/AirPassengers.Server.cs:145, 302, 314` | S | read |
+| 39 | ~~**Who comes near after a follow-me car or salute was called does not see it**: `Led` goes to those near at that moment and to who joins~~ settled by #3230 | server | `Ramp/World/AirCalls.cs:183, 228` | S | read |
+| 40 | ~~**A changed client can have its weapons back airside**: `Down` returns all without asking whether the player is down~~ settled by #3230: weapons come back only where the server sees the body lie | server | `Passenger/World/AirPassengers.Server.cs:166-168` | S | read |
 | 41 | **An airport in a second server region is half there for bots**: traffic, ramp and street side exist once, in the main frame | server | `src/Core/ServerWorld.cs:225, 232, 350` | M-L | once; run: `--bots` at two far airports |
 | 42 | **"Airport flights: real / game time" does nothing in a hosted or joined game**, and says nothing | server | `src/Ui/SettingsScreen.cs:297`, `src/Net/HostedServer.cs:78` | S | once |
 | 43 | ~~**Each machine works out the winter season from its own date**~~ done, #3281 | server | `Ramp/World/AirfieldSky.cs:30` | S | once |
@@ -88,7 +88,7 @@ or 41, nor the cabin's passengers and the road signs. Cheapest cover: `container
 | 1 Network | mostly | no test that every stand of the real YXU reaches every runway, the build only warns; YXU's runways 45 m wide against 61 m published (44) |
 | 2 Terminals | done in the test world | a walk at the real YXU was not found; storeys are in open PRs |
 | 3 to 7 Flights, traffic, airfield, information, people | done | the rows above |
-| 8 Bridges, boarding | partly | 45, 46 |
+| 8 Bridges, boarding | partly | 45 |
 | 9 Passenger | partly | 2, 12, 13, 31 |
 | 10 Ramp | partly | 47, 48 |
 | 11 Tower, 12 types and airlines | done | cabins: 12 |
@@ -102,7 +102,7 @@ or 41, nor the cabin's passengers and the road signs. Cheapest cover: `container
 |---|---|---|---|---|---|
 | 44 | YXU's runways are 16 m too narrow | weak | `airports.md`, its table | S, once a source is agreed | once |
 | 45 | No docking lights for a player's aircraft | missing | `airport-jet-bridges.md:63` | M | once |
-| 46 | About half of Geneva's mapped jet bridges are not built (8 of 15; Zurich 42 of 52) | weak | `airport-jet-bridges.md`, "Not there" | M | once; run: `Each_starts_over_its_apron`, after PR 3185 |
+| 46 | ~~About half of Geneva's mapped jet bridges are not built (8 of 15; Zurich 42 of 52)~~ done, #3346: 17 of 17 stands; Zurich 49 of 68, the others with a reason | weak | `airport-jet-bridges.md`, "Not there" | M | once; run: `Each_starts_over_its_apron`, after PR 3185 |
 | 47 | The cleaners are one man standing by a van; nobody goes aboard | weak | `Ramp/RampCrew.cs:224` | S-M | read |
 | 48 | A ploughed runway looks as before | weak | PR 3040's own list | M | once; run: `--airrampshots --sights Plough` |
 | 49 | The Skymetro and Geneva's underground links are one cabin that puts its riders into its twin: no vehicle, platform or tunnel. `LevelsBelow` is written and never read | weak | `Building/AirportTerminals.Shuttles.cs`, `Terminal/TerminalShuttle.cs` | L | once |

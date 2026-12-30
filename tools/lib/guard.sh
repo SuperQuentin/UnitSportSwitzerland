@@ -4,7 +4,7 @@
 #   guard_ram_cap_mb                   the most RAM this machine can ever free for a run: total less the
 #                                      floor and GUARD_RAM_RESERVE_MB (the OS, the desktop and the editors, total/4,
 #                                      at least 3 GB; 32 GB: about 22 GB)
-#   guard_lock [max_wait_s] [max_hold_s]  take a slot of the machine-wide heavy-run lock (GUARD_SLOTS of them,
+#   guard_lock [max_wait_s] [max_hold_s]  ("" waits GUARD_WAIT, 12 h) take a slot of the machine-wide heavy-run lock (GUARD_SLOTS of them,
 #                                      #1008), queueing when all are held; sets GUARD_SLOT (0..);
 #                                      max_hold_s (default 3600) is how long you may keep it. First come,
 #                                      first served (#2280): see "Queue" below. A slot a parent process
@@ -55,7 +55,8 @@
 #                                      `guard_watch $$` is safe: the script's children go, then the
 #                                      script gets a TERM (exit 143, traps run), never a silent exit 0.
 # RAM watchdog: free RAM is read every GUARD_MEM_EVERY (2) s from /proc/meminfo (Git Bash maps it
-# to Windows' free physical memory, ~30 ms); under GUARD_MIN_FREE_MB (1500) the run is killed
+# to Windows' free physical memory, ~30 ms); under GUARD_MIN_FREE_MB (1500) for GUARD_FLOOR_GRACE (20) s, or
+# GUARD_FLOOR_HARD (500) MB under it at once, the run is killed
 # before Windows or WSL run out of memory and take everything else down with them.
 # Memory cap: every GUARD_MAX_EVERY (10) s guard_run sums its run's memory (macOS: the footprint, compressed
 # and swapped pages too; Linux: resident) and kills it over GUARD_MAX_MB (10240). On macOS free pages hide a
@@ -215,8 +216,24 @@ GUARD_POLL=${GUARD_POLL:-10}
 GUARD_BEAT=${GUARD_BEAT:-10}
 GUARD_STALE=${GUARD_STALE:-45}
 GUARD_TICKET_STALE=${GUARD_TICKET_STALE:-300}
+GUARD_WAIT=${GUARD_WAIT:-43200}   # the longest wait in a queue, s: one whose process died is taken out anyway, a live one keeps its place
 GUARD_MIN_FREE_MB=${GUARD_MIN_FREE_MB:-1500}
+GUARD_QUEUED_MB=${GUARD_QUEUED_MB:-1000}   # a run that only waits in a queue is killed at the floor only above this
 GUARD_MEM_EVERY=${GUARD_MEM_EVERY:-2}
+# One reading under the floor stopped a run that had queued for hours (#3458): 397 stops in the three days to Dec 29 2026, 43 % within
+# 100 MB of the floor and 75 % within 250, while the free RAM swings by up to 2 GB in 5 s. So it has to stay low, or fall well under it.
+GUARD_FLOOR_GRACE=${GUARD_FLOOR_GRACE:-20} GUARD_FLOOR_HARD=${GUARD_FLOOR_HARD:-500}
+_guard_low_at= _guard_low_mb=
+# whether $1 MB free under the floor $2 stops the caller's run now, for watchdogs that ask every few s; a dip it got through into $4 (a log)
+_guard_low() { # <MB free> <floor> <s it may last> [log]
+  if [ "$1" -ge "$2" ]; then
+    [ -n "$_guard_low_at" ] && [ -n "${4:-}" ] && echo "[guard] under the floor of $2 MB for $(( SECONDS - _guard_low_at )) s, $_guard_low_mb MB at the lowest: the run went on" >> "$4"
+    _guard_low_at=; return 1
+  fi
+  [ -n "$_guard_low_at" ] || _guard_low_at=$SECONDS _guard_low_mb=$1
+  [ "$1" -lt "$_guard_low_mb" ] && _guard_low_mb=$1
+  [ "$1" -lt $(( $2 - GUARD_FLOOR_HARD )) ] || [ $(( SECONDS - _guard_low_at )) -ge "$3" ]
+}
 GUARD_MAX_MB=${GUARD_MAX_MB:-10240}
 GUARD_MAX_EVERY=${GUARD_MAX_EVERY:-10}
 _guard_have_lock=0
@@ -768,15 +785,17 @@ _guard_small_watch() {
 }
 
 # the memory of a hold in whole MB: every process under its owner. On Windows the shells' children, then theirs as
-# Windows sees them (the real Godot under its _console.exe); a child is younger than its parent, or the PID is reused
-_guard_hold_mb() {
-  _guard_windows || { _guard_mem_mb "$1"; return; }
-  local p w wins=
+# Windows sees them (the real Godot under its _console.exe); a child is younger than its parent, or the PID is reused.
+# With a second argument the shared compiler server too: a game build's memory is there, under nobody (#3433)
+_guard_hold_mb() { # <pid> [compiler]
+  local p w= wins= server=
+  _guard_windows || { p=$(_guard_mem_mb "$1"); [ -n "${2:-}" ] && w=$(_guard_compiler_mb); echo $(( ${p:-0} + ${w:-0} )); return; }
   for p in $(_guard_tree "$1"); do w=; read -r w < "/proc/$p/winpid"; [ -n "$w" ] && wins="$wins,$w"; done 2>/dev/null
   [ -n "$wins" ] || { echo 0; return; }
+  [ -n "${2:-}" ] && server="foreach (\$p in Get-CimInstance Win32_Process -Filter \"(Name='dotnet.exe' or Name='VBCSCompiler.exe') and CommandLine like '%VBCSCompiler%'\") { \$q.Enqueue([int]\$p.ProcessId) }"
   powershell -NoProfile -NonInteractive -c "\$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,WorkingSetSize,CreationDate
     \$by = @{}; \$kids = @{}; foreach (\$p in \$all) { \$by[[int]\$p.ProcessId] = \$p; \$k = [int]\$p.ParentProcessId; if (-not \$kids[\$k]) { \$kids[\$k] = @() }; \$kids[\$k] += \$p }
-    \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue; foreach (\$i in ${wins#,}) { \$q.Enqueue([int]\$i) }
+    \$seen = @{}; \$sum = 0; \$q = New-Object Collections.Queue; foreach (\$i in ${wins#,}) { \$q.Enqueue([int]\$i) }; $server
     while (\$q.Count) { \$i = \$q.Dequeue(); \$p = \$by[\$i]; if (\$seen[\$i] -or -not \$p) { continue }; \$seen[\$i] = 1; \$sum += \$p.WorkingSetSize
       foreach (\$c in \$kids[\$i]) { if (\$c -and \$c.CreationDate -ge \$p.CreationDate) { \$q.Enqueue([int]\$c.ProcessId) } } }
     [int](\$sum / 1MB)" 2>/dev/null | tr -dc '0-9'
@@ -800,6 +819,30 @@ _guard_small_over_into() {
 # child it starts. Call it as a plain command, never in $(...): that would be another subshell.
 _guard_self_pid() { if [ -n "${BASHPID:-}" ]; then echo "$BASHPID"; else sh -c 'echo $PPID'; fi; }
 _guard_my_pid=
+
+# A job that only waits (its turn, RAM, the end of a video game) says so to every guard_run above it (#3416): with 15 builds
+# waiting, a build's guard_run killed it at the RAM floor while it queued, which freed nothing and lost its place, three times
+# in a morning. GUARD_QUEUE_MARKS holds those runs' marks, one per line; the waiter's file is <mark>.q.<its PID>, so one that
+# died says nothing. _guard_keep_queued=1: between two waits of one job it still counts as waiting.
+_guard_keep_queued=
+_guard_queue_marks() { # on|off
+  [ -n "${GUARD_QUEUE_MARKS:-}" ] || return 0
+  local m me=${BASHPID:-}
+  [ -n "$me" ] || me=$(exec sh -c 'echo $PPID')
+  while IFS= read -r m; do
+    [ -n "$m" ] || continue
+    if [ "$1" = on ]; then : > "$m.q.$me"; else rm -f "$m.q.$me"; fi
+  done 2>/dev/null <<< "$GUARD_QUEUE_MARKS"
+  return 0
+}
+_guard_queued() { _guard_queue_marks on; }
+_guard_unqueued() { [ -n "$_guard_keep_queued" ] || _guard_queue_marks off; }
+# true when something under the run with this mark waits
+_guard_is_queued() {
+  local f
+  for f in "$1".q.*; do [ -e "$f" ] && kill -0 "${f##*.}" 2>/dev/null && return 0; done
+  return 1
+}
 
 # Gaming guard (#2611, docs/notes/general/gaming-guard.md): the Windows service that shrinks the project's use of the
 # machine while a person plays writes what it allows to $GUARD_GAME_DIR/state. guard_game_into sets GUARD_GAME (the
@@ -855,6 +898,12 @@ _guard_checkout_into() {
 _guard_game_wait() {
   guard_game_into
   [ -n "$GUARD_GAME" ] || return 0
+  _guard_queued
+  local rc=0; _guard_game_wait_for "$1" || rc=$?
+  _guard_unqueued
+  return $rc
+}
+_guard_game_wait_for() {
   local waited=0 max=${GUARD_GAME_WAIT:-3600} ok
   _guard_checkout_into
   while [ -n "$GUARD_GAME" ]; do
@@ -888,7 +937,7 @@ _guard_game_stopped() {
 }
 
 guard_lock() {
-  local max=${1:-3600} hold=${2:-3600} waited=0 told=0 s what=${GUARD_WHAT:-$0 $*}
+  local max=${1:-$GUARD_WAIT} hold=${2:-3600} waited=0 told=0 s what=${GUARD_WHAT:-$0 $*}
   if _guard_held_above; then
     export GUARD_SLOT GUARD_LOCK_HELD=${GUARD_LOCK_HELD:-nested}
     echo "[guard] heavy-run slot $GUARD_SLOT is held by PID $(_guard_lock_pid), a parent of this one: running under it" >&2
@@ -897,22 +946,23 @@ guard_lock() {
   _guard_game_wait lock || return 1   # before the queue: a waiter for a game must not block the others behind it
   [ "${GUARD_SMALL:-0}" = 1 ] && hold=$(_guard_small_hold)
   _guard_ticket_new "$what" "$hold"
+  _guard_queued
   while :; do
     _guard_try_slots "$what" "$hold" && break
     if [ -n "${_guard_moves:-}" ]; then   # a small build in the game's lane while a person plays: is the game over?
       GUARD_GAME_DIR=$_guard_moves guard_game_into
-      [ -n "$GUARD_GAME" ] || { _guard_ticket_drop; return 76; }
+      [ -n "$GUARD_GAME" ] || { _guard_ticket_drop; _guard_unqueued; return 76; }
     fi
-    [ -n "${_guard_leave:-}" ] && [ -e "$_guard_leave" ] && { _guard_ticket_drop; return 76; }   # guard_tests_now
+    [ -n "${_guard_leave:-}" ] && [ -e "$_guard_leave" ] && { _guard_ticket_drop; _guard_unqueued; return 76; }   # guard_tests_now
     if [ "$waited" -ge "$max" ]; then
       echo "[guard] all $GUARD_SLOTS heavy-run slots still held after ${waited}s: $(guard_status | head -1)" >&2
-      _guard_ticket_drop
+      _guard_ticket_drop; _guard_unqueued
       return 1
     fi
     [ "$waited" -ge "$told" ] && { guard_status >&2; [ "$told" = 0 ] && _guard_small_hint >&2; told=$(( waited + 600 )); }
     sleep "$_guard_nap"; waited=$(( waited + _guard_nap ))
   done
-  _guard_ticket_drop
+  _guard_ticket_drop; _guard_unqueued
   GUARD_SLOT=$s
   export GUARD_SLOT
   _guard_self_pid > "$GUARD_LOCK_DIR/pid"
@@ -1025,8 +1075,14 @@ guard_nap() { sleep "$1"; }
 # whose command names a Godot binary takes it: builds, dotnet test and tool exes do not.
 GUARD_AUTO_LOCK=${GUARD_AUTO_LOCK:-1}
 _guard_auto_lock() {
+  _guard_queued
+  local rc=0; _guard_auto_lock_take "$@" || rc=$?
+  _guard_unqueued
+  return $rc
+}
+_guard_auto_lock_take() {
   [ "$GUARD_AUTO_LOCK" = 1 ] && [ "$_guard_have_lock" != 1 ] && [ -z "${GUARD_LOCK_HELD:-}" ] || return 0
-  local a godot=0 owner=$$ pid s waited=0 told=0 max=${GUARD_AUTO_LOCK_WAIT:-3600} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
+  local a godot=0 owner=$$ pid s waited=0 told=0 max=${GUARD_AUTO_LOCK_WAIT:-$GUARD_WAIT} owner_beat quick=0 hold what=${GUARD_WHAT:-auto: $0}
   for a; do [[ "${a##*/}" == *[Gg][Oo][Dd][Oo][Tt]* ]] && { godot=1; break; }; done
   [ "$godot" = 1 ] || return 0
   # a parent holds a slot (#2280): run under it
@@ -1072,8 +1128,10 @@ _guard_auto_lock() {
 
 # A run that waited 85 min for the slot, then died at startup on the RAM floor, lost it all (#2280): the
 # first run of a hold waits for its need with the slot kept (the heartbeat goes on, nobody jumps in), and
-# gives up with a message, never half-way. Once per hold: a two-client script's clients start beside a server
-# already using what was waited for. The hold is the slot's pid and started time, written to `<slot>.ram`
+# gives up with a message, never half-way. A two-client script's clients do not wait: they start beside a server
+# already using what was waited for. But a later launch with nothing of the hold running does (#3446): what the one before it
+# gave back is gone by then, 5 of 9 stops at the floor one afternoon. Then it starts anyway, after GUARD_LATER_WAIT s, or
+# GUARD_LATER_MAX in all its hold (`<slot>.later`): never worse than unchecked. The hold is the slot's pid and started time, written to `<slot>.ram`
 # beside the lock dir, never in it (code from before #2305 drops a slot with `rmdir`, which a file it does not
 # know about defeats), and a marker another hold left is just not this hold's. Without a slot (test.sh admits
 # its jobs by RAM itself) or with GUARD_NEED_MB=0 there is no wait.
@@ -1082,23 +1140,29 @@ _guard_auto_lock() {
 # floor (186 times by 10:45 on Dec 28 2026). `<slot>.need` holds "pid started asked MB let-in"; it counts for GUARD_GROW_S
 # from when the job asked, then from when it was let in: later its use shows in the free RAM, or it never needs it. Only
 # who asked earlier counts, so no two wait for each other, and a job's own parent never does.
+# The game's build goes first (#3420): its one slot stood idle more than half of its time, 22 builds behind it, since who had
+# waited for RAM longer took what the build before it had just given back. It counts for whoever asked in the last
+# GUARD_GROW_S (then for them as before, so they are held up 5 min at most), and counts itself only those let in.
 GUARD_GROW_S=${GUARD_GROW_S:-300}
 _guard_promise() { # <slot dir> <pid started> <asked> <MB> <let in: a time, or 0>
   printf '%s %s %s %s\n' "$2" "$3" "$4" "$5" > "$1.need" 2>/dev/null
 }
-_guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out], the MB into GUARD_GROWTH
-  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain=
+_guard_growth_into() { # <my slot dir> <when I asked>, the MB into GUARD_GROWTH
+  local b=${BUILD_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-build.lock} t=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock} f dir pid started asked mb in cur p n=0 chain= server
   GUARD_GROWTH=0
   [ "$GUARD_GROW_S" -gt 0 ] 2>/dev/null || return 0
-  for f in "$_guard_heavy_base".need "$_guard_heavy_base".*.need "$b".need "${b%.lock}-small.lock".need "${b%.lock}-small.lock".*.need "$t".need "${t%.lock}-now.lock".need; do
+  for f in "$_guard_heavy_base".need "$_guard_heavy_base".*.need "$b".need "${b%.lock}-small.lock".need "${b%.lock}-small.lock".*.need "$t".need "${t%.lock}-short.lock".need "${t%.lock}-now.lock".need; do
     dir=${f%.need}
     [ -s "$f" ] && [ "$dir" != "$1" ] || continue
-    [ -n "${3:-}" ] && [[ $dir == "$3" || $dir == "$3".* ]] && continue
     read -r pid started asked mb in < "$f" 2>/dev/null
     [ -n "${in:-}" ] || continue
     _guard_now_into
-    [ $(( _guard_now - (in > asked ? in : asked) )) -lt "$GUARD_GROW_S" ] || continue
-    [ "$asked" -lt "$2" ] || { [ "$asked" = "$2" ] && [[ $dir < $1 ]]; } || continue
+    # (its claim lasts as long as it waits: one waited 625 s, and after 300 the others took what came free)
+    if [ "$dir" = "$b" ] && [ "$in" = 0 ] && [ $(( _guard_now - $2 )) -lt "$GUARD_GROW_S" ]; then :
+    elif [ $(( _guard_now - (in > asked ? in : asked) )) -ge "$GUARD_GROW_S" ]; then continue
+    elif [ "$1" = "$b" ]; then [ "$in" -gt 0 ] || continue
+    elif [ "$dir" = "$b" ] && [ $(( _guard_now - $2 )) -lt "$GUARD_GROW_S" ]; then :
+    else [ "$asked" -lt "$2" ] || { [ "$asked" = "$2" ] && [[ $dir < $1 ]]; } || continue; fi
     cur=; { read -r cur < "$dir/pid"; } 2>/dev/null
     [ "$cur" = "$pid" ] && kill -0 "$pid" 2>/dev/null || continue
     _guard_fields_into "$dir/info"; [ "$_guard_f_started" = "$started" ] || continue
@@ -1107,21 +1171,53 @@ _guard_growth_into() { # <my slot dir> <when I asked> [a lock base to leave out]
       while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 )); done
     fi
     [[ $chain == *" $pid "* ]] && continue
-    [ "$in" -gt 0 ] && { cur=$(_guard_hold_mb "$pid"); mb=$(( mb - ${cur:-0} )); }
+    # (the game's compiler is a server beside its build: 200 MB of its 5000 counted as used, the rest twice, #3433)
+    [ "$in" -gt 0 ] && { server=; [ "$dir" = "$b" ] && server=compiler; cur=$(_guard_hold_mb "$pid" $server); mb=$(( mb - ${cur:-0} )); }
     [ "$mb" -gt 0 ] && GUARD_GROWTH=$(( GUARD_GROWTH + mb ))
   done
   return 0
 }
 
+GUARD_LATER_WAIT=${GUARD_LATER_WAIT:-300} GUARD_LATER_MAX=${GUARD_LATER_MAX:-600}
+# true when a program of this hold runs beside this launch: anything under its owner but shells, text tools and what this one
+# runs in, seen twice, 1 s apart (the heartbeat's own date and touch are gone by then; on a busy PC they are not: nothing of Git Bash's own counts)
+_guard_hold_runs() { # <the hold's pid>
+  local p=${BASHPID:-$$} n=0 chain=" " name seen=
+  while [ "${p:-0}" -gt 1 ] && [ "$n" -lt 64 ]; do chain="$chain$p "; _guard_ppid_into "$p"; p=$_guard_ppid_of; n=$(( n + 1 )); done
+  for p in $(_guard_tree "$1"); do
+    [[ $chain == *" $p "* ]] && continue
+    name=$(cat "/proc/$p/exename" 2>/dev/null || cat "/proc/$p/comm" 2>/dev/null || ps -o comm= -p "$p" 2>/dev/null)
+    [[ $name == /usr/bin/* || $name == /bin/* || $name == /mingw* ]] && continue
+    name=${name##*/}
+    case ${name%.exe} in ''|bash|sh|sleep|ps|awk|gawk|cat|tee|grep|sed|tail|head|tr|cut|date|touch|powershell) ;; *) seen="$seen $p" ;; esac
+  done
+  [ -n "$seen" ] || return 1
+  sleep 1
+  for p in $seen; do kill -0 "$p" 2>/dev/null && return 0; done
+  return 1
+}
 _guard_need_wait() {
-  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap
+  _guard_queued
+  local rc=0; _guard_need_wait_for "$1" || rc=$?
+  _guard_unqueued
+  return $rc
+}
+_guard_need_wait_for() {
+  local log=$1 need=${GUARD_NEED_MB:-4000} max=${GUARD_NEED_WAIT:-600} dir hold waited=0 cap small=0 asked mb nap later=0 spent=0 was=
   _guard_in_small && { small=1; _guard_small_limits_into; need=$(( _guard_small_mb + GUARD_SMALL_FLOOR_MB )); }
   [ "$need" -gt 0 ] 2>/dev/null || return 0
   [ "$_guard_have_lock" = 1 ] || [ -n "${GUARD_LOCK_HELD:-}" ] || return 0
   dir=$(_guard_slot_dir "${GUARD_SLOT:-0}")
   hold="$(cat "$dir/pid" 2>/dev/null) $(sed -n 's/^started=//p' "$dir/info" 2>/dev/null)"
   [ "$hold" != " " ] || return 0
-  [ "$(cat "$dir.ram" 2>/dev/null)" = "$hold" ] && return 0
+  if [ "$(cat "$dir.ram" 2>/dev/null)" = "$hold" ]; then
+    [ "$small" = 1 ] && return 0   # (its time already counts)
+    _guard_hold_runs "${hold%% *}" && return 0
+    later=1; { read -r spent was < "$dir.later"; } 2>/dev/null
+    [ "$was" = "$hold" ] || spent=0
+    [ "$max" -gt "$GUARD_LATER_WAIT" ] && max=$GUARD_LATER_WAIT
+    [ "$max" -gt $(( GUARD_LATER_MAX - spent )) ] && max=$(( GUARD_LATER_MAX - spent ))
+  fi
   cap=$(guard_ram_cap_mb)
   [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   mb=$need; [ "$small" = 1 ] && mb=$_guard_small_mb
@@ -1131,7 +1227,9 @@ _guard_need_wait() {
     _guard_free_into; GUARD_GROWTH=0 nap=$GUARD_POLL
     # (what the others still take is asked of every process on the machine: only when the rest is there, and half as often)
     [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$dir" "$asked"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
-    if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ]; then
+    if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ] || { [ "$later" = 1 ] && [ "$waited" -ge "$max" ]; }; then
+      [ "$later" = 1 ] && [ "$waited" -gt 0 ] && { { echo "$(( spent + waited )) $hold" > "$dir.later"; } 2>/dev/null
+        echo "[guard] a later launch of this slot starts after ${waited}s, ${GUARD_FREE} MB free, ${GUARD_GROWTH} of it for jobs that just started (it asked for ${need})" | tee -a "$log" >&2; }
       echo "$hold" > "$dir.ram" 2>/dev/null
       _guard_now_into; _guard_promise "$dir" "$hold" "$asked" "$mb" "$_guard_now"
       [ "$small" = 1 ] && date +%s > "$dir.from"   # a small job's time counts from here, not from the wait
@@ -1170,8 +1268,9 @@ _guard_import_copied() { # <the run's arguments>
 # $GUARD_GEN0 (hex) to allocate before .NET collects its young objects: every few MB cost an Earth launch 99 s of standing
 # still, 51 with this, for 7 % less CPU and a lower peak. "tests", a dotnet test, runs on $GUARD_TEST_CORES processors: the unit
 # suite keeps 3 busy on average, but with a thread a processor it held 2.6 GB and left the queued games a tenth of what it got.
-# Last and at low priority unless somebody waits for them (guard_tests, #3379).
-GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4}
+# Last and at low priority unless somebody waits for them (guard_tests, #3379). They collect their garbage closer
+# ($GUARD_TEST_CONSERVE, #3463): the whole suite peaks at 2.1 GB instead of 3.6, for 8 % more CPU.
+GUARD_GEN0=${GUARD_GEN0:-10000000} GUARD_TEST_CORES=${GUARD_TEST_CORES:-4} GUARD_TEST_CONSERVE=${GUARD_TEST_CONSERVE:-7}
 _guard_run_kind_into() {
   local a
   _guard_run_kind=
@@ -1213,10 +1312,14 @@ guard_run() {
   # (a picture run ends as early as a headless one: up to a quarter of its CPU is .NET compiling, 74 000 methods)
   if [ "$_guard_run_kind" = game ]; then local -x DOTNET_GCgen0size=${DOTNET_GCgen0size:-$GUARD_GEN0} DOTNET_TieredPGO=${DOTNET_TieredPGO:-0}
   elif [ "$_guard_run_kind" = tests ]; then
+    local -x DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE} VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-30000}
     [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && local -x DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
     # behind everything else it takes about three times as long, which is no reason to stop it
     [ -n "${GUARD_TESTS_LOW:-}" ] && { timeout_s=$(( 3 * timeout_s )); set -- nice -n 10 "$@"; }
   fi
+  why="${TMPDIR:-${TEMP:-/tmp}}/guard_run.$$.${BASHPID:-$$}.$RANDOM"
+  rm -f "$why"
+  local -x GUARD_QUEUE_MARKS="$why"${GUARD_QUEUE_MARKS:+$'\n'$GUARD_QUEUE_MARKS}
   # its own process group on Linux, so the timeout can take its children down with it
   if command -v setsid > /dev/null && ! _guard_windows; then
     setsid "$@" >> "$log" 2>&1 < /dev/null &
@@ -1224,19 +1327,31 @@ guard_run() {
     "$@" >> "$log" 2>&1 < /dev/null &
   fi
   pid=$!
-  why="${TMPDIR:-${TEMP:-/tmp}}/guard_run.$$.$pid"
-  rm -f "$why"
   # the watchdog ticks every GUARD_MEM_EVERY s, and at the timeout, beside the run and writes its exit code before it kills it; the run's end
   # is seen at once by the wait below, not on a poll (#992)
   (
-    elapsed=0 next_max=$GUARD_MAX_EVERY
+    elapsed=0 next_max=$GUARD_MAX_EVERY queued= look=0 _guard_low_at=
+    # (two long runs do not go together: what the first gives back may be enough for the second)
+    grace=$(( GUARD_FLOOR_GRACE > 0 ? GUARD_FLOOR_GRACE + 8 * (GUARD_SLOT % 4) : 0 ))
     while kill -0 "$pid" 2>/dev/null; do
+      # what only waits is left alone, and its time stands still (#3416)
+      if _guard_is_queued "$why"; then
+        [ -n "$queued" ] || { queued=1; echo "[guard] waiting for its turn: the timeout stands still meanwhile" >> "$log"; }
+      elif [ -n "$queued" ]; then queued=; fi
       if [ "$elapsed" -ge "$timeout_s" ]; then
         echo "[guard] timeout after ${timeout_s}s, killing PID $pid and its children" >> "$log"
         echo 124 > "$why"; _guard_kill_tree "$pid"; exit 0
       fi
       _guard_free_into; free=$GUARD_FREE
-      if [ "$free" -lt "$floor" ]; then
+      # (unless it holds real memory beside its wait: looked at once a minute, that asks Windows for every process)
+      if [ "$free" -lt "$floor" ] && [ -n "$queued" ]; then
+        if [ "$SECONDS" -lt "$look" ]; then free=$floor
+        else
+          used=$(_guard_hold_mb "$pid"); look=$(( SECONDS + 60 ))
+          [ "${used:-0}" -le "$GUARD_QUEUED_MB" ] && free=$floor
+        fi
+      fi
+      if _guard_low "$free" "$floor" "$grace" "$log"; then
         echo "[guard] only ${free} MB free (floor ${floor} MB): killing PID $pid and its children" | tee -a "$log" >&2
         echo 137 > "$why"; _guard_kill_tree "$pid"; exit 0
       fi
@@ -1250,7 +1365,7 @@ guard_run() {
       fi
       tick=$GUARD_MEM_EVERY
       [ $(( elapsed + tick )) -gt "$timeout_s" ] && [ "$timeout_s" -gt "$elapsed" ] && tick=$(( timeout_s - elapsed ))
-      sleep "$tick"; elapsed=$(( elapsed + tick ))
+      sleep "$tick"; [ -n "$queued" ] || elapsed=$(( elapsed + tick ))
     done
   ) &
   wd=$!
@@ -1269,7 +1384,7 @@ guard_run() {
     echo "[guard] stopped by the gaming guard, as at the RAM floor: $_guard_game_why" | tee -a "$log" >&2
     code=137
   fi
-  rm -f "$why"
+  rm -f "$why" "$why".q.*
   _guard_note_peak "$log"
   return "$code"
 }
@@ -1366,15 +1481,6 @@ _guard_build_lane_into() {
   if [ -z "$GUARD_GAME" ]; then _guard_lane=small; else _guard_moves=$GUARD_GAME_DIR; fi
   return 0
 }
-# the free RAM a small build starts with, into need: the unit tests' build peaks at 2.2 GB (Dec 23 2026), so that much
-# for every small build in a slot, ours too (one just started has not grown yet), and 2.5 GB left for the others
-_guard_small_builds_need_into() {
-  local s n=0 keep=$GUARD_LOCK_DIR
-  for (( s = 0; s < GUARD_SLOTS; s++ )); do _guard_slot_dir_into "$s"; _guard_slot_held && n=$(( n + 1 )); done
-  GUARD_LOCK_DIR=$keep
-  [ "$n" -gt 0 ] || n=1
-  need=$(( n * ${BUILD_SMALL_MB:-2300} + ${BUILD_SMALL_FLOOR_MB:-2500} ))
-}
 # a build uses $BUILD_CORES (6) processors at most (#2787): the C# compiler took 10 of 16 while a test run got a quarter of one.
 # The game compiles as fast with 6 (121-139 s against 116-179 s) for 20 % less CPU, part of it by the tiered PGO left out
 _guard_build_cores() {
@@ -1412,6 +1518,27 @@ _guard_build_restarts() {
   [ "${1##*/}" = timeout ] && [[ ${2:-} == [0-9]* ]] && shift 2
   [ "${1##*/} ${2:-}" = "dotnet build" ]
 }
+# A build of the game with nothing to compile (#3422): 12 s and under 1 GB, which on Dec 29 2026 stood 292 s in the one slot for
+# the 6 GB of a compile. Nothing it is made of is newer than what it made; a directory is, when a file went. Up to 90 s on a cold
+# hard disk: 30 s at most, and only while there is not enough RAM anyway. Wrong, it gives way as any other, and waits for all of it then.
+_guard_build_is_done() {
+  [ "$1" = guard_run ] && shift 3
+  [ "${1##*/}" = timeout ] && [[ ${2:-} == [0-9]* ]] && shift 2
+  [ "${1##*/} ${2:-}" = "dotnet build" ] || return 1
+  shift 2
+  local a dll=.godot/mono/temp/obj/Debug/UnitSportSwitzerland.dll in=()
+  for a; do
+    case $a in
+      UnitSportSwitzerland.csproj|./UnitSportSwitzerland.csproj|-v|q|quiet|m|minimal|--verbosity|-v:*|-nologo|--nologo|-nodeReuse:*|-p:UseSharedCompilation=*) ;;
+      *) return 1 ;;
+    esac
+  done
+  [ -s "$dll" ] && [ -s "${dll/obj/bin}" ] || return 1
+  for a in src addons tools/MapCore tools/TerrainFormat tools/RideLink ./*.csproj ./*.props ./*.targets ./*.cs global.json; do [ -e "$a" ] && in+=("$a"); done
+  a=$(timeout 30 find "${in[@]}" \( -name obj -o -name bin \) -prune -o \( -type d -o -name '*.cs' -o -name '*.csproj' -o -name '*.props' -o -name '*.targets' \
+    -o -name '*.gz' -o -name '*.tsv' -o -name '*.json' \) -newer "$dll" -print -quit 2>/dev/null) || return 1
+  [ -z "$a" ]
+}
 _guard_build_watched() { # <marker: made when it gave way> cmd...
   local mark=$1 floor=${BUILD_FLOOR_MB:-$(( $(_guard_total_mb) / 16 ))} pid wd code
   shift
@@ -1420,10 +1547,10 @@ _guard_build_watched() { # <marker: made when it gave way> cmd...
   pid=$!
   trap '_guard_kill_tree "$pid"; exit 143' INT TERM
   (
-    trap - INT TERM
+    trap - INT TERM; _guard_low_at=
     while kill -0 "$pid" 2>/dev/null; do
       _guard_free_into
-      if [ "$GUARD_FREE" -lt "$floor" ]; then
+      if _guard_low "$GUARD_FREE" "$floor" $(( GUARD_FLOOR_GRACE / 2 )); then   # before the runs beside it go
         echo "[guard] only $GUARD_FREE MB free: this build gives way to the runs (BUILD_FLOOR_MB $floor) and starts over when there is room" >&2
         : > "$mark"; _guard_kill_tree "$pid"; exit 0
       fi
@@ -1494,14 +1621,16 @@ _guard_disk() {
 
 # The unit tests go last (#3379, Dec 28 2026): a test program that is already built took no turn, so three at once had half
 # of the 16 processors at normal priority, before builds and games that had queued for an hour. A queue of their own, one run
-# at a time, the short ones first, at below-normal priority on $GUARD_TEST_CORES processors; they keep neither a build slot nor a
+# at a time, at below-normal priority on $GUARD_TEST_CORES processors; they keep neither a build slot nor a
 # heavy one. A run somebody waits for with nothing else left to do says why (TESTS_NOW, tools/unit.sh --now "<why>"): a
 # lane of its own, normal priority. So does a run under a heavy slot, which stands idle meanwhile, and one that has
 # waited TESTS_WAIT (2 h). guard_run and guard_build send a dotnet test here by themselves. TESTS_QUEUE=0: a long job that
 # only uses dotnet test as its host (the NPC conversation rounds), in no queue.
-_guard_tests_env() { # last|now
+# Some of the tests, 5 min at most, have a slot of their own beside the whole suites (#3480): they take 32 s (median of a day),
+# a whole suite 14 min, and the first of eight had waited 73 min behind two of those.
+_guard_tests_env() { # last|short|now
   local base=${TESTS_LOCK_DIR:-${TMPDIR:-${TEMP:-/tmp}}/unitsport-tests.lock}
-  [ "$1" = now ] && base=${base%.lock}-now.lock
+  [ "$1" = last ] || base=${base%.lock}-$1.lock
   GUARD_SLOTS=1 GUARD_LOCK_DIR=$base _guard_lock_base=$base GUARD_QUEUE_DIR=${base%.lock}.queue GUARD_SLOT=0 GUARD_SMALL=0
 }
 # whether this is a dotnet test, after a guard_run <s> <log> or a timeout <s>: what stands before it into _guard_pre
@@ -1512,13 +1641,14 @@ _guard_is_tests() {
   [ "${1##*/}" = timeout ] && [[ ${2:-} == [0-9]* ]] && { _guard_pre+=("$1" "$2"); shift 2; }
   [ "${1##*/}" = dotnet ] || [ "${1##*/}" = dotnet.exe ] && [ "${2:-}" = test ]
 }
-# what the queue shows, with the time it is ordered by (_guard_says_into): some of the tests ~3 min, all ~15
+# what the queue shows, with the time it is ordered by (_guard_says_into): some of the tests ~3 min, all ~15; and its lane
 _guard_tests_what_into() {
   local a time=15
   for a; do case $a in --filter=*|--filter) time=3 ;; Speed!=Slow) time=15 ;; esac; done
   a="$PWD: ${TESTS_WHAT:-$*}"; a=${a//$'\n'/ }
   _guard_says_into "$a"; [ -n "$_guard_says" ] || a="$a (~$time min)"
-  _guard_what=$a
+  _guard_what=$a _guard_tests_lane=last
+  [ "$time" = 3 ] && [ "${_guard_says:-180}" -le 300 ] && _guard_tests_lane=short
 }
 guard_tests() ( # [--now <why>] cmd...
   now=${TESTS_NOW:-}
@@ -1527,13 +1657,14 @@ guard_tests() ( # [--now <why>] cmd...
   _guard_game_wait tool || exit 75
   if [ -z "$now" ] && { [ -n "${GUARD_LOCK_HELD:-}" ] || [ "$_guard_have_lock" = 1 ] || ( _guard_held_above ); }; then now="the heavy-run slot above it is idle meanwhile"; fi
   slot=${GUARD_SLOT:-0} held=${GUARD_LOCK_HELD:-} have=$_guard_have_lock slots=$GUARD_SLOTS dir=$GUARD_LOCK_DIR
-  base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR small=${GUARD_SMALL:-0} code=0 waited=0 low=1
-  _guard_tests_what_into "$@"; what=$_guard_what
+  base=$_guard_lock_base queue=$GUARD_QUEUE_DIR game=$GUARD_GAME_DIR small=${GUARD_SMALL:-0} code=0 waited=0 low=1 _guard_leave=
+  _guard_tests_what_into "$@"; what=$_guard_what lane=$_guard_tests_lane
+  _guard_keep_queued=1; _guard_queued   # until its command starts
   GUARD_GAME_DIR=/nonexistent _guard_have_lock=0
   trap 'rm -f "$_guard_leave"; guard_unlock' EXIT
   trap 'exit 143' INT TERM
   if [ -z "$now" ]; then
-    _guard_tests_env last
+    _guard_tests_env $lane
     mkdir -p "$_guard_lock_base.now" 2>/dev/null
     _guard_leave=$_guard_lock_base.now/${BASHPID:-$(exec sh -c 'echo $PPID')}; rm -f "$_guard_leave"
     GUARD_WHAT=$what; guard_lock "${TESTS_WAIT:-7200}" 7200 || code=$?
@@ -1544,11 +1675,12 @@ guard_tests() ( # [--now <why>] cmd...
     rm -f "$_guard_leave"; _guard_leave=
     echo "[guard] these tests go before the others: $now" >&2
     low=; _guard_tests_env now; GUARD_WHAT="$what, waited for: ${now//$'\n'/ }"
-    code=0; guard_lock "${TESTS_WAIT:-7200}" 7200 || code=$?
+    code=0; guard_lock "" 7200 || code=$?
     [ "$code" = 0 ] || exit 75
   fi
   # free RAM as a build waits for it, less what others were promised; after GUARD_NEED_WAIT s it starts all the same (#2865)
-  need=${GUARD_TEST_NEED_MB:-3500} cap=$(guard_ram_cap_mb) max=${GUARD_NEED_WAIT:-600}
+  need=${GUARD_TEST_NEED_MB:-2800} grow=${TESTS_GROW_MB:-2000} cap=$(guard_ram_cap_mb) max=${GUARD_NEED_WAIT:-600}
+  [ $lane = short ] && need=${GUARD_TEST_NEED_MB:-2500} grow=${TESTS_GROW_MB:-1200}
   [ -n "$low" ] && max=$(( 3 * max ))
   [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   _guard_now_into; asked=$_guard_now
@@ -1560,8 +1692,9 @@ guard_tests() ( # [--now <why>] cmd...
     sleep "$GUARD_POLL"; waited=$(( waited + GUARD_POLL ))
   done
   [ -n "$low" ] && [ -e "$_guard_leave" ] && low=
+  _guard_keep_queued=; _guard_unqueued
   _guard_lock_pid_into; _guard_now_into
-  _guard_promise "$GUARD_LOCK_DIR" "$_guard_pid $(_guard_field started)" "$asked" "${TESTS_GROW_MB:-2600}" "$_guard_now"
+  _guard_promise "$GUARD_LOCK_DIR" "$_guard_pid $(_guard_field started)" "$asked" "$grow" "$_guard_now"
   (
     trap - EXIT INT TERM
     GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue GUARD_SMALL=$small
@@ -1573,7 +1706,11 @@ guard_tests() ( # [--now <why>] cmd...
     if [ -n "$low" ]; then nice -n 10 "$@"; else "$@"; fi
   )
 )
+# The test host gets 30 s to end by itself: `dotnet test` kills it 0.1 s after the last test, in the middle of deleting its test
+# regions (150 MB each, 2.4 GB in 3 h on Dec 29 2026)
 _guard_tests_cores() {
+  export VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=${VSTEST_TESTHOST_SHUTDOWN_TIMEOUT:-30000}
+  export DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-$GUARD_TEST_CONSERVE}
   [ "${NUMBER_OF_PROCESSORS:-$(nproc 2>/dev/null || echo 1)}" -gt "$GUARD_TEST_CORES" ] && export DOTNET_PROCESSOR_COUNT=${DOTNET_PROCESSOR_COUNT:-$GUARD_TEST_CORES}
   return 0
 }
@@ -1603,25 +1740,28 @@ guard_unit() {
 # that run go on at normal priority
 guard_tests_now() ( # <why>
   why=${1:-nothing else left to do} n=0
-  _guard_tests_env last
-  for f in "$GUARD_QUEUE_DIR"/*; do
-    [ -f "$f" ] || continue
-    _guard_fields_into "$f"
-    [[ $_guard_f_what == "$PWD: "* ]] || continue
-    mkdir -p "$_guard_lock_base.now" && printf '%s\n' "$why" > "$_guard_lock_base.now/${f##*-}"
-    n=$(( n + 1 )); echo "[guard] goes before the others at its next look, within 30 s: $_guard_f_what"
+  for lane in short last; do
+    _guard_tests_env $lane
+    for f in "$GUARD_QUEUE_DIR"/*; do
+      [ -f "$f" ] || continue
+      _guard_fields_into "$f"
+      [[ $_guard_f_what == "$PWD: "* ]] || continue
+      mkdir -p "$_guard_lock_base.now" && printf '%s\n' "$why" > "$_guard_lock_base.now/${f##*-}"
+      n=$(( n + 1 )); echo "[guard] goes before the others at its next look, within 30 s: $_guard_f_what"
+    done
+    _guard_lock_pid_into
+    if [ -n "$_guard_pid" ] && [[ $(_guard_field what) == "$PWD: "* ]] && [ -z "$(_guard_stale_reason)" ]; then
+      # one that still waits for RAM reads the file; one that starts just now is looked at twice
+      mkdir -p "$_guard_lock_base.now" && printf '%s\n' "$why" > "$_guard_lock_base.now/$_guard_pid"
+      _guard_tests_raise "$_guard_pid"; sleep 5; _guard_tests_raise "$_guard_pid"; n=$(( n + 1 )); echo "[guard] running, now at normal priority: $(_guard_field what)"
+    fi
   done
-  _guard_lock_pid_into
-  if [ -n "$_guard_pid" ] && [[ $(_guard_field what) == "$PWD: "* ]] && [ -z "$(_guard_stale_reason)" ]; then
-    # one that still waits for RAM reads the file; one that starts just now is looked at twice
-    mkdir -p "$_guard_lock_base.now" && printf '%s\n' "$why" > "$_guard_lock_base.now/$_guard_pid"
-    _guard_tests_raise "$_guard_pid"; sleep 5; _guard_tests_raise "$_guard_pid"; n=$(( n + 1 )); echo "[guard] running, now at normal priority: $(_guard_field what)"
-  fi
   [ "$n" -gt 0 ] || { echo "[guard] no unit tests of $PWD wait or run at low priority (tools/unit.sh status)"; exit 1; }
 )
 _guard_tests_status() {
   _guard_tests_env now; echo "[guard] == the unit tests somebody waits for"; guard_status
-  _guard_tests_env last; echo "[guard] == the other unit tests, last and at low priority"; guard_status
+  _guard_tests_env short; echo "[guard] == the others, some of the tests, at low priority"; guard_status
+  _guard_tests_env last; echo "[guard] == the others, whole suites, at low priority"; guard_status
 }
 _guard_tests_raise() { # <the hold's PID>: what it runs back to normal priority; only Windows lets one's own go up again
   local p w wins=
@@ -1648,6 +1788,7 @@ guard_build() (
   other=game; [ "$_guard_lane" = game ] && other=small
   # a build inside one of the other lane goes on under it: waiting for a turn here, it could wait on itself
   ( _guard_build_env "$other"; _guard_held_above ) && { ( trap - EXIT INT TERM; "$@" ); exit $?; }
+  _guard_keep_queued=1; _guard_queued   # until its command starts
   # its caller holds a heavy slot, which stands idle until this build is done (47 min on Dec 23 2026): next in line
   _guard_front=0
   if [ -n "${GUARD_LOCK_HELD:-}" ] || [ "$_guard_have_lock" = 1 ] || ( _guard_held_above ); then
@@ -1668,13 +1809,13 @@ guard_build() (
     warm=$!
     trap '_guard_kill_tree "$warm"; rm -f "$mark.turn" "$mark.libs"; exit 143' INT TERM
   fi
-  code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+  code=0; guard_lock "${BUILD_WAIT:-}" 7200 || code=$?
   [ -n "$warm" ] && { _guard_build_warm_end "$mark" "$warm"; trap 'exit 143' INT TERM; }
   if [ "$code" = 76 ]; then
     echo "[guard] the video game is over: this build goes on in the small lane" >&2
     _guard_lane=small _guard_moves=
     _guard_build_env small
-    code=0; guard_lock "${BUILD_WAIT:-7200}" 7200 || code=$?
+    code=0; guard_lock "${BUILD_WAIT:-}" 7200 || code=$?
   fi
   _guard_moves=
   [ "$code" = 0 ] || exit 75
@@ -1688,21 +1829,33 @@ guard_build() (
     guard_build "$@"; exit $?
   fi
   cap=$(guard_ram_cap_mb); [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
-  mark=${TMPDIR:-${TEMP:-/tmp}}/guard_build.$$.$BASHPID gave=0
+  mark=${TMPDIR:-${TEMP:-/tmp}}/guard_build.$$.$BASHPID gave=0 all=$need looked=
   while :; do
-  rm -f "$mark"
-  # small builds count each other already (_guard_small_builds_need_into)
+  _guard_keep_queued=1; _guard_queued   # again, after it gave way
+  rm -f "$mark"; need=$all
+  # A small build: the unit tests' peaks at 2.2 GB (Dec 23 2026), and 2.5 GB stays for the others. What its neighbour still takes
+  # is in the promises, as for any job: with a whole build counted for each held slot, one already compiling counted twice, and
+  # two that waited both waited for 7.1 GB, 622 s once (#3493)
+  [ "$_guard_lane" = small ] && need=$(( ${BUILD_SMALL_MB:-2300} + ${BUILD_SMALL_FLOOR_MB:-2500} ))
+  [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap
   if [ "$_guard_have_lock" = 1 ]; then
-    mb=${BUILD_GROW_MB:-5000} skip=; [ "$_guard_lane" = small ] && { mb=${BUILD_SMALL_MB:-2300}; skip=$_guard_lock_base; }
+    mb=${BUILD_GROW_MB:-5000}; [ "$_guard_lane" = small ] && mb=${BUILD_SMALL_MB:-2300}
     _guard_lock_pid_into; hold="$_guard_pid $(_guard_field started)"
     _guard_now_into; asked=$_guard_now; _guard_promise "$GUARD_LOCK_DIR" "$hold" "$asked" "$mb" 0
   fi
   while [ "$_guard_have_lock" = 1 ]; do   # a build inside a build has the turn already
-    if [ "$_guard_lane" = small ]; then _guard_small_builds_need_into; [ "$cap" -gt 0 ] && [ "$need" -gt "$cap" ] && need=$cap; fi
     _guard_free_into; GUARD_GROWTH=0 nap=$GUARD_POLL
-    [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$GUARD_LOCK_DIR" "$asked" "$skip"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
+    [ "$GUARD_FREE" -ge "$need" ] && { _guard_growth_into "$GUARD_LOCK_DIR" "$asked"; [ "$GUARD_GROWTH" -gt 0 ] && nap=$(( 2 * GUARD_POLL )); }
     if [ $(( GUARD_FREE - GUARD_GROWTH )) -ge "$need" ]; then
       _guard_now_into; _guard_promise "$GUARD_LOCK_DIR" "$hold" "$asked" "$mb" "$_guard_now"; break
+    fi
+    if [ "$_guard_lane" = game ] && [ -z "$looked" ]; then
+      looked=1
+      if [ "$need" -gt "${BUILD_DONE_MB:-3000}" ] && _guard_build_is_done "$@"; then
+        need=${BUILD_DONE_MB:-3000} mb=1000; _guard_promise "$GUARD_LOCK_DIR" "$hold" "$asked" "$mb" 0
+        echo "[guard] nothing to compile: this build needs $need MB free, not $all" >&2
+        continue
+      fi
     fi
     if [ "$waited" -ge "${BUILD_RAM_WAIT:-3600}" ]; then
       echo "[guard] build not started: only ${GUARD_FREE} MB free after ${waited}s, it needs ${need} MB ($_guard_lane lane)" >&2
@@ -1713,6 +1866,7 @@ guard_build() (
   done
   watched=
   [ "$gave" -lt "${BUILD_GIVE_WAY:-2}" ] && _guard_build_restarts "$@" && watched=1
+  _guard_keep_queued=; _guard_unqueued
   (
     trap - EXIT INT TERM
     GUARD_SLOT=$slot GUARD_SLOTS=$slots GUARD_LOCK_DIR=$dir _guard_lock_base=$base GUARD_QUEUE_DIR=$queue GUARD_SMALL=$small
@@ -1758,10 +1912,10 @@ guard_watch() {
   local target=$1 floor=${2:-$GUARD_MIN_FREE_MB}
   (
     local me c
-    me=$(exec sh -c 'echo $PPID')   # this watchdog's own PID (no BASHPID in bash 3.2)
+    me=$(exec sh -c 'echo $PPID') _guard_low_at=   # this watchdog's own PID (no BASHPID in bash 3.2)
     while kill -0 "$target" 2>/dev/null; do
       _guard_free_into; free=$GUARD_FREE
-      if [ "$free" -lt "$floor" ]; then
+      if _guard_low "$free" "$floor" "$GUARD_FLOOR_GRACE"; then
         echo "[guard] only ${free} MB free (floor ${floor} MB): killing PID $target and its children" >&2
         # a TERM, then its children, never this watchdog (target may be the script that started it, $$):
         # a script dies 143 with its traps run, not killed outright with exit 0 and no RESULT line. Bash

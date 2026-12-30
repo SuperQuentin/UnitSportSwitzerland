@@ -26,6 +26,10 @@ Tables out in front of restaurants, cafés and bars (`VenueTerraces`). Research 
 - **Solid**: one `StaticBody3D` per tile on the trees' layer (`World.TreeColliders.Layer`): walkers
   and cars stop at tables, planters and boards, the chase camera is not pushed in; parasols and
   awnings overhead do not collide. Like trees, server-run bots do not see them.
+- **Drawn in batches** (#3236): the same piece in the same colour in one cell is one `MultiMesh`
+  (`VenueTerraces.Batches`). Parasols and awnings: 128 m cells, drawn as far as the fronts (400 m); tables, planters and
+  boards: 64 m cells, drawn to 250 m, their shadows (a `ShadowsOnly` twin) to 60 m. A node a piece, without a range, was
+  about half of all draw calls in Pâquis (2,688 a frame against 1,372 without venues).
 - **`MeshScratch` turns its meshes half round** (`(−x, y, −z)`, a figure's convention): a prop authored
   with +Z to the street is placed turned back by π, or the awning goes into the wall and the board
   shows its back. Its collision box, in plain Godot space, takes no turn.

@@ -113,6 +113,44 @@ public class BuildingYearsTests
         Assert.Null(LeafBuildings.Decode(LeafBuildings.Encode(old)).Periods);
     }
 
+    /// <summary>
+    /// #3305: the dwellings are a block by solid after the periods, with or without them. A file without the flag knows none, an
+    /// older reader sees the same bytes up to the block, and the years' refresh and a tile's copy keep them.
+    /// </summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void The_dwellings_follow_the_records_by_solid(bool periods)
+    {
+        var plain = Tile();
+        if (periods) BuildingYears.Apply(plain, Age);
+        Assert.False(Read(Bytes(plain)).RegisterDwellings);
+
+        ushort Of(int i) => (ushort)(i == 0 ? 70 : i == 1 ? 0 : 300 + i);
+        var tile = plain.With([.. plain.Buildings.Select((b, i) => new Building
+        {
+            Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, Dwellings = Of(i),
+        })]);
+        tile.RegisterDwellings = true;
+        var (was, now) = (Bytes(plain), Bytes(tile));
+        Assert.Equal(was.Length + 2 * tile.Buildings.Count, now.Length);
+        Assert.Equal(was[20] | BuildingFormat.DwellingsFlag, now[20]);
+        var prefix = now[..was.Length];
+        prefix[20] = was[20];
+        Assert.Equal(was, prefix);
+
+        foreach (var back in (BuildingTile[])[Read(now), LeafBuildings.Decode(LeafBuildings.Encode(tile))])
+        {
+            Assert.True(back.RegisterDwellings);
+            Assert.Equal(plain.Periods, back.Periods);
+            Assert.Equal(tile.Buildings.Select((_, i) => Of(i)), back.Buildings.Select(b => b.Dwellings));
+            Assert.Equal(tile.Buildings.Select(b => b.Egid), back.Buildings.Select(b => b.Egid));
+        }
+
+        var refreshed = Read(now);
+        BuildingYears.Apply(refreshed, Age);
+        Assert.True(refreshed.RegisterDwellings);
+        Assert.Equal(tile.Buildings.Select(b => b.Dwellings), refreshed.Buildings.Select(b => b.Dwellings));
+    }
+
     private static Building Box(uint egid, ushort year, byte floors, float h, float w, float d)
     {
         var t = new List<float>();

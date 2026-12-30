@@ -15,7 +15,7 @@ public static partial class RampModels
     {
         RampVehicle.Bus => [new(0, 1.33f, 0.46f, 0.3f), new(7.0f, 1.33f, 0.46f, 0.3f, true)],
         RampVehicle.FireEngine => [new(-0.8f, 1.22f, 0.66f, 0.46f), new(0.8f, 1.22f, 0.66f, 0.46f), new(5.4f, 1.22f, 0.66f, 0.46f, true)],
-        RampVehicle.FollowMe or RampVehicle.BirdCar => [new(0, 0.815f, 0.38f, 0.24f), new(3.0f, 0.815f, 0.38f, 0.24f, true)],
+        RampVehicle.FollowMe or RampVehicle.BirdCar or RampVehicle.SecurityCar => [new(0, 0.815f, 0.38f, 0.24f), new(3.0f, 0.815f, 0.38f, 0.24f, true)],
         RampVehicle.Deicer => [new(0, 1.0f, 0.46f, 0.42f), new(5.2f, 1.09f, 0.46f, 0.28f, true)],
         RampVehicle.Plough => [new(-0.65f, 1.0f, 0.5f, 0.44f), new(0.65f, 1.0f, 0.5f, 0.44f), new(4.6f, 1.1f, 0.5f, 0.3f, true)],
         _ => null,
@@ -30,6 +30,7 @@ public static partial class RampModels
             case RampVehicle.FireEngine: Engine(s, k); return true;
             case RampVehicle.FollowMe: Pickup(s, k, Yellow, Dark, true); return true;
             case RampVehicle.BirdCar: Pickup(s, k, White, Green, false); return true;
+            case RampVehicle.SecurityCar: Pickup(s, k, White, Blue, false); return true;
             case RampVehicle.Deicer: Deicer(s, k); return true;
             case RampVehicle.Plough: Plough(s, k); return true;
             default: return false;
@@ -186,6 +187,14 @@ public static partial class RampModels
             s.Box(new V3(sg * (h - 0.24f), 0.8f, f - 0.012f), new V3(0.34f, 0.15f, 0.08f), Lamp);
             s.Box(new V3(sg * (h - 0.1f), 0.86f, r - 0.006f), new V3(0.16f, 0.3f, 0.05f), Red);
             if (cab) s.Box(new V3(sg * (h + 0.08f), 1.24f, 2.4f), new V3(0.16f, 0.18f, 0.1f), Dark);
+        }
+        if (!leads && band == Blue)
+        {
+            // the security car: a blue lamp bar over its cab, and its word along the sides of the bed's cover
+            s.Box(new V3(0, 1.8f, 1.9f), new V3(1.2f, 0.12f, 0.24f), Blue);
+            s.Box(new V3(0, 1.3f, -0.3f), new V3(1.5f, 0.38f, 1.3f), White);
+            s.Box(new V3(0, 1.3f, -0.3f), new V3(1.53f, 0.12f, 1.33f), Blue);
+            return;
         }
         if (!leads)
         {
