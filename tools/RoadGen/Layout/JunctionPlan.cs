@@ -402,7 +402,7 @@ public sealed class JunctionPlan
         sb.Append(inv, $"[junction] node {Node} at LV95 {Centre.X:F1},{Centre.Y:F1}{(Lights ? ", lights" : "")}\n");
         foreach (var a in Arms)
         {
-            sb.Append(inv, $"  arm {a.Arm} {Compass(a.Heading)} (link {a.LinkId}, {a.Length:F0} m, exit arm {a.Exit}{(a.Lane ? ", service lane" : "")}{(a.Twin >= 0 ? $", twin of arm {a.Twin}" : "")}{(a.LoopPartner >= 0 ? $", loop with arm {a.LoopPartner}" : "")}), room L {Fmt(a.Room.Left)} R {Fmt(a.Room.Right)}\n");
+            sb.Append(inv, $"  arm {a.Arm} {Compass(a.Heading)} (link {a.LinkId}, {a.Length:F0} m, street {a.StreetLength:F1} m, exit arm {a.Exit}{(a.Lane ? ", service lane" : "")}{(a.Twin >= 0 ? $", twin of arm {a.Twin}" : "")}{(a.LoopPartner >= 0 ? $", loop with arm {a.LoopPartner}" : "")}), room L {Fmt(a.Room.Left)} R {Fmt(a.Room.Right)}\n");
             if (a.Room.Stations.Length > 1)
                 sb.Append("    room    ").Append(string.Join(" ", a.Room.Stations.Select((s, k) =>
                     string.Create(inv, $"{s:F0}:{Fmt(a.Room.FreeLeft(k))}/{Fmt(a.Room.FreeRight(k))}")))).Append(" (m out from the mouth: left/right, less the street's sidewalk)\n");
