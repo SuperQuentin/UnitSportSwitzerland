@@ -43,3 +43,6 @@ of the graphics card for the whole frame (two runs of one shader differ by 0.05 
 
 The windows are what costs, in both: every pixel walks the whole table. Leaving the loop early (one read for a window out of reach) was
 0.3 to 0.7 ms **slower**: do not try that again; fewer windows in the table is the way. The figures' two lights are not in these numbers.
+- **The outside** (`shaders/real_outside.gdshader`, `Airports/Building/OutsideLook`, #3533): the shell, the jet bridges and gate stairs keep the figures' paint in their mesh and wear
+  this over it in the realistic styles (`MaterialOverride`, taken off when the style changes): panels of 3 x 1.5 m, glass, roof, told apart by the mesh's own colours (`ShellPanel`, `ShellRoof`, `BlindTint`: change them in both).
+  The floodlights shine away from the building, so at night the lit ground is a light of its own in the shader (`ground_light`, most at the foot and on undersides).

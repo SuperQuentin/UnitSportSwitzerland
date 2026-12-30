@@ -20,7 +20,7 @@ public partial class GateStairs : Node3D
         s.AddChild(body);
         if (solidOnly) return s;
         var mesh = InteriorMeshBuilder.BridgeLink(plan);
-        s.AddChild(new MeshInstance3D { Name = "Outside", Mesh = InteriorNode.BuildMesh(mesh.Outside, Avatar.HumanMeshBuilder.Material()), VisibilityRangeEnd = JetBridge.SeenM });
+        s.AddChild(OutsideLook.Wear(new MeshInstance3D { Name = "Outside", Mesh = InteriorNode.BuildMesh(mesh.Outside, Avatar.HumanMeshBuilder.Material()), VisibilityRangeEnd = JetBridge.SeenM }));
         s.AddChild(new MeshInstance3D { Name = "Inside", Mesh = InteriorNode.BuildMesh(mesh.Inside, look!), MaterialOverride = look, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = InsideM });
         if (mesh.Glass.Vertices.Length > 0)
             s.AddChild(new MeshInstance3D { Name = "Glass", Mesh = InteriorNode.BuildMesh(mesh.Glass, InteriorMeshBuilder.TerminalGlass()), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = InsideM * 2 });
