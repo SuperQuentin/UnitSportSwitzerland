@@ -17,6 +17,11 @@
   uses it over ~490 m. **Trees never block it here: the preprocessor keeps trunks ≥ 2.5 m off a road
   edge**, beyond the 1.5 m counted. `AutoPilot.VergeMetres` / `VergeUnsafe` count metres driven with a
   wheel off the tarmac where the survey allowed it / did not (by reason); `--drivecheck` prints both.
+- **On leaves** (#3370): the ground's tiles are the leaves' stand-ins (`StandInChunkSource`), named by the leaf under a point and placed in the
+  route's own frame. Asked by LV95 names, every edge of a map without LV95 tiles was `NoData`: 0.6 m of room each way, and `EdgeGuard` steering
+  at full lock away from a lawn. A leaf's cover comes at its stand-in's 2 m samples (`LoadLeafCoverAsync`).
+  `--drivecheck` finds its road on the leaves as a race does (`DriveProbe.LeafRoads`): by tile names a map of leaves alone gave it the generated
+  road, metres off the ground, and every edge read as `Drop`.
 - Overtaking uses the same room: a pass is taken only where the rival's offset plus 2.0 m fits inside
   tarmac + safe verge on that side, the line's own 0.3 m off the edge given up only where the verge
   beyond is safe (never at a blocked edge), never with oncoming traffic or something stopped ahead;
