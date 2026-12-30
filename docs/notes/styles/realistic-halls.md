@@ -16,9 +16,10 @@
   Without a number the shader goes by which way the face looks and its colour: a room's own furniture does (`TerminalRoom`).
   - **Never on a mesh drawn with the figures' or vehicles' material** (`body/avatar` reads `1 - alpha` as an effect): a terminal's and a jet
     bridge's outside, the model viewer. `HallSurfaces.Bare` takes it off there. `--terminalcheck` walks a whole terminal's faces for both rules.
-  - **The building's own floor** is `FloorLand` before security and `FloorAir` behind it: colour and kind (terrazzo, granite, carpet) come from
+  - **The building's own floor** is `FloorLand` before security and `FloorAir` behind it: colour and kind (terrazzo of large or fine chips, granite, carpet) come from
     `HallFloor.Of(ICAO)`, from photos, as two uniforms of the section's material. PS1 and Cartoon keep the vertex colour.
   - `Cladding` is the outside of a room standing in a hall (shop, food, toilets): lacquered panels, muted and darker than the plan's colour.
+  - `Seat` is the lounges' leather, in the airport's own colour (`HallFloor.Seat`: Geneva blue, Zurich black, London grey).
   - `Wall` gets its panels, gaps and skirting in the shader, by the height over `floor_base`: a hall's own walls only, not furniture.
 - **Look at them** without a region: `tools/realistic/halls.sh <dir>` (Geneva, Zurich and London outlines on flat ground, each with its floors).
 - **People and bags** (`Airports/Building/HallLight`): two lights without shadows, and at night two more from low (the sky's fill is gone and faces went black), that reach only visual layer `1 << 9`, on while a terminal is within

@@ -28,7 +28,8 @@ uniform float lamp_light = 0.44;
 uniform float lamp_seen = 10.0;
 uniform float window_light = 0.62;
 uniform float bounce = 0.30;
-// the building's own floor before security and behind it (HallFloor): its colour, and how it is made (0 terrazzo, 1 granite, 2 carpet)
+// the building's own floor before security and behind it (HallFloor): its colour, and how it is made (0 terrazzo, 1 granite, 2 carpet,
+// 3 terrazzo of chips a third as large)
 uniform vec4 floor_land = vec4(0.36, 0.35, 0.33, 1.0);
 uniform vec4 seat_colour = vec4(0.030, 0.031, 0.034, 1.0);
 uniform vec4 floor_air = vec4(0.33, 0.32, 0.30, 1.0);
@@ -252,8 +253,9 @@ void fragment() {
             vec4 made = what == FLOOR_LAND || what == JOINT_LAND ? floor_land : floor_air;
             // (a flight of stairs is of the same stone: its risers darker)
             col = made.rgb * (abs(ln.y) > 0.7 ? 1.0 : 0.72);
-            if (made.a < 0.5) {
-                col *= chips(uv, px) * (what >= JOINT_LAND ? 0.74 : 1.0) * (0.97 + 0.06 * noise21(uv * 0.5));
+            if (made.a < 0.5 || made.a > 2.5) {
+                float fine = made.a > 2.5 ? 3.0 : 1.0;
+                col *= chips(uv * fine, px * fine) * (what >= JOINT_LAND ? 0.74 : 1.0) * (0.97 + 0.06 * noise21(uv * 0.5));
                 rough = 0.16 + 0.05 * noise21(uv * 0.35);
             } else if (made.a < 1.5) {
                 // granite slabs of 90 x 60 cm, no two of one tone, a grain of two millimetres, a hair of a joint

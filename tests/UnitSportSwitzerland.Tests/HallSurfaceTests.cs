@@ -23,7 +23,7 @@ public class HallSurfaceTests
     }
 
     [Theory]
-    [InlineData("LSGG", HallFloor.Terrazzo, HallFloor.Terrazzo)]
+    [InlineData("LSGG", HallFloor.Terrazzo, HallFloor.FineTerrazzo)]
     [InlineData("LSZH", HallFloor.Granite, HallFloor.Granite)]
     [InlineData("CYXU", HallFloor.Granite, HallFloor.Pile)]
     [InlineData("LFSB", HallFloor.Granite, HallFloor.Granite)]

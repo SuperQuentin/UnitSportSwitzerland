@@ -51,19 +51,19 @@ public static class HallSurfaces
 
 /// <summary>
 /// The floor of an airport's halls in the realistic styles, before security and behind it: a linear colour and, in its alpha, how it is made
-/// (0 terrazzo with large chips, 1 granite, 2 carpet), and the colour of its lounges' seats. From photos of the place; an airport without one
+/// (0 terrazzo with large chips, 1 granite, 2 carpet, 3 terrazzo with fine ones), and the colour of its lounges' seats. From photos of the place; an airport without one
 /// has a light granite and black seats.
 /// </summary>
 public sealed record HallFloor(Color Land, Color Air, Color Seat)
 {
-    public const float Terrazzo = 0, Granite = 1, Pile = 2;
+    public const float Terrazzo = 0, Granite = 1, Pile = 2, FineTerrazzo = 3;
 
     public static readonly HallFloor Plain = new(new(0.36f, 0.35f, 0.33f, Granite), new(0.33f, 0.32f, 0.30f, Granite), new(0.030f, 0.031f, 0.034f));
 
     public static HallFloor Of(string? icao) => icao switch
     {
-        // beige with large brown and white chips, everywhere
-        "LSGG" => new(new(0.406f, 0.361f, 0.301f, Terrazzo), new(0.358f, 0.290f, 0.208f, Terrazzo), new(0.018f, 0.082f, 0.30f)),
+        // beige with large brown and white chips at check-in; a paler, greyer one of fine chips at the gates
+        "LSGG" => new(new(0.406f, 0.361f, 0.301f, Terrazzo), new(0.345f, 0.318f, 0.268f, FineTerrazzo), new(0.008f, 0.105f, 0.36f)),
         // light grey slabs at check-in, near black ones under the lounges' steel roof
         "LSZH" => new(new(0.36f, 0.355f, 0.345f, Granite), new(0.135f, 0.137f, 0.143f, Granite), new(0.028f, 0.027f, 0.027f)),
         // a small terminal: carpet in stripes of olive and brown at the gates
