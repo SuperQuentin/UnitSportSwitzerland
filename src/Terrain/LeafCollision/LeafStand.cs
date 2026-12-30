@@ -244,6 +244,12 @@ public sealed class LeafStand
         var mouths = roads != null ? MouthWorks.Plan(roads, grid) : null;
         // and the squares of ground standing in their openings (#3515), out of the collision and the drawn mesh alike
         mouths?.Open(roads!, vertices, side, (float)LeafStandIn.Offset, leaf.Holes is { Length: > 0 } own ? own.ToHashSet() : null);
+        // and the bank before their walls (#3515), planned here for both, off the leaf's own edges
+        if (mouths is { Walls.Count: > 0 })
+        {
+            Vector2 Corner(int k) => new(vertices[k * 3] + (float)LeafStandIn.Offset, vertices[k * 3 + 2] + (float)LeafStandIn.Offset);
+            mouths.PlanDrops(roads!, [Corner(0), Corner(side - 1), Corner(side * side - 1), Corner(side * (side - 1))]);
+        }
         if (mouths != null) siteFaces.AddRange(BothWindings(mouths.Collision(grid).ToArray()));
         return new LeafStand
         {

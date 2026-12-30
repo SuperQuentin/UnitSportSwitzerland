@@ -33,7 +33,7 @@ public sealed record PitCut(SiteRect Rect, float Floor, Vector2 TopOuter, Vector
 /// mesh stands its sheet piles just in front of these walls.
 /// </para>
 /// </summary>
-public static class PitTerrain
+public static partial class PitTerrain
 {
     /// <summary>Full-resolution quads per tile side (<c>HoleFormat.QuadsPerSide</c>).</summary>
     public const int QuadsPerSide = 1000;
