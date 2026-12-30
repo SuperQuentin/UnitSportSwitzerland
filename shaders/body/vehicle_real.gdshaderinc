@@ -29,7 +29,7 @@ const vec3 VEHICLE_CLOTH[5] = {
 const float LAMP_GAIN = 1.6;
 // inside an airliner (Finish.Cabin): the ceiling's strips light it evenly, day and night, and the windows a little by day
 const vec3 CABIN_WHITE = vec3(1.0, 0.96, 0.89);
-const float CABIN_LIGHT = 0.78;
+const float CABIN_LIGHT = 0.9;
 const vec3 CABIN_PLASTIC = vec3(0.74, 0.73, 0.70);
 global uniform vec3 world_sky;
 
@@ -86,13 +86,13 @@ void fragment() {
         // walls, bins, ceiling and covers are off-white plastic, whatever tone Cartoon gives them; the darker colours cloth and carpet
         float tone = dot(COLOR.rgb, vec3(0.2126, 0.7152, 0.0722));
         float plastic = smoothstep(0.20, 0.28, tone);
-        ALBEDO = mix(COLOR.rgb, CABIN_PLASTIC * (0.75 + 0.7 * tone) * mix(vec3(1.0), COLOR.rgb / max(tone, 0.01), 0.25), plastic);
+        ALBEDO = mix(COLOR.rgb * 1.6, CABIN_PLASTIC * (0.75 + 0.7 * tone) * mix(vec3(1.0), COLOR.rgb / max(tone, 0.01), 0.25), plastic);
         ROUGHNESS = mix(0.92, 0.45, plastic);
         SPECULAR = mix(0.2, 0.5, plastic);
         // (by the aircraft's own up: it climbs and banks)
         float up = dot(n, normalize((VIEW_MATRIX * vec4(MODEL_MATRIX[1].xyz, 0.0)).xyz));
         vec3 lamps = CABIN_WHITE * CABIN_LIGHT;
-        IRRADIANCE = vec4(lamps * (0.80 + 0.25 * up) + world_sky * 0.12 * (1.0 - 0.5 * abs(up)), 1.0);
+        IRRADIANCE = vec4(lamps * (0.88 + 0.17 * up) + world_sky * 0.12 * (1.0 - 0.5 * abs(up)), 1.0);
         RADIANCE = vec4(lamps * 0.55, 1.0);
     } else if (v_kind == 8) {
         // (the ground's share of what it mirrors as on a car, but no bright sky along a flat side)
