@@ -162,7 +162,7 @@ public partial class TerminalNetProbe : ChatProbe
             await Until(() => building.Ready(from, 160), 60);
             await Seconds(2);
             GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
-            if (spots) { GD.Print($"{Log} {name}"); continue; }
+            if (spots && !CmdArgs.Has("--terminalcost")) { GD.Print($"{Log} {name}"); continue; }
             GD.Print($"{Log} {name,-12} {await Compare(rid, building)}");
             // and without the sun's shadows
             var suns = GetTree().Root.FindChildren("*", nameof(DirectionalLight3D), true, false).Cast<DirectionalLight3D>().Where(l => l.ShadowEnabled).ToList();

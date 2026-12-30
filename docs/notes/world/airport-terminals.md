@@ -29,6 +29,10 @@ tickets and who may pass (9).
   only ways of 3 m, and a toilet once closed London's 4 m pier but for a slit.
 - **Check-in for the peak hour** (#3171, `CheckInDesks`): the row before the bags' hall, blocks of five along the rest of that wall, islands of
   two rows back to back, then short rows; at most 45 % of the hall. A queue belongs to the desks in front of it only (`CrowdPlaces.InLines`).
+- **The middle of a large lounge** (#3374, `Lounges`): a room and a bench go where they lean on something, which leaves a deep hall bare in its middle. Past security,
+  a café and a shop in turn stand in floor 13 m from everything (`Pavilions`, `TerminalNorms.Bare`), and at the end seats round a planter wherever 9 m are bare
+  (`Islands`, `TerminalNorms.Middle`; `HallGrid.Amid` finds the barest place), so a hall without such floor does not change. `TerminalMiddleTests` measures every
+  hall of three airports. A shop's walls are no cells of the walk map (`TerminalWalk.Walled`): who looks for empty floor leaves the rooms out by `Holds`.
 - **Toilets** (#3171): one per 1,600 m² of hall, 25 m apart, none in the first 20 m behind security. Where the lounges would leave a side
   past security without any (`TerminalPlanner.Dry`), the building is planned again with a toilet first. Always first cost a small dock a third of its seats.
 - **The way out is as wide as its passengers need** (`ExitWidth`, #3171); the rest of that band is a hall of shops (`_court`) joined to the lounge.
@@ -221,7 +225,8 @@ tickets and who may pass (9).
 - `tools/airportsitesnetcheck.sh`: clients with no files, and with a file that differs, stand the server's terminal; then
   networks that change it, repeat it and take it away.
 - `--terminalnet look --terminalshots DIR` (same world): pictures from the gates, the check-in hall, the apron and the kerb, and each
-  view's frame with the terminal and without it in turns, shadows on and off, and a landing roll past it. With `--terminalspots NAME:LEVEL:X:Z:X:Z,...` only pictures from one point of the plan to another.
+  view's frame with the terminal and without it in turns, shadows on and off, and a landing roll past it. With `--terminalspots NAME:LEVEL:X:Z:X:Z,...` only pictures from one point of the plan to another;
+  `--terminalcost` measures those views too.
 
 ## Cost (Dec 2026, RTX 4070, 1080p, medium)
 

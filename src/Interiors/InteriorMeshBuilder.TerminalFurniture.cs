@@ -15,6 +15,7 @@ public static partial class InteriorMeshBuilder
 {
     private static readonly Color FitWhite = C(0.88f, 0.89f, 0.90f).As(HallSurface.Paint), FitDark = C(0.16f, 0.18f, 0.21f).As(HallSurface.Plastic), FitSteel = C(0.66f, 0.68f, 0.70f).As(HallSurface.Metal), FitBlue = C(0.12f, 0.32f, 0.52f).As(HallSurface.Paint);
     private static readonly Color FitWood = C(0.62f, 0.46f, 0.31f).As(HallSurface.Wood), FitRubber = C(0.11f, 0.11f, 0.12f).As(HallSurface.Rubber), FitSeat = C(0.17f, 0.24f, 0.34f).As(HallSurface.Seat), FitOrange = C(0.86f, 0.46f, 0.12f).As(HallSurface.Paint);
+    private static readonly Color FitEarth = C(0.20f, 0.15f, 0.11f), FitLeaf = C(0.27f, 0.47f, 0.24f);
     private static readonly Color FitGrey = C(0.46f, 0.49f, 0.52f).As(HallSurface.Plastic), FitTray = C(0.55f, 0.60f, 0.66f).As(HallSurface.Plastic), FitGlass = new(0.70f, 0.82f, 0.88f, 0f);
     // (alpha between 0.2 and 0.5: lit by themselves in the interior shader)
     private static readonly Color GlowScreen = C(0.30f, 0.55f, 0.78f) with { A = 0.35f }, GlowGreen = C(0.20f, 0.80f, 0.35f) with { A = 0.35f }, GlowBlank = C(0.05f, 0.07f, 0.11f) with { A = 0.35f };
@@ -206,6 +207,40 @@ public static partial class InteriorMeshBuilder
                     B(a - 0.03f, 0, -z + 0.12f, a + 0.03f, 0.05f, z - 0.12f, FitSteel);
                     B(a - 0.03f, 0, -0.035f, a + 0.03f, 0.32f, 0.035f, FitSteel);
                 }
+                break;
+            }
+            case AnchorKind.Planter:
+            {
+                // four boards, earth, and leaves that rise from it in tufts: low enough to look over from a seat's far side
+                const float board = 0.06f, rim = 0.5f;
+                B(-x + 0.04f, 0, -z + 0.04f, x - 0.04f, 0.06f, z - 0.04f, FitDark);
+                B(-x, 0.06f, -z, x, rim, -z + board, FitWood);
+                B(-x, 0.06f, z - board, x, rim, z, FitWood);
+                B(-x, 0.06f, -z + board, -x + board, rim, z - board, FitWood.Dim(0.92f));
+                B(x - board, 0.06f, -z + board, x, rim, z - board, FitWood.Dim(0.92f));
+                s.Quad(new(-x + board, rim - 0.07f, z - board), new(x - board, rim - 0.07f, z - board), new(x - board, rim - 0.07f, -z + board), new(-x + board, rim - 0.07f, -z + board), FitEarth, false);
+                int nx = Math.Max(1, (int)MathF.Round((w - 0.2f) / 0.7f)), nz = Math.Max(1, (int)MathF.Round((d - 0.2f) / 0.7f));
+                for (int i = 0; i < nx; i++)
+                    for (int j = 0; j < nz; j++)
+                    {
+                        // the taller ones in the middle
+                        float px = -x + 0.1f + (i + 0.5f) * (w - 0.2f) / nx, pz = -z + 0.1f + (j + 0.5f) * (d - 0.2f) / nz;
+                        int seed = i * 7 + j * 13;
+                        float high = 0.55f + 0.35f * (1 - Math.Max(Math.Abs(px) / x, Math.Abs(pz) / z)) + 0.05f * (seed % 4);
+                        const int blades = 6;
+                        for (int b = 0; b < blades; b++)
+                        {
+                            float turn = Mathf.Tau * b / blades + seed;
+                            var way = new Vector3(MathF.Cos(turn), 0, MathF.Sin(turn));
+                            var wide = new Vector3(-way.Z, 0, way.X) * 0.055f;
+                            Vector3 foot = new(px, rim - 0.08f, pz), knee = foot + way * 0.13f + Vector3.Up * (high * 0.65f), tip = foot + way * 0.27f + Vector3.Up * (high * (b % 2 == 0 ? 1 : 0.85f));
+                            var leaf = FitLeaf.Dim(0.85f + 0.06f * ((b + seed) % 5));
+                            s.Quad(foot - wide * 0.4f, foot + wide * 0.4f, knee + wide, knee - wide, leaf, false);
+                            s.Quad(knee + wide, foot + wide * 0.4f, foot - wide * 0.4f, knee - wide, leaf.Dim(0.8f), false);
+                            s.Quad(knee - wide, knee + wide, tip + wide * 0.1f, tip - wide * 0.1f, leaf, false);
+                            s.Quad(tip + wide * 0.1f, knee + wide, knee - wide, tip - wide * 0.1f, leaf.Dim(0.8f), false);
+                        }
+                    }
                 break;
             }
             case AnchorKind.GateDesk or AnchorKind.TicketDesk or AnchorKind.RentalDesk:
@@ -515,6 +550,7 @@ public static partial class InteriorMeshBuilder
         [
             ("Check-in desk", AnchorKind.Desk, 1.88f, 3.1f, 0, "1"), ("Bag drop", AnchorKind.BagDrop, 1.88f, 3.1f, 0, "8"), ("Kiosk", AnchorKind.Kiosk, 0.7f, 0.6f, 0, "1"),
             ("Security lane", AnchorKind.Lane, 4.6f, 12, 0, "1"), ("Queue", AnchorKind.Queue, 8, 5, 0, "security"), ("Seats", AnchorKind.Seat, 4.8f, 1.4f, 0, null),
+            ("Planter, square", AnchorKind.Planter, 2.4f, 2.4f, 0, null), ("Planter, long", AnchorKind.Planter, 6, 1.4f, 0, null),
             ("Gate desk", AnchorKind.GateDesk, 1.8f, 0.8f, 0, "1"), ("Gate reader", AnchorKind.GateReader, 0.35f, 0.5f, 0, "1"), ("Baggage carousel", AnchorKind.Belt, 5.4f, 14, 0, "1"),
             ("Passport booth", AnchorKind.PassportBooth, 2.4f, 1.8f, 0, "1"), ("E-gate", AnchorKind.EGate, 1.6f, 1.8f, 0, "2"), ("Customs bench", AnchorKind.CustomsBench, 2.4f, 0.8f, 0, null),
             ("Ticket desk", AnchorKind.TicketDesk, 2.2f, 0.8f, 0, "1"), ("Car rental desk", AnchorKind.RentalDesk, 2.2f, 0.8f, 0, "1"), ("Information desk", AnchorKind.InfoDesk, 3.6f, 1.6f, 0, null),

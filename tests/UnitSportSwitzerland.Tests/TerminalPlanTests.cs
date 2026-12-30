@@ -265,8 +265,8 @@ public class TerminalPlanTests
     [InlineData("yxu", 0xd35557620e54477a)]
     [InlineData("gva-east", 0x1a9dea685e3de5ad)]
     [InlineData("gva-sat30", 0x0107fe4a0dca42d3)]
-    [InlineData("zrh-asc", 0x1db8af7c814ca3b1)]
-    [InlineData("zrh-e", 0xcf8dd47c3ef0e0b9)]
+    [InlineData("zrh-asc", 0x5d15492a5d432a44)]
+    [InlineData("zrh-e", 0x35ca64ec5eeee4eb)]
     public void EveryMachineMakesTheSamePlan(string name, ulong fingerprint)
     {
         ulong is_ = Plan(Real(name)).Fingerprint();

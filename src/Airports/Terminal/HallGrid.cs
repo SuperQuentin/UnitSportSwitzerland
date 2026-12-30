@@ -354,6 +354,39 @@ internal sealed class HallGrid
         }
     }
 
+    /// <summary>
+    /// The middle of the hall's barest floor (#3374): where a thing of <paramref name="w"/> by <paramref name="d"/> stands farthest from every wall, room and
+    /// thing, its frame along the hall, or null when all of it has something within <paramref name="least"/> metres.
+    /// </summary>
+    /// <param name="kept">Floor kept free (a gate's lounge) counts as something.</param>
+    public Turn? Amid(float w, float d, float least, bool kept)
+    {
+        int bits = kept ? Outside | Block | Keep : Outside | Block;
+        // how far each cell is from the nearest that is not bare: there and back over the lattice, whose rim is outside
+        var far = new float[_c.Length];
+        for (int k = 0; k < far.Length; k++) far[k] = (_c[k] & bits) != 0 ? 0 : float.MaxValue;
+        const float across = 1.41421356f * Cell;
+        for (int j = 1; j < _d - 1; j++)
+            for (int i = 1; i < _w - 1; i++)
+                if (j * _w + i is var k && far[k] > 0) far[k] = Math.Min(far[k], Math.Min(Math.Min(far[k - 1], far[k - _w]) + Cell, Math.Min(far[k - _w - 1], far[k - _w + 1]) + across));
+        for (int j = _d - 2; j > 0; j--)
+            for (int i = _w - 2; i > 0; i--)
+                if (j * _w + i is var k && far[k] > 0) far[k] = Math.Min(far[k], Math.Min(Math.Min(far[k + 1], far[k + _w]) + Cell, Math.Min(far[k + _w + 1], far[k + _w - 1]) + across));
+        Sum();
+        float best = least;
+        Vector2? at = null;
+        for (int k = 0; k < far.Length; k++)
+        {
+            if (far[k] < best || at != null && far[k] <= best) continue;
+            // a corner between four cells: whole cells under what is a whole number of metres wide
+            var p = new Vector2(_x0 + k % _w * Cell, _z0 + k / _w * Cell);
+            var r = new Rect(p.X - w / 2, p.Y - d / 2, p.X + w / 2, p.Y + d / 2);
+            if (!Free(r) || !Joins(r)) continue;
+            (best, at) = (far[k], p);
+        }
+        return at is { } m ? new Turn(Frame.Out(m), Frame.Yaw) : null;
+    }
+
     /// <summary>Whether every point of <see cref="Joined"/> still reaches the others with this rectangle taken too.</summary>
     public bool Joins(params Rect[] extra)
     {

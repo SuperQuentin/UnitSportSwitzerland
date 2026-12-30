@@ -62,7 +62,7 @@ public static class TerminalFootprint
     /// <summary>How high it stops a body, metres.</summary>
     public static float High(AnchorKind kind) => kind switch
     {
-        AnchorKind.Lane => 1.6f, AnchorKind.PassportBooth => 2.3f, AnchorKind.EGate => 1.3f, AnchorKind.Kiosk => 1.5f, AnchorKind.Seat => 0.9f, AnchorKind.Belt => 0.72f,
+        AnchorKind.Lane => 1.6f, AnchorKind.PassportBooth => 2.3f, AnchorKind.EGate => 1.3f, AnchorKind.Kiosk => 1.5f, AnchorKind.Seat or AnchorKind.Planter => 0.9f, AnchorKind.Belt => 0.72f,
         AnchorKind.Sign => 2f, AnchorKind.Shuttle => 3f, AnchorKind.Queue or AnchorKind.CustomsBench => 0.95f, _ => 1.1f,
     };
 
