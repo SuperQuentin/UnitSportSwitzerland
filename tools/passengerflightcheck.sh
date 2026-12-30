@@ -18,7 +18,7 @@ WORLD+=(--traffic 0 --airtraffic 1 --date "${DATE:-2027-07-15}" --time "${TIME:-
 if [ -n "${VIEW:-}" ]; then SOLO=1; fi
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
-  [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); [ "${STYLE:-}" = real+ ] && HOW+=(--rendering-method forward_plus); PICS=(--style "${STYLE:-cartoon}" --passengershots "$SHOTS"); }
+  [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); [ "${STYLE:-}" = real+ ] && HOW+=(--rendering-method forward_plus); PICS=(--style "${STYLE:-cartoon}" --sun real --passengershots "$SHOTS"); }
   [ -n "${TO:-}" ] && PICS+=(--flightto "$TO")
   [ -n "${SPEED:-}" ] && PICS+=(--checkspeed "$SPEED")
   tc_godot "${LIMIT:-2400}" "$OUT/passengerflight_solo${TO:-}.log" "${HOW[@]}" --path . -- "${WORLD[@]}" ${PICS[@]+"${PICS[@]}"} --passenger "$([ -n "${VIEW:-}" ] && echo view || echo flysolo)"
