@@ -15,5 +15,6 @@ at the end instead of growing; `.road` output byte-identical (576 files), time 8
 
 The map tool uses the workstation garbage collector: the server one held 2 GB more for the same output. London's roads stage,
 `--jobs 1`, SHA-1 of every file equal: server 285 s and 6.2 GB, workstation 196 s and 4.1 GB, workstation with
-`GCConserveMemory=7` 234 s and 3.8 GB (the PC was not equally busy, so the times are rough). `DOTNET_gcServer=0` by hand is no
+`GCConserveMemory=7` 234 s and 3.8 GB (the PC was not equally busy, so the times are rough). With `--jobs 4`: server
+150 s and 4.6 GB, workstation 136 s and 3.8 GB, again the same output. `DOTNET_gcServer=0` by hand is no
 longer needed. The NAS and France chains, many jobs on a machine of their own, ask for the server one: `DOTNET_gcServer=1`.
