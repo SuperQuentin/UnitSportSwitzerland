@@ -551,15 +551,20 @@ public sealed class RoadExtractor
     }
 
     /// <summary>A draped piece starting <paramref name="from"/> metres along its line, lowered or raised in each window it reaches (#3309, #3381).</summary>
-    private static void Lower(Notch[] notches, double from, double[] along, double[] y, double lift)
+    internal static void Lower(Notch[] notches, double from, double[] along, double[] y, double lift)
     {
+        // a window's ends are distances along the source line, this piece's are summed over its densified points:
+        // a line's last point can land a hair past a window that ends there, and must still be in it (#3396: an
+        // approach whose end at its bridge kept the old drape got the whole step back as its end blend, a bump)
+        const double Edge = 0.01;
         for (int i = 0; i < y.Length; i++)
         {
             double m = from + along[i];
             foreach (var n in notches)
             {
-                if (m < n.From || m > n.To) continue;
-                double z = n.ZFrom + (n.ZTo - n.ZFrom) * (m - n.From) / Math.Max(n.To - n.From, 1e-6) + lift;
+                if (m < n.From - Edge || m > n.To + Edge) continue;
+                double t = Math.Clamp((m - n.From) / Math.Max(n.To - n.From, 1e-6), 0, 1);
+                double z = n.ZFrom + (n.ZTo - n.ZFrom) * t + lift;
                 if (n.Raise ? z > y[i] : z < y[i]) y[i] = z;
             }
         }

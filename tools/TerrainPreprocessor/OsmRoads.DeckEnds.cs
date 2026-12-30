@@ -211,6 +211,10 @@ public static partial class OsmRoads
         var side = byUuid[beside.Uuid].Line;
         Expect(Math.Abs(side.Z[^1] - (232 + EndLift)) < 0.01 && byUuid[besideEast.Uuid].Notches == null,
             $"an end beside a line that does not pass under its bridge is as it was ({side.Z[^1]:F2})");
+        // an approach that ends at its bridge: its last point, summed a hair past the window's end, is still raised (#3396)
+        var y = new double[] { 232, 232, 232 };
+        RoadExtractor.Lower([new RoadExtractor.Notch(2, 10, 240, 240, Raise: true)], 0, [0, 5, 10 + 1e-7], y, 0);
+        Expect(y[0] == 232 && y[1] == 240 && y[2] == 240, $"a raised window holds the line's last point at its end ({y[0]:F2}, {y[1]:F2}, {y[2]:F2})");
         return fails;
     }
 
