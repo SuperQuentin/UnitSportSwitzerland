@@ -6,7 +6,7 @@
 #include "res://shaders/common/real_figure.gdshaderinc"
 #include "res://shaders/common/real_lacquer.gdshaderinc"
 
-varying flat int v_kind;   // 0 lacquer, 1 bright metal, 2 dull metal, 3 rubber and black trim, 4 pane, 5 cabin cloth, 6 a lamp, 7 inside an airliner
+varying flat int v_kind;   // 0 lacquer, 1 bright metal, 2 dull metal, 3 rubber and black trim, 4 pane, 5 cabin cloth, 6 a lamp, 7 inside an airliner, 8 paint with no clear coat
 varying flat int v_flat;
 
 const vec3 VEHICLE_CHROME[3] = {
@@ -46,7 +46,7 @@ int vehicle_kind(vec3 c) {
 void vertex() {
     // Finish.Lamp (18) in the alpha, as the figures' shader reads it
     int finish = int(round((1.0 - COLOR.a) * 255.0));
-    v_kind = finish == 18 ? 6 : finish == 19 ? 7 : vehicle_kind(COLOR.rgb);
+    v_kind = finish == 18 ? 6 : finish == 19 ? 7 : finish == 20 ? 8 : vehicle_kind(COLOR.rgb);
     v_flat = real_flat(NORMAL) ? 1 : 0;
     POSITION = PROJECTION_MATRIX * CURVED(MODELVIEW_MATRIX * vec4(VERTEX, 1.0), (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
@@ -94,6 +94,11 @@ void fragment() {
         vec3 lamps = CABIN_WHITE * CABIN_LIGHT;
         IRRADIANCE = vec4(lamps * (0.80 + 0.25 * up) + world_sky * 0.12 * (1.0 - 0.5 * abs(up)), 1.0);
         RADIANCE = vec4(lamps * 0.55, 1.0);
+    } else if (v_kind == 8) {
+        // (the ground's share of what it mirrors as on a car, but no bright sky along a flat side)
+        ALBEDO = lacquer_albedo(COLOR.rgb, n, VIEW, INV_VIEW_MATRIX);
+        ROUGHNESS = 0.55;
+        SPECULAR = 0.35;
     } else {
         ROUGHNESS = 0.92;
         SPECULAR = 0.2;
