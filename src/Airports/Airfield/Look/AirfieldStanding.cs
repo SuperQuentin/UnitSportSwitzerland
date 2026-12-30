@@ -425,7 +425,7 @@ public partial class AirfieldStanding : Node3D
                 var spot = new SpotLight3D
                 {
                     SpotRange = ApronFloods.Range, SpotAngle = ApronFloods.Angle, SpotAttenuation = ApronFloods.Decay, SpotAngleAttenuation = 1, LightColor = ApronFloods.ColourOf(_made.Site), LightSpecular = 0.5f,
-                    DistanceFadeEnabled = true, DistanceFadeBegin = 4000, DistanceFadeShadow = FloodShadow, ShadowBias = 0.06f, ShadowNormalBias = 1.5f, ShadowBlur = 2,
+                    DistanceFadeEnabled = true, DistanceFadeBegin = 4000, DistanceFadeShadow = FloodShadow, ShadowBias = 0.12f, ShadowNormalBias = 2.5f, ShadowBlur = 1,
                 };
                 AddChild(spot);
                 _floods.Add(spot);

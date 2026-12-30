@@ -43,5 +43,8 @@ void fragment() {
     // what strays from lamps and lit hulls, too faint for a real light: the concrete between two masts is never as dark as the taxiway
     float out_here = clamp(1.0 - dot(vec2(UV.x / 84.0, UV.y / (UV.y < 0.0 ? 14.0 : 100.0)), vec2(UV.x / 84.0, UV.y / (UV.y < 0.0 ? 14.0 : 100.0))), 0.0, 1.0);
     float stray = 0.06 * out_here * out_here;
-    ALBEDO = vec3(0.150, 0.140, 0.124) * lamp_colour * lamp.w * (light * share + stray) * world_night;
+    float sum = light * share + stray;
+    // (seen edge on with MSAA, a varying may be any number: no light then)
+    sum = sum >= 0.0 && sum <= 1.1 ? sum : 0.0;
+    ALBEDO = vec3(0.150, 0.140, 0.124) * lamp_colour * lamp.w * sum * world_night;
 }
