@@ -49,7 +49,7 @@ TerrainPreprocessor --cube-compare --chunks <LV95 dir> --cube <cube region dir>
   itself on the ~1.2 m lattice): their bars are |mean| ≤ 2 cm, the fitted horizontal shift ≤ 2 cm
   (`ShiftFit`: dh = c − ∇h·s by least squares on slopes 0.05-1.5, |dh| < 0.5 m) and p50 ≤ 7.2 cm.
 - **Memory**: LV95 tiles and leaf heights in small LRU caches, each thread keeping its last tile (a lock
-  per vertex cost more than the comparison); run with `DOTNET_gcServer=0` beside other jobs (server GC
+  per vertex cost more than the comparison); never with `DOTNET_gcServer=1` beside other jobs (server GC
   grew a scratch copier past 10 GB on 25 leaves).
 
 ### Numbers (Nov 4 2026)

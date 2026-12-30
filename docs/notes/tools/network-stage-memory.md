@@ -10,3 +10,10 @@ The nationwide features pass died with "Out of memory" in `TileRewriter.Run` aft
 
 Measured on 576 tiles around Zurich (24 x 24, 16 blocks, 2.2 M OSM rows): peak RSS 8.3 GB -> 5.3 GB, and 7.5 GB -> 3.7 GB
 at the end instead of growing; `.road` output byte-identical (576 files), time 880 s -> 861 s.
+
+## The collector (#3478)
+
+The map tool uses the workstation garbage collector: the server one held 2 GB more for the same output. London's roads stage,
+`--jobs 1`, SHA-1 of every file equal: server 285 s and 6.2 GB, workstation 196 s and 4.1 GB, workstation with
+`GCConserveMemory=7` 234 s and 3.8 GB (the PC was not equally busy, so the times are rough). `DOTNET_gcServer=0` by hand is no
+longer needed. The NAS and France chains, many jobs on a machine of their own, ask for the server one: `DOTNET_gcServer=1`.
