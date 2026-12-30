@@ -94,16 +94,25 @@ public partial class LiftPanel : CanvasLayer
         _root = new Control { Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore, Theme = UiTheme.Get() };
         _root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
-        var centre = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        centre.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        _root.AddChild(centre);
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(320, 0) };
+        // at the side: whoever runs a lift watches it, and who is getting on
+        var side = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        side.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        side.AddThemeConstantOverride("margin_left", 48);
+        _root.AddChild(side);
+        var panel = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(320, 0),
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+        };
         panel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.94f, 14, 22));
-        centre.AddChild(panel);
+        side.AddChild(panel);
         var body = UiKit.VBox(8);
         panel.AddChild(body);
         body.AddChild(_title = UiKit.Text("", UiTheme.FontHeading, UiTheme.Text, bold: true));
         body.AddChild(_state = UiKit.Text("", UiTheme.FontBody, UiTheme.TextDim));
+        // a long name or reason takes another line, the panel keeps its width
+        foreach (var words in (ReadOnlySpan<Label>)[_title, _state])
+            (words.AutowrapMode, words.CustomMinimumSize) = (TextServer.AutowrapMode.WordSmart, new Vector2(280, 0));
         for (int i = 0; i < Buttons.Length; i++)
         {
             var order = Buttons[i].Order;
@@ -120,8 +129,7 @@ public partial class LiftPanel : CanvasLayer
     public void Open(RopewayService lifts, RopewayLine line)
     {
         (_lifts, _line) = (lifts, line);
-        string name = RopewayService.Called(line)["the ".Length..];
-        _title.Text = char.ToUpperInvariant(name[0]) + name[1..];
+        _title.Text = LiftNames.Sentence(RopewayService.Called(line)["the ".Length..]);
         Show(first: true);
         _root.Visible = true;
         _openedAt = RealClock.Now;
@@ -154,7 +162,7 @@ public partial class LiftPanel : CanvasLayer
         _sinceShown = 0;
         if (_line is not { } line) return;
         var run = _lifts.RunOf(line);
-        string state = RopewayService.State(line);
+        string state = LiftNames.Sentence(RopewayService.State(line));
         if (_state.Text != state) _state.Text = state;
         bool focusLost = false;
         for (int i = 0; i < _buttons.Length; i++)
