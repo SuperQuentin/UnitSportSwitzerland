@@ -167,6 +167,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
     (median), for 8 % more CPU, 9704 tests passed: that memory was garbage. The suite is as long as its longest class, since xunit runs
     the tests of one class one after another: `RampPoolTests` took 547 of 719 s, the last 150 alone; now three classes. Split
     the next one the same way (nested public classes) when a `.trx` shows a class running on after the others.
+  - They run with `VSTEST_TESTHOST_SHUTDOWN_TIMEOUT=30000`: `dotnet test` otherwise kills its test process 0.1 s after the last test, in the
+    middle of what `ProcessExit` deletes (each suite left three test regions of 157 MB in the temp folder, for the next run after 3 h).
   - The command hook refuses a bare `dotnet test`: on Dec 28 2026 three at once had half of the 16 processors, and 32 of the 75 of 12 hours had
     taken no turn. A long job that only uses `dotnet test` as its host puts `TESTS_QUEUE=0` in front, and is in no queue.
   - Scripts too: the test projects refuse a `dotnet test` without a turn in Claude's shells (`tests/Directory.Build.targets`, #3420), since a
