@@ -84,13 +84,22 @@ public partial class TravelSigns : Node3D
         Refresh();
     }
 
+    private static readonly bool Pictures = CmdArgs.Has("--shot-queue") || CmdArgs.Has("--shot");
+
+    /// <summary>What the signs stand round: the player, or in a picture run, which has none, the camera.</summary>
+    private GlobalPos? Eye(WorldOrigin origin)
+    {
+        if (_me() is { } me && IsInstanceValid(me)) return me.Global;
+        if (!Pictures || GetViewport()?.GetCamera3D() is not { } camera) return null;
+        var (e, n) = origin.ToLv95(camera.GlobalPosition);
+        return GlobalPos.FromLv95(e, n, camera.GlobalPosition.Y);
+    }
+
     private void Refresh()
     {
-        var me = _me();
         _nearest.Clear();
-        if (PlacesService.Instance is { Catalogue.Count: > 0 } places && me != null && IsInstanceValid(me) && _origin() is { } origin && AdventureLog.Adventuring)
+        if (PlacesService.Instance is { Catalogue.Count: > 0 } places && _origin() is { } origin && Eye(origin) is { } at && AdventureLog.Adventuring)
         {
-            var at = me.Global;
             places.Catalogue.Near(at, RangeM, _near);
             foreach (var poi in _near)
                 if (TravelNetwork.IsPoint(poi)) _nearest.Add((poi, TravelNetwork.Distance(poi, at)));

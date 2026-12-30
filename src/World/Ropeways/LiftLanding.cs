@@ -56,7 +56,7 @@ public static partial class LiftLanding
     }
 
     /// <summary>
-    /// Where the travel sign may stand for one who lands there, in the order they are tried, each facing them: a step nearer to the way in and
+    /// Where the travel sign may stand for one who lands there, in the order they are tried (it is turned to them, <see cref="Stop.SignWay"/>): a step nearer to the way in and
     /// beside the way, then beside and behind them. All within the reach of its board (<c>TravelNetwork.SignReachM</c>). New ones at the end here too.
     /// </summary>
     public static IReadOnlyList<LiftSpot> Signs(LiftSpot landing)

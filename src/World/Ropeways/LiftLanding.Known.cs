@@ -12,9 +12,13 @@ public static partial class LiftLanding
     private const double Same = 0.5, Twin = 12;
 
     /// <summary>
-    /// A travel point's places in LV95: where one lands, the flat way to look from there (a unit vector), and its sign, which looks the other way.
+    /// A travel point's places in LV95: where one lands, the flat way to look from there (a unit vector), and its sign, which looks at whoever lands.
     /// </summary>
-    public sealed record Stop(double E, double N, double FaceE, double FaceN, double SignE, double SignN);
+    public sealed record Stop(double E, double N, double FaceE, double FaceN, double SignE, double SignN)
+    {
+        /// <summary>The flat way from where one lands to the sign: it is read along it.</summary>
+        public (double E, double N) SignWay => double.Hypot(SignE - E, SignN - N) is var d and > 0.1 ? ((SignE - E) / d, (SignN - N) / d) : (FaceE, FaceN);
+    }
 
     private static readonly ConcurrentDictionary<(double, double, bool), Stop?> Known = new();
 

@@ -686,6 +686,8 @@ public static class RopewayStage
         int ends = 0, moved = 0, stairs = 0;
         var signs = new List<(double E, double N)>();
         var tight = new List<string>();
+        int onPath = 0, uneven = 0;
+        var wanted = new List<(Station Station, string Where, (double E, double N) End, (double E, double N) Land, List<(double E, double N)> Posts, Func<(double E, double N), bool> Built, Func<(double E, double N), bool> Driven, Func<(double E, double N), bool> Walked)>();
         var road = new List<string>();
         var none = new List<string>();
         foreach (var line in lines.Where(Cabins))
@@ -733,6 +735,7 @@ public static class RopewayStage
                         }
                     }
                 var ways = new List<(double E, double N, double Half)>();
+                var paths = new List<(double E, double N, double Half)>();
                 foreach (string table in new[] { "tlm_oev_eisenbahn", "tlm_strassen_strasse" })
                 {
                     using var cmd = GeoPackageReader.BboxQuery(conn, table, ["kunstbaute", "objektart"], at.E - reach, at.N - reach, at.E + reach, at.N + reach);
@@ -741,11 +744,13 @@ public static class RopewayStage
                     {
                         if (r[0] as string is { } built && (built.Contains("Tunnel") || built.Contains("Bruecke") || built.Contains("Unterf"))) continue;
                         double half = table == "tlm_oev_eisenbahn" ? 2.2 : (r[1] as string) switch { "Autobahn" => 6, "10m Strasse" => 5, "8m Strasse" => 4, "6m Strasse" => 3, "4m Strasse" => 2, "3m Strasse" => 1.5, _ => 0 };
-                        if (half == 0) continue;   // (a path is no place to be run over)
+                        // (a path is no place to be run over, but no place for a sign either)
+                        var into = half == 0 ? paths : ways;
+                        if (half == 0) half = (r[1] as string)?.StartsWith("1m") == true ? 0.5 : 1;
                         foreach (var part in GeoPackageReader.ParseLines((byte[])r[2]))
                             for (int i = 1; i < part.Count; i++)
                                 for (int k = 0, n = Math.Max(1, (int)(Dist(part.E[i - 1], part.N[i - 1], part.E[i], part.N[i]) / 0.5)); k <= n; k++)
-                                    ways.Add((part.E[i - 1] + (part.E[i] - part.E[i - 1]) * k / n, part.N[i - 1] + (part.N[i] - part.N[i - 1]) * k / n, half));
+                                    into.Add((part.E[i - 1] + (part.E[i] - part.E[i - 1]) * k / n, part.N[i - 1] + (part.N[i] - part.N[i - 1]) * k / n, half));
                     }
                 }
                 bool BuiltAt((double E, double N) p) => InHall(p.E, p.N, body) || OnDeck(p.E, p.N) || new[] { (0d, 0d), (body, 0), (-body, 0), (0, body), (0, -body) }
@@ -767,16 +772,28 @@ public static class RopewayStage
                 if (clear < 0) road.Add(where);
                 station.Land = free[Math.Max(clear, 0)];
                 if (station.Land > 0) moved++;
-                // its sign, clear of the same and of the next lift's
-                var posts = LiftLanding.Signs(spots[station.Land]).Select(p => plan.InWorld(p)).Select(p => (p.E, p.N)).ToList();
-                bool Room(int i) => !BuiltAt(posts[i]) && !signs.Exists(o => Dist(o.E, o.N, posts[i].E, posts[i].N) < 1.5);
-                int sign = Enumerable.Range(0, posts.Count).FirstOrDefault(i => Room(i) && !DrivenAt(posts[i]), -1);
-                if (sign < 0) { tight.Add(where); sign = Enumerable.Range(0, posts.Count).FirstOrDefault(Room, 0); }
-                station.Sign = sign;
-                signs.Add(posts[sign]);
+                // its sign: chosen below, once the ground at every place it could stand is known
+                bool WalkedAt((double E, double N) p) => paths.Exists(w => Dist(w.E, w.N, p.E, p.N) < w.Half + 0.5);
+                wanted.Add((station, where, map, places[station.Land], LiftLanding.Signs(spots[station.Land]).Select(p => plan.InWorld(p)).Select(p => (p.E, p.N)).ToList(), BuiltAt, DrivenAt, WalkedAt));
             }
+        // (whoever stands at the cable's end unlocks the travel point by its sign, within 60 m: TravelNetwork.UnlockRadius)
+        // the signs: clear of what stands there and of the next lift's, off the roads and the paths, on a level with who lands, and near before far
+        var levels = Heights(wanted.SelectMany(w => w.Posts.Append(w.Land)), cache);
+        foreach (var w in wanted)
+        {
+            double Z((double E, double N) p) => levels.TryGetValue(Key(p.E, p.N), out double z) ? z : 0;
+            double Off(int i) => Math.Abs(Z(w.Posts[i]) - Z(w.Land));
+            double Cost(int i) => (w.Built(w.Posts[i]) || signs.Exists(o => Dist(o.E, o.N, w.Posts[i].E, w.Posts[i].N) < 1.5) ? 10000 : 0)
+                + (w.Driven(w.Posts[i]) ? 1000 : 0) + (Dist(w.Posts[i].E, w.Posts[i].N, w.End.E, w.End.N) > 57 ? 500 : 0) + (w.Walked(w.Posts[i]) ? 10 : 0) + Math.Max(0, Off(i) - 0.7) * 20 + i * 0.01;
+            int sign = Enumerable.Range(0, w.Posts.Count).MinBy(Cost);
+            if (Cost(sign) >= 1000) tight.Add(w.Where);
+            else if (w.Walked(w.Posts[sign])) onPath++;
+            if (Off(sign) > 1.2) uneven++;
+            w.Station.Sign = sign;
+            signs.Add(w.Posts[sign]);
+        }
         Console.WriteLine($"ropeways: travellers land at {ends} stations, {moved} at another place than right before the way in, {stairs} have a ramp or steps there; {road.Count} still on a road: {string.Join("; ", road)}; {none.Count} in a building: {string.Join("; ", none)}");
-        Console.WriteLine($"ropeways: {signs.Count} travel signs beside them, {tight.Count} on a road or in the way: {string.Join("; ", tight)}");
+        Console.WriteLine($"ropeways: {signs.Count} travel signs beside them, {onPath} on a footpath, {uneven} more than 1.2 m higher or lower, {tight.Count} on a road or in the way: {string.Join("; ", tight)}");
     }
 
     /// <summary>A line ends that much earlier than the map has it (<see cref="RopewayInfo.Back0"/>).</summary>

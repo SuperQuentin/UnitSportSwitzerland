@@ -69,7 +69,7 @@ public static class TravelNetwork
     /// The sign, the server's reach check, the unlocking and the trips' landing all ask here, so no two of them can disagree. Ids and the map keep the point.
     /// </summary>
     public static (GlobalPos At, (double E, double N)? Face) PlaceOf(Poi p) =>
-        LiftStop(p) is { } stop ? (GlobalPos.FromLv95(stop.SignE, stop.SignN, p.Elevation), (stop.FaceE, stop.FaceN)) : (p.Pos, null);
+        LiftStop(p) is { } stop ? (GlobalPos.FromLv95(stop.SignE, stop.SignN, p.Elevation), stop.SignWay) : (p.Pos, null);
 
     /// <summary>Where a trip to a point lands, LV95, and the way it looks there (null: as before the trip).</summary>
     public static (double E, double N, (double E, double N)? Face) ArrivalOf(Poi to) =>
