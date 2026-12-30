@@ -282,7 +282,9 @@ public partial class FootPlayer
         var way = up * (goal - along) + right * (mark - across);
         float left = way.Length();
         // there in time for the carrier
-        float pace = _liftGo ? Mathf.Clamp(left / Mathf.Max(0.1f, (float)LiftQueueWait(line) - 0.5f), LiftBoarding.Walk, LiftBoarding.Hurry) : LiftBoarding.Walk;
+        float pace = _liftGo ? Mathf.Clamp(left / Mathf.Max(0.1f, (float)LiftQueueWait(line) - 0.5f), LiftBoarding.Walk, LiftBoarding.Hurry)
+            // from outside a closed building it is far, and through its wall
+            : line.Closed(false) ? Mathf.Clamp(left / 3, LiftBoarding.Walk, 6f) : LiftBoarding.Walk;
         _liftPace = Mathf.MoveToward(_liftPace, left < 0.02f ? 0 : pace, 5f * dt);
         float step = Mathf.Min(left, _liftPace * dt);
         var to = GlobalPosition + (left > 1e-4f ? way / left * step : Vector3.Zero);
@@ -313,6 +315,25 @@ public partial class FootPlayer
     {
         if (Terrain == null || !Terrain.TryGetHeight(at, out float ground)) return false;
         return _roofRay.Cast(GetWorld3D().DirectSpaceState, at with { Y = ground + 60 }, at with { Y = ground + 1.8f }, CollisionMask & ~World.TreeColliders.Layer, SelfExclude).Count > 0;
+    }
+
+    private (RopewayLine? Line, double At) _liftWall = (null, double.NegativeInfinity);
+
+    /// <summary>
+    /// The lift in the closed building this body stands beside, since nobody gets nearer to it: its wall is within 3 m on the straight way
+    /// there. Never at a door or a vehicle, whose E this is not. Looked for four times a second.
+    /// </summary>
+    private RopewayLine? LiftBehindWall()
+    {
+        if (Core.GameClock.Now - _liftWall.At < 0.25) return _liftWall.Line;
+        _liftWall = (null, Core.GameClock.Now);
+        if (Indoors || RopewayService.Instance?.ClosedNear(GlobalPosition) is not { } line || Terrain?.Origin is not { } origin) return null;
+        if (!Npc && (Vehicles.VehicleReach.Current != null || Interiors.InteriorManager.Instance?.OutsideDoorInReach(this) != null)) return null;
+        var from = GlobalPosition + Vector3.Up;
+        var to = LiftEnd(line, false, origin).End - from;
+        to = (to with { Y = 0 }).Normalized() * 3;
+        if (_roofRay.Cast(GetWorld3D().DirectSpaceState, from, from + to, CollisionMask & ~World.TreeColliders.Layer, SelfExclude).Count > 0) _liftWall.Line = line;
+        return _liftWall.Line;
     }
 
     /// <summary>The way out of a closed station at the top (#3459 gives them halls): the nearest place with no building over it nor a step beside it.</summary>

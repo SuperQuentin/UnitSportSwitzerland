@@ -71,7 +71,7 @@ public partial class LiftNetProbe : Core.ChatProbe
     {
         if (Core.SpawnPoint.ParseLv95("--at") != null || CoursePlace.Active == null) return true;
         // (the line goes north: its right is the course's x)
-        var at = World.Fun.FunWorld.At((Drag ? FunCourse.LiftX : FunCourse.ChairX) + 4, (Drag ? FunCourse.SlopeY0 - 15 : FunCourse.ChairY0) + (_role == "A" ? -6 : 1), 0);
+        var at = SkiLift is { } ski ? OnSkiArea(ski) : World.Fun.FunWorld.At((Drag ? FunCourse.LiftX : FunCourse.ChairX) + 4, (Drag ? FunCourse.SlopeY0 - 15 : FunCourse.ChairY0) + (_role == "A" ? -6 : 1), 0);
         Vector3 spot = default;
         float ground = 0;
         bool loaded = await Until(() => Me is { Origin: { } o, Terrain: { } t } && t.TryGetHeight(spot = o.ToWorld(at), out ground), 60);
@@ -81,6 +81,17 @@ public partial class LiftNetProbe : Core.ChatProbe
         bool standing = await Until(() => Me is { } me && me.IsOnFloor(), 20);
         Expect(standing, $"{_role} stands by the course's lift ({Nearest()})");
         return standing;
+    }
+
+    /// <summary>With <c>--skilift "name"</c>, SOLO rides that one of the ski area (<see cref="FixtureLifts"/>).</summary>
+    private static FixtureLifts.Kind? SkiLift { get; } = Core.CmdArgs.Value("--skilift") is { } name ? FixtureLifts.Main.First(k => k.Name == name) : null;
+
+    /// <summary>To the right of its bottom end; in front of the wall of one in a closed building.</summary>
+    private static Core.GlobalPos OnSkiArea(FixtureLifts.Kind kind)
+    {
+        double x = FixtureLifts.X(System.Array.IndexOf(FixtureLifts.Main, kind)) + (kind.Walled ? FixtureLifts.WalledWidth / 2 + 1.5 : 4), y = FixtureLifts.FootY + 1;
+        var (e, n) = CoursePlace.Active!.Lv95(x, y);
+        return Core.GlobalPos.FromLv95(e, n, FixtureLifts.Ground(x, y));
     }
 
     /// <summary>SOLO's player, whichever camera looks.</summary>
@@ -94,7 +105,7 @@ public partial class LiftNetProbe : Core.ChatProbe
     private async Task<RopewayLine?> Lift()
     {
         RopewayLine? line = null;
-        await Until(() => Me is { } me && (line = RopewayService.Instance?.Nearest(me.GlobalPosition, 15)) != null, 90);
+        await Until(() => Me is { } me && (line = RopewayService.Instance?.Nearest(me.GlobalPosition, SkiLift == null ? 15 : 25)) != null, 90);
         Expect(line != null && LiftBoarding.Loads(line), $"a lift one is picked up by ({Nearest()})");
         return line;
     }
@@ -237,6 +248,25 @@ public partial class LiftNetProbe : Core.ChatProbe
 
     // ---- alone, for the pictures ----
 
+    /// <summary>A closed building over the bottom end: asked for through its wall, given up inside, back out where one stood.</summary>
+    private async Task<bool> GiveUpInside(FootPlayer player)
+    {
+        // its walls come with its leaf
+        bool asked = await Until(() => player.LiftInReach() != null, 60);
+        var from = player.GlobalPosition;
+        Expect(asked && !player.UnderRoof(from), "a lift in a closed building is asked for from outside its wall");
+        if (!asked || !player.TryLift()) { Expect(false, "asked for it"); return false; }
+        bool inside = await Until(() => player.LiftQueuing && player.UnderRoof(player.GlobalPosition), 20);
+        Expect(inside, "taken in through the wall");
+        await Seconds(1);
+        player.TryLift();
+        await Until(() => player.Carrier == null && player.IsOnFloor(), 10);
+        float back = player.GlobalPosition.DistanceTo(from);
+        Expect(player.Carrier == null && !player.UnderRoof(player.GlobalPosition) && back < 1.5f, $"given up inside, back outside where it asked ({back:F2} m)");
+        await Seconds(0.5);
+        return inside;
+    }
+
     private async Task Picture(string name)
     {
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
@@ -265,6 +295,7 @@ public partial class LiftNetProbe : Core.ChatProbe
             Expect(on && player.Ride == RideKind.Skis, "on skis");
             if (!on) return;
         }
+        if (line.Closed(false) && !await GiveUpInside(player)) return;
         var at = LiftLoading.Of(line);
         var eye = new Camera3D { Fov = 50, Far = 2000 };
         GetParent().AddChild(eye);
@@ -321,6 +352,16 @@ public partial class LiftNetProbe : Core.ChatProbe
         Expect(await Until(() => player.Carrier == null, 20), "let go at the end of the way off");
         await Seconds(1);
         Expect(player.IsOnFloor() && !player.Ragdolled, "on its feet at the top");
+        if (line.Closed(true))
+        {
+            var (e, n, _, _, _) = line.At(line.Length);
+            var end = player.Origin!.ToWorld(e, n, 0);
+            Expect(player.UnderRoof(end), "the top end is under a roof");
+            Expect(!player.UnderRoof(player.GlobalPosition),
+                $"let go outside the closed building at the top ({new Vector2(player.GlobalPosition.X - end.X, player.GlobalPosition.Z - end.Z).Length():F1} m from its end)");
+            await Picture("11_outside");
+            return;
+        }
         if (Core.CmdArgs.Has("--skis")) Expect(player.Ride == RideKind.Skis, "still on skis at the top");
 
         // closed: the gates stay shut, and nobody is picked up from the loading line

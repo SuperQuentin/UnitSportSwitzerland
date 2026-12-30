@@ -168,6 +168,25 @@ public partial class RopewayService : Node
         return best;
     }
 
+    /// <summary>How far from its wheel somebody may be who asks for a lift from outside the closed building over its bottom end, m.</summary>
+    private const float ClosedReach = 25f;
+
+    /// <summary>The nearest chair or drag lift whose bottom end is in a building nobody can enter, within <see cref="ClosedReach"/> m.</summary>
+    public RopewayLine? ClosedNear(Vector3 world)
+    {
+        if (_ground?.Origin is not { } origin) return null;
+        var (e, n) = origin.ToLv95(world);
+        RopewayLine? best = null;
+        double bestD = ClosedReach;
+        foreach (var line in Near(e, n))
+        {
+            if (line.Goods || !line.Closed(false) || !LiftBoarding.Loads(line)) continue;
+            double d = ToStation(line, false, e, n);
+            if (d < bestD) (bestD, best) = (d, line);
+        }
+        return best;
+    }
+
     /// <summary>The line with this <see cref="RopewayLine.Id"/> round an LV95 point, if loaded: a rider's lift.</summary>
     public RopewayLine? Find(int id, double e, double n)
     {
