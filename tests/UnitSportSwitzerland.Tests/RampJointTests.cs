@@ -48,7 +48,17 @@ public sealed class RampJointTests
         Assert.Equal(whole.Stats.LaneM, split.Stats.LaneM, 3);
         Assert.Equal(whole.Paint.Count, split.Paint.Count);
         Assert.Equal(whole.Areas.Count, split.Areas.Count);
-        Assert.Equal(whole.Areas.Sum(a => a.Vertices.Sum(v => (double)v)), split.Areas.Sum(a => a.Vertices.Sum(v => (double)v)), 1);
+        // the strips lie where the whole ramp's do, within half a metre: the gore walks the ramp from its end, and on a split
+        // ramp only over the piece at the carriageway (20 m here), so its outline may differ by centimetres. An added lane no
+        // one drives would be strips of their own (more of them) or metres off.
+        for (int i = 0; i < whole.Areas.Count; i++)
+        {
+            var (w, s) = (whole.Areas[i].Vertices, split.Areas[i].Vertices);
+            Assert.Equal(w.Length, s.Length);
+            double off = 0;
+            for (int k = 0; k < w.Length; k++) off = Math.Max(off, Math.Abs(w[k] - s[k]));
+            Assert.True(off < 0.5, $"strip {i}: a vertex {off:F2} m off the whole ramp's");
+        }
     }
 
     [Fact]
