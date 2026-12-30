@@ -521,18 +521,19 @@ public static partial class BuildingFootprint
     /// (<see cref="InteriorGenerator.PlansGarageRamp"/>, which runs the planner itself, so the two cannot disagree: a block planned wing by
     /// wing, a stairwell where a joined wing's door stands...): the other end of the facade is tried, then none, so no door reads as locked.
     /// </summary>
-    private static Footprint? Compute(BuildingTile tile, int index, (RoadPoints Streets, RoadPoints Paths) roads, ChunkGrid? grid)
+    private static Footprint? Compute(BuildingTile tile, int index, (RoadPoints Streets, RoadPoints Paths) roads, ChunkGrid? grid, bool entrance)
     {
         for (int skip = 0; ; skip++)
         {
-            var fp = Compute(tile, index, roads, grid, skip);
+            var fp = Compute(tile, index, roads, grid, skip, entrance);
             if (fp == null || !fp.Extra.Any(d => d.Ramp != GarageRule.RampKind.None)) return fp;
             if (InteriorGenerator.PlansGarageRamp(fp, tile.Buildings[index], BuildingTypes.For(tile).GroupOf(index)?.Type ?? BuildingType.None)) return fp;
         }
     }
 
+    /// <param name="entrance">Whether the main door follows the register's entrance (#3267).</param>
     /// <param name="skipGarage">How many of the garage door's candidate places to pass over (the ones the planner found no ramp behind).</param>
-    private static Footprint? Compute(BuildingTile tile, int index, (RoadPoints Streets, RoadPoints Paths) roads, ChunkGrid? grid, int skipGarage)
+    private static Footprint? Compute(BuildingTile tile, int index, (RoadPoints Streets, RoadPoints Paths) roads, ChunkGrid? grid, int skipGarage, bool entrance)
     {
         var b = tile.Buildings[index];
         if (b.Shaft) return null;   // a control tower's (#2965): the lift's door is its only one
@@ -902,7 +903,7 @@ public static partial class BuildingFootprint
         // ---- any other building's main door at its register entrance (#3267) ---------------------------------------
         bool atEntrance = false;
         var streetDoor = Flat(door);   // the door aimed at the street: whether a block's ground floor holds shops is asked there, wherever its entrance is
-        if (RegisterMains && found && main != null && b.Estate == EstateRule.Form.None && b.EntrancePoints.Length > 0
+        if (entrance && found && main != null && b.Estate == EstateRule.Form.None && b.EntrancePoints.Length > 0
             && door.Width > 0 && !door.Vehicle && site == BuildingType.None && map.TypeOf(index) == BuildingType.None && !HouseLayouts.HasCustom(b.Egid))
         {
             var runs = FacadeRuns.Of(segments);

@@ -170,6 +170,26 @@ public static partial class BuildingFootprint
     /// <summary>The main door stands at the building's register entrance on a leaf (#3267); <c>--no-register-doors</c> aims it at the street alone, for a comparison.</summary>
     public static bool RegisterMains = !CmdArgs.Has("--no-register-doors");
 
+    /// <summary>
+    /// A building's doors, its main one at its register entrance (#3267). A block with shops is planned from its main door's wall, one stairwell and
+    /// its shops along it: an entrance on a short end or at the back took a whole street's shops with it (18 and 24 fronts to none). Shops belong to
+    /// the street, so where the entrance would leave a block under half its fronts, or a main door with no room behind it, the street's door stays.
+    /// </summary>
+    private static Footprint? Compute(BuildingTile tile, int index, (RoadPoints Streets, RoadPoints Paths) roads, ChunkGrid? grid)
+    {
+        var fp = Compute(tile, index, roads, grid, RegisterMains);
+        if (fp is not { AtEntrance: true }) return fp;
+        var b = tile.Buildings[index];
+        bool dining = BuildingTypes.For(tile).DiningOf(index).Count > 0;
+        var flats = InteriorGenerator.ApartmentTypeFor(fp, b.Kind, InteriorGenerator.Storeys(b).Count, IsBank(fp) && !dining);
+        if (flats == BuildingType.None) return fp;
+        var street = Compute(tile, index, roads, grid, false);
+        if (street == null) return fp;
+        static int Fronts(Footprint f) => f.Doors.Count(d => d.Unit && ShopDress.Has(d));
+        bool shut = InteriorGenerator.Doorways(fp, b, flats, dining) is { } open && !open.Contains(fp.Door.KeyIn(fp.Key.Tile).ToString());
+        return shut || Fronts(street) > 2 * Fronts(fp) ? street : fp;
+    }
+
     /// <summary>How far a main door may move along its wall from the register's point to where it can stand, m, and the step it is tried at.</summary>
     private const float MainShift = 4f, MainShiftStep = 0.5f;
 

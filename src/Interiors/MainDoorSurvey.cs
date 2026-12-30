@@ -41,6 +41,7 @@ internal static class MainDoorSurvey
         var many = new List<string>();
         int blind = 0;
         var bare = new List<string>();
+        var stayed = new List<string>();
         bool rooms = CmdArgs.Has("--rooms");
         var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\te0\tn0\toute\toutn\tsteps0\tsteps\n");
         foreach (var key in ShopLeafPairs.KeysOver(ids))
@@ -91,6 +92,7 @@ internal static class MainDoorSurvey
                 if (points.Length > 1) several++;
                 float move = Flat(old).DistanceTo(Flat(fresh)), turn = old.Door.Outward.Dot(fresh.Door.Outward);
                 if (move > 1) moved1++;
+                if (off0 > 4 && !fresh.AtEntrance && b.EntrancePoints.Length > 0) stayed.Add(FormattableString.Invariant($"{b.Egid} {b.Kind} {off1:F0} m"));
                 if (move > 5) moved5++;
                 // --rooms: the plan behind every main door that moved has a doorway for it, and drops none another door had
                 if (rooms && move > 1)
@@ -220,6 +222,7 @@ internal static class MainDoorSurvey
         foreach (string line in many.Take(60)) GD.Print($"[maindoors]   covered: {line}");
         foreach (string line in halves.Take(40)) GD.Print($"[maindoors]   cut: {line}");
         GD.Print($"[maindoors] buildings with fewer shop fronts {shops.Count}, left without any {without}");
+        GD.Print($"[maindoors] keep the street's door, {stayed.Count}: {string.Join(", ", stayed)}");
         foreach (string line in bare.Take(60)) GD.Print($"[maindoors]   bare: {line}");
         foreach (string line in shops.Take(60)) GD.Print($"[maindoors]   fewer: {line}");
         if (rooms) GD.Print($"[maindoors] planned {planned} buildings whose main door moved: main doors without a doorway {shut.Count(x => x.Contains("without a doorway"))}, more street doors shut in {shut.Count}");

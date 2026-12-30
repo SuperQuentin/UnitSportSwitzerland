@@ -7,6 +7,8 @@
 - **On a window's axis** (`DoorWindows.Places`, unit-tested): the nearest window column's middle within the 4 m, from the same runs, rows and pitch the
   mesh bakes; a door over 1.5 m may take a pier it fits without touching a window. The windows it touches go away whole (`terrain/windows`).
 - **A block of flats keeps its street's shops:** whether its ground floor holds shops is asked at the door aimed at the street, not at a courtyard entrance.
+- **A block keeps the street's door** where the entrance would leave it under half its shop fronts or the door without a room behind it: a block's ground
+  floor is planned from its main door's wall, and an entrance on a short end left one stairwell and no shops (`Compute` in `BuildingFootprint.Entrances.cs`).
 - **It must be able to stand there:** ground, stilts, courtyard, wall height and climb as for any door, and it may open onto no carriageway and
   against no other building (`OpensOnto`, 0.6 m before the wall). Else the next place along the same wall, 4 m at most, else the old door.
 - **Unchanged:** the flat map, estate blocks, vehicle doors, works, landmarks, custom interiors (in the game, so every peer knows them), a leaf
