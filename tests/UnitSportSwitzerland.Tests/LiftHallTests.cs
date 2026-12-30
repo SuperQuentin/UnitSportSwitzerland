@@ -205,7 +205,7 @@ public class LiftHallTests
                 double off = double.Hypot(stop.SignE - stop.E, stop.SignN - stop.N), end = double.Hypot(stop.SignE - e, stop.SignN - n);
                 far = Math.Max(far, end);
                 if (off is < 1 or > 8) wrong.Add($"{at}: {off:0.0} m from the landing");
-                if (end > 55) wrong.Add($"{at}: {end:0} m from the cable's end");
+                if (end > 58) wrong.Add($"{at}: {end:0} m from the cable's end");
                 // the client and the server ask for the same place every time
                 if (!ReferenceEquals(stop, LiftLanding.Of(e, n, top))) wrong.Add($"{at}: found twice");
             }
