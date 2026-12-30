@@ -1363,7 +1363,16 @@ public partial class Traffic : Node3D, Core.IOriginContainer, Core.IOriginShiftA
             var (a, b) = (car.Route.Legs[k].Edge, car.Route.Legs[k + 1].Edge);
             if ((a.Path is null) == (b.Path is null)) continue;
             pathStep = true;
-            if (!LaneGraph.Joins(a, b)) wrongStep = true;   // WrongJoinCount
+            if (!LaneGraph.Joins(a, b))   // WrongJoinCount
+            {
+                wrongStep = true;
+                if (WrongJoins < 12)
+                {
+                    var (we, wn) = _origin.ToLv95(car.Head);
+                    GD.Print($"[traffic] step onto a road or path not its own (#3020) at {we:F0},{wn:F0}: {(a.Path is not null ? "path" : "road")} {a.GetHashCode() % 10000} -> {(b.Path is not null ? "path" : "road")} {b.GetHashCode() % 10000}; "
+                        + $"{(car.Bus is not null ? "bus" : car.Guest ? "guest" : car.Planned is not null ? "planned" : "free")}, its ends tied to {(a.Path is not null ? a.EndRoads?.Length : b.StartRoads?.Length) ?? -1} roads");
+                }
+            }
         }
         car.Route.Trim(90f);   // the road behind it too: whoever is closing from behind is found on it
         float pull = car.Startle > 0f ? Mathf.Clamp(car.Pull + 0.12f * Mathf.Sin(car.Startle * 14f), Mathf.Min(0f, car.Pull), maxPull) : car.Pull;
