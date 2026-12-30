@@ -186,7 +186,10 @@ public static partial class TileRewriter
                             if (better) (best, bestTurn, bestAlong, bestAside) = (a, turn, along, aside);
                         }
                         string kind = node.Degree <= 1 ? "dead end" : node.IsJunction ? "junction with no plan" : "no junction";
-                        string? foreign = null;
+                        // the car roads at n leading anywhere but into the core: a slip road (Link) is the junction's own turning
+                        // road and allowed; a carriageway or a ramp makes n a junction of its own (Geneva round 2: V1, V2, O1 and
+                        // O8, real halves, each end on a Link out of the core)
+                        var outs = new List<RoadClass>();
                         foreach (var ap in node.Approaches)
                         {
                             if (ap.LinkId == link.Id) continue;
@@ -194,9 +197,10 @@ public static partial class TileRewriter
                             if (other.Tag is not Source so || !CarClass(so.Segment.Class)) continue;
                             int far = ap.End == LinkEnd.Start ? other.EndNode : other.StartNode;
                             if (members.Contains(far)) continue;
-                            foreign = so.Segment.Class.ToString();
-                            break;
+                            outs.Add(so.Segment.Class);
                         }
+                        RoadClass? blocking = outs.Any(c => c != RoadClass.Link) ? outs.First(c => c != RoadClass.Link) : null;
+                        string? foreign = outs.Count == 0 ? null : string.Join("+", outs.Select(c => c.ToString()));
                         // its other end: back up the piece, and out along the arm, through plain joints; a half rejoins the arm's road
                         string farEnd = best is null ? "no arm to follow" : Rejoins(net, link, from, best, members);
                         // the tests in order: the first that fails names the line
@@ -208,7 +212,7 @@ public static partial class TileRewriter
                             : best is null || bestTurn > HalfTurn ? "no departing arm within 30 deg of its reverse"
                             : bestAlong <= 0 ? "behind the core along its arm"
                             : bestAside > HalfAsideMax ? "too far beside the arm"
-                            : foreign is not null ? (foreign == nameof(RoadClass.Ramp) ? "a ramp at its node" : "its node is a junction of its own")
+                            : blocking is { } bc ? (bc == RoadClass.Ramp ? "a ramp at its node" : "its node is a junction of its own")
                             : null;
                         int byName = 0;
                         string names = best is null ? "name rule: no arm" : NameRule(link, best, out byName);
@@ -216,7 +220,7 @@ public static partial class TileRewriter
                             $"{srcClass}, {dist:F1} m from the {(plan.Lights ? "lit " : "")}core at {PlaceAt(plan.Centre)}; end {endIn}, start {startIn}; ")
                             + (best is null ? "no departing arm; " : FormattableString.Invariant(
                                 $"arm {best.Arm} turn {bestTurn * 180 / Math.PI:F0} deg, along {bestAlong:F1}, aside {bestAside:F1} m; "))
-                            + $"node {kind}{(foreign is null ? "" : $" (a {foreign} out of the core)")}; far end {farEnd}; {names}";
+                            + $"node {kind}{(foreign is null ? "" : $" ({foreign} out of the core)")}; far end {farEnd}; {names}";
                         if (why is not null)
                         {
                             bool counted = dist <= HalfReach && HalfClass(srcClass);
@@ -256,13 +260,16 @@ public static partial class TileRewriter
     /// <summary>A road a car drives: the carriageways, slip roads and ramps.</summary>
     private static bool CarClass(RoadClass c) => HalfClass(c) || c is RoadClass.Link or RoadClass.Ramp;
 
-    /// <summary>How far a plain joint chain is followed for <see cref="Rejoins"/> (m).</summary>
-    private const double FollowM = 1500;
+    /// <summary>How far each road is followed for <see cref="Rejoins"/> (m).</summary>
+    private const double FollowM = 300;
+
+    /// <summary>How far from the straight on a followed road may turn at a junction (radians, 30 degrees).</summary>
+    private const double FollowTurn = Math.PI / 6;
 
     /// <summary>
-    /// Whether the arriving piece's road, followed back from its start through plain joints (degree 2), and the arm's road, followed
-    /// out through plain joints, come to the same node or to nodes within 30 m of each other: a divided road's halves part and meet
-    /// again on the same road, a slip road leaves for another. Network only, no limit in metres but the follow's.
+    /// Whether the arriving piece's road, followed back from its start, and the arm's road, followed out, each for
+    /// <see cref="FollowM"/> along the straightest way (through junctions too, never into the core), share a node or end within
+    /// 35 m of each other: a divided road's halves run on side by side, a slip road leaves for another. Logged, not applied.
     /// </summary>
     private static string Rejoins(RoadNetwork net, RoadLink piece, int from, ArmPlan arm, HashSet<int> members)
     {
@@ -273,33 +280,49 @@ public static partial class TileRewriter
         var outSet = outw.Nodes.ToHashSet();
         foreach (int n in back.Nodes)
             if (outSet.Contains(n)) return FormattableString.Invariant($"rejoins the arm's road ({back.Length:F0} m back, at a shared node)");
-        var a = net.Nodes[back.Nodes[^1]].Position; var b = net.Nodes[outw.Nodes[^1]].Position;
-        double gap = Math.Sqrt((a - b).LengthSquared);
-        if (gap <= 30) return FormattableString.Invariant($"rejoins the arm's road ({back.Length:F0} m back, {gap:F0} m from the arm's)");
-        return FormattableString.Invariant($"meets another road ({back.Length:F0} m back at a {back.Stop}, the arm's {outw.Length:F0} m out at a {outw.Stop}, {gap:F0} m apart)");
+        double gap = Math.Sqrt((back.End - outw.End).LengthSquared);
+        if (gap <= 35) return FormattableString.Invariant($"runs beside the arm's road ({back.Length:F0}/{outw.Length:F0} m followed, {gap:F0} m apart at the ends)");
+        return FormattableString.Invariant($"leaves the arm's road ({back.Length:F0} m back to a {back.Stop}, the arm's {outw.Length:F0} m out to a {outw.Stop}, {gap:F0} m apart)");
     }
 
-    /// <summary>Walks from <paramref name="node"/> away from <paramref name="link"/> through degree-2 nodes, never into the core.</summary>
-    private static (List<int> Nodes, double Length, string Stop) Follow(RoadNetwork net, RoadLink link, int node, HashSet<int> members)
+    /// <summary>
+    /// Walks from <paramref name="node"/> away from <paramref name="link"/>, at each node on the car road nearest straight on
+    /// (within <see cref="FollowTurn"/>), never into the core, until <see cref="FollowM"/>; where it ends, cut to that length.
+    /// </summary>
+    private static (List<int> Nodes, double Length, Vec2 End, string Stop) Follow(RoadNetwork net, RoadLink link, int node, HashSet<int> members)
     {
         var nodes = new List<int>();
         double length = Length(link);
         var current = link;
         string stop = "dead end";
+        Vec2 end = node >= 0 ? net.Nodes[node].Position : link.Last;
         while (node >= 0 && nodes.Count < 200)
         {
             nodes.Add(node);
             var n = net.Nodes[node];
+            end = n.Position;
+            if (length >= FollowM) { stop = "follow's end"; break; }
             if (members.Contains(node)) { stop = "core"; break; }
-            if (n.Degree != 2) { stop = n.Degree <= 1 ? "dead end" : "junction"; break; }
-            if (length > FollowM) { stop = "follow's end"; break; }
-            var ap = n.Approaches[0].LinkId == current.Id ? n.Approaches[1] : n.Approaches[0];
-            current = net.Links[ap.LinkId];
-            node = ap.End == LinkEnd.Start ? current.EndNode : current.StartNode;
+            // the heading we arrive with: along the current link into n
+            var c = current.Centreline;
+            bool atEnd = current.EndNode == node;
+            var into = atEnd ? c[^1] - c[^2] : c[0] - c[1];
+            double h = Math.Atan2(into.Y, into.X);
+            Approach? next = null; double bestTurn = FollowTurn;
+            foreach (var ap in n.Approaches)
+            {
+                if (ap.LinkId == current.Id) continue;
+                var l = net.Links[ap.LinkId];
+                if (l.Tag is not Source so || !CarClass(so.Segment.Class)) continue;
+                double turn = Math.Abs(Math.IEEERemainder(ap.OutwardHeading - h, 2 * Math.PI));
+                if (turn < bestTurn) (next, bestTurn) = (ap, turn);
+            }
+            if (next is not { } go) { stop = n.Degree <= 1 ? "dead end" : "junction with no straight on"; break; }
+            current = net.Links[go.LinkId];
+            node = go.End == LinkEnd.Start ? current.EndNode : current.StartNode;
             length += Length(current);
         }
-        if (nodes.Count == 0) nodes.Add(link.StartNode >= 0 ? link.StartNode : link.EndNode);
-        return (nodes, length, stop);
+        return (nodes, Math.Min(length, FollowM), end, stop);
     }
 
     private static double Length(RoadLink l)
