@@ -144,7 +144,7 @@ public sealed class ForecourtShape
         }
     }
 
-    private static Vector2 Flat(SitePoint p) => new((float)p.X, (float)-p.Y);
+    internal static Vector2 Flat(SitePoint p) => new((float)p.X, (float)-p.Y);
     private static SitePoint Site(Vector2 p) => new(p.X, -p.Y);
     private static List<Vector2> Plan(IEnumerable<SitePoint> ring) => [.. ring.Select(Flat)];
 

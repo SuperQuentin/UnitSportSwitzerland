@@ -398,6 +398,8 @@ public static partial class TileRewriter
         internal CrossingNodes? Crossings { get; init; }
         /// <summary>What the crossings' lines shared out (#2725), over every block run so far; null = no crossings.</summary>
         public string? CrossingSpans => Crossings?.SpansReport();
+        /// <summary>The lit arms whose trim hit the builder's ceiling (#3486), over every block run so far; null = none, or no crossings.</summary>
+        public string? ClampedLitArms(Func<double, double, (double Lat, double Lon)>? toLatLon = null) => Crossings?.ClampedReport(toLatLon);
         /// <summary>
         /// OSM's walkers' crossings over a tram track left without lights (#1176), with the inputs so that any thread can run any block
         /// (#2905); null = <see cref="UncontrolledTramCrossings"/> as the thread has it.
@@ -1274,6 +1276,7 @@ public static partial class TileRewriter
             log(forks.Format().TrimEnd('\n'));
             log(parkingStats.Format());
             if (inputs.Crossings is { } crossingSpans) log(crossingSpans.SpansReport());
+            if (inputs.Crossings?.ClampedReport() is { } clamped) log(clamped);
             if (Net.Priority is var sv && (sv.SharedVerticesNoded > 0 || sv.SharedStretchVertices > 0))
                 log(string.Create(CultureInfo.InvariantCulture, $"  crossroads on a shared vertex (#2835): {sv.SharedVerticesNoded:N0} cut (blocks and halos count a place more than once), {sv.SharedStretchVertices:N0} vertices on stretches two links share left uncut, shortest piece {sv.ShortestSharedPiece:F1} m"));
             if (_plannerFailures > 0) log($"  WARNING: junction planner: {_plannerFailures:N0} plans threw on degenerate geometry and fell back, {_notBuilt:N0} of them in a transition, an exterior or a transition's paint (not written, #2991; see the [WARN] lines, #1427)");

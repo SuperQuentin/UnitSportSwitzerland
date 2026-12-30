@@ -10,8 +10,8 @@ namespace UnitSport.Interiors;
 /// <summary>What stands on a venue's terrace.</summary>
 public enum TerraceKind { BistroSet, BeerBench, Parasol, Awning, Planter, MenuBoard }
 
-/// <summary>One piece of a terrace, tile-local (Y the floor of the door), its +Z turned to <see cref="Yaw"/>; <see cref="Span"/> for an awning's width.</summary>
-public readonly record struct TerraceItem(TerraceKind Kind, Vector3 At, float Yaw, int Colour, float Span = 1f);
+/// <summary>One piece of a terrace, tile-local (Y the floor of the door), its +Z turned to <see cref="Yaw"/>; <see cref="Span"/> and <see cref="Out"/> for an awning's width and reach.</summary>
+public readonly record struct TerraceItem(TerraceKind Kind, Vector3 At, float Yaw, int Colour, float Span = 1f, float Out = TerraceProps.AwningOut);
 
 /// <summary>
 /// Terraces in front of restaurants, cafés and bars (#1243, epic #1232): bistro tables under parasols or
@@ -87,7 +87,9 @@ public partial class VenueTerraces : Node
     /// </summary>
     /// <param name="carriageway">Plan distance from a tile-local point to the nearest carriageway's edge.</param>
     /// <param name="ground">The ground under a tile-local point, tile-local Y; null where unknown.</param>
-    public static List<TerraceItem> Plan(DoorSpot d, VenueRecord v, Func<Vector3, float> carriageway, Func<Vector3, float?> ground)
+    /// <param name="posts">What stands on the street: the awning gives way to it (<see cref="AwningRoom"/>, #3372).</param>
+    public static List<TerraceItem> Plan(DoorSpot d, VenueRecord v, Func<Vector3, float> carriageway, Func<Vector3, float?> ground,
+        IReadOnlyList<StreetPost>? posts = null)
     {
         var items = new List<TerraceItem>();
         var outward = d.Outward with { Y = 0 };
@@ -103,6 +105,13 @@ public partial class VenueTerraces : Node
         float[] rows = garden ? new[] { 1.1f, 2.9f } : new[] { 0.75f };
         int perSide = garden ? 3 : 2;
         int colour = (int)(Fnv.Unit(v.Osm + "|colour") * TerraceProps.Colours.Length);
+
+        void Awning(float middle, float span)
+        {
+            var at = (d.Position + along * middle) with { Y = floor + TerraceProps.AwningLift(d) };
+            foreach (var p in AwningRoom.Around(at, outward, span, TerraceProps.AwningOut, posts))
+                items.Add(new TerraceItem(TerraceKind.Awning, at + along * p.Along, yaw, colour, p.Span, p.Out));
+        }
 
         // the ground a piece stands on there, or null: too near the carriageway, on another level, not level
         float? Fits(Vector3 c, float halfAlong, float halfOut)
@@ -137,7 +146,7 @@ public partial class VenueTerraces : Node
                 // over a glazed front (#1292): as wide as the front
                 float span = VenueFront.Has(d) ? d.Span : Math.Max(d.Width + 1.6f, 3.2f);
                 if (d.Run > 0) span = Math.Min(span, d.Run - 0.4f);
-                if (span >= d.Width + 0.4f) items.Add(new TerraceItem(TerraceKind.Awning, d.Position with { Y = floor + TerraceProps.AwningLift(d) }, yaw, colour, span));
+                if (span >= d.Width + 0.4f) Awning(0, span);
             }
             return items;
         }
@@ -146,7 +155,7 @@ public partial class VenueTerraces : Node
         // shade: an awning across the front of a café or restaurant, else a parasol through each table
         float lo = sets.Min(x => x.S) - setAlong / 2, hi = sets.Max(x => x.S) + setAlong / 2;
         if (awning)
-            items.Add(new TerraceItem(TerraceKind.Awning, (d.Position + along * ((lo + hi) / 2)) with { Y = floor + TerraceProps.AwningLift(d) }, yaw, colour, hi - lo));
+            Awning((lo + hi) / 2, hi - lo);
         else if (!garden)
             foreach (var (at, _) in sets) items.Add(new TerraceItem(TerraceKind.Parasol, at, yaw, colour));
 
@@ -215,7 +224,7 @@ public partial class VenueTerraces : Node
     {
         var id = _ground.ContentName(tile);
         node.GetNodeOrNull(NodeName)?.QueueFree();
-        if (!doors.Any(d => d.Venue > 0 && Wants(Venues.At(d.Venue - 1)))) return;
+        if (!doors.Any(d => d.Venue > 0 && (Wants(Venues.At(d.Venue - 1)) || HasAwning(Venues.At(d.Venue - 1))))) return;   // an awning alone carries its venue's name
         int epoch = _epoch;
         // the roads first: a terrace keeps off the carriageway (as OccasionDecor waits for them)
         _source.LoadRoadsAsync(id).ContinueWith(task =>
@@ -252,8 +261,38 @@ public partial class VenueTerraces : Node
             DoubleSided = false,
             VisibilityRangeEnd = NeonSign.DrawnM,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Transform = new Transform3D(basis, it.At + basis * TerraceProps.ValanceFront),
+            Transform = new Transform3D(basis, it.At + basis * (TerraceProps.ValanceFront with { Z = TerraceProps.ValanceFront.Z * it.Out / TerraceProps.AwningOut })),
         });
+    }
+
+    /// <summary>
+    /// How far a table, a planter or a board is drawn at least, and how far it casts a shadow, m (a caster is drawn once
+    /// more per shadow cascade); parasols and awnings, a street's look from afar, go as far as the fronts (<see cref="VenueFront.CellRangeM"/>).
+    /// </summary>
+    public const float SmallDrawnM = 250f, SmallShadowM = 60f;
+
+    /// <summary>The cells of the small pieces, m: smaller than the fronts', as a range is measured to a cell's middle.</summary>
+    public const float SmallCellM = 64f;
+
+    /// <summary>
+    /// The pieces by what one draw call can hold (#3236): the same prop in the same cell, each with its place. A node a
+    /// piece doubled a frame's draw calls in Pâquis, where the terraces of many streets are in view.
+    /// </summary>
+    public static Dictionary<(int X, int Z, PropKind Prop, bool Small), List<Transform3D>> Batches(IEnumerable<TerraceItem> items)
+    {
+        var batches = new Dictionary<(int X, int Z, PropKind Prop, bool Small), List<Transform3D>>();
+        foreach (var it in items)
+        {
+            bool small = it.Kind is not (TerraceKind.Parasol or TerraceKind.Awning);
+            float cell = small ? SmallCellM : ShopDress.CellM;
+            var key = ((int)MathF.Floor(it.At.X / cell), (int)MathF.Floor(it.At.Z / cell), TerraceProps.Mesh(it.Kind, it.Colour), small);
+            if (!batches.TryGetValue(key, out var at)) batches[key] = at = new();
+            // MeshScratch hands its meshes back turned half round, (-x, y, -z), as a figure faces:
+            // turned back here, so a piece's +Z is the street as authored (its collision box needs no turn)
+            var look = new Basis(Vector3.Up, it.Yaw + Mathf.Pi);
+            at.Add(new Transform3D(it.Kind == TerraceKind.Awning ? look * Basis.FromScale(new Vector3(it.Span, 1, it.Out / TerraceProps.AwningOut)) : look, it.At));
+        }
+        return batches;
     }
 
     private void Build(ChunkNode node, DoorSpot[] doors, RoadTile? roads)
@@ -267,11 +306,12 @@ public partial class VenueTerraces : Node
         Node3D? root = null;
         StaticBody3D? body = null;
         var guests = new List<Patrons.PatronSpot>();
+        var pieces = new List<TerraceItem>();
         foreach (var d in doors)
         {
             if (d.Venue <= 0) continue;
             var v = Venues.At(d.Venue - 1);
-            var items = Plan(d, v, p => Carriageway(roads, p), Ground);
+            var items = Plan(d, v, p => Carriageway(roads, p), Ground, node.StreetLife?.Posts);
             if (Log && Wants(v))
             {
                 var o = d.Outward with { Y = 0 };
@@ -279,24 +319,18 @@ public partial class VenueTerraces : Node
                 GD.Print($"[terrace] {Venues.NameOf(v)}: {items.Count} pieces; roads {(roads != null)}, carriageway {Carriageway(roads, probe):F1} m, "
                     + $"floor {d.Position.Y:F2}, ground out front {Ground(probe)?.ToString("F2") ?? "?"}, out front at {node.ToGlobal(probe)}");
             }
+            // no room for the awning its name is on: the name on a board, as on the other fronts (#3372)
+            if (HasAwning(v) && d.Width > 0 && !items.Any(i => i.Kind == TerraceKind.Awning) && VenueSigns.Board(d, v, _material) is { } board)
+                (root ??= new Node3D { Name = NodeName }).AddChild(board);
             if (items.Count == 0) continue;
             root ??= new Node3D { Name = NodeName };
             body ??= new StaticBody3D { Name = "Solid", CollisionLayer = World.TreeColliders.Layer, CollisionMask = 0 };
+            pieces.AddRange(items);
             var venue = Patrons.VenuePatrons.VenueOf(VenueMusic.MoodFor(v.Type, v.Cuisine));
             foreach (var it in items)
             {
                 if (venue is { } pv) Patrons.PatronSpots.OfTerrace(it, pv, guests.Count, guests);
                 var basis = new Basis(Vector3.Up, it.Yaw);
-                // MeshScratch hands its meshes back turned half round, (-x, y, -z), as a figure faces:
-                // turned back here, so a piece's +Z is the street as authored (its collision box needs no turn)
-                var look = new Basis(Vector3.Up, it.Yaw + Mathf.Pi);
-                var mesh = new MeshInstance3D
-                {
-                    Mesh = TerraceProps.Mesh(it.Kind, it.Colour).Mesh,
-                    MaterialOverride = _material,
-                    Transform = new Transform3D(it.Kind == TerraceKind.Awning ? look * Basis.FromScale(new Vector3(it.Span, 1, 1)) : look, it.At),
-                };
-                root.AddChild(mesh);
                 // a table a fondue pot can stand on (#1384)
                 if (it.Kind is TerraceKind.BistroSet or TerraceKind.BeerBench) PotTables.AddTerrace(root, it.At);
                 // its chairs and benches to sit on (#1385)
@@ -311,7 +345,31 @@ public partial class VenueTerraces : Node
             }
         }
         if (root == null) return;
-        root.AddChild(body!);
+        if (body != null) root.AddChild(body);
+        foreach (var (key, at) in Batches(pieces))
+        {
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = key.Prop.Mesh, InstanceCount = at.Count };
+            for (int i = 0; i < at.Count; i++) mm.SetInstanceTransform(i, at[i]);
+            const float half = SmallCellM * 0.7072f;   // a cell's half diagonal
+            root.AddChild(Styles.ZoomRanges.Track(new MultiMeshInstance3D
+            {
+                Name = $"Pieces_{key.X}_{key.Z}_{key.Prop.Name}",
+                Multimesh = mm,
+                MaterialOverride = _material,
+                VisibilityRangeEnd = key.Small ? SmallDrawnM + half : VenueFront.CellRangeM,
+                CastShadow = key.Small ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On,
+            }));
+            // a node has one range: the same pieces once more, as shadows alone, near by
+            if (key.Small)
+                root.AddChild(Styles.ZoomRanges.Track(new MultiMeshInstance3D
+                {
+                    Name = $"Shadows_{key.X}_{key.Z}_{key.Prop.Name}",
+                    Multimesh = mm,
+                    MaterialOverride = _material,
+                    VisibilityRangeEnd = SmallShadowM + half,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly,
+                }));
+        }
         // its guests (#1244): in when it is cold or snowing, and from 23:00
         if (Patrons.VenuePatrons.ForTerrace(guests, Patrons.VenuePatrons.TerraceWeather) is { } patrons) root.AddChild(patrons);
         if (Log) GD.Print($"[terrace] {guests.Count} guest places, out now {Patrons.VenuePatrons.TerraceWeather(Net.ClockSync.ServerNow):F2}");
@@ -387,12 +445,15 @@ public static class TerraceProps
     public static float AwningLift(DoorSpot d) =>
         VenueFront.Has(d) ? Math.Max(0f, d.FrontTop + VenueFront.FasciaH + 0.06f - (AwningBoxY - 0.05f)) : 0f;
 
+    /// <summary>How far an awning reaches from the facade, m.</summary>
+    public const float AwningOut = 2.2f;
+
     /// <summary>The middle of an awning's roller box against the facade, m.</summary>
     private const float AwningBoxY = 2.75f;
 
     /// <summary>An awning's valance: its middle's height, its height, and the point 1.2 cm before its face the name is painted at (#1250).</summary>
     public const float ValanceY = 2.12f, ValanceH = 0.30f;
-    public static readonly Vector3 ValanceFront = new(0, ValanceY, 2.2f + 0.015f + 0.012f);
+    public static readonly Vector3 ValanceFront = new(0, ValanceY, AwningOut + 0.015f + 0.012f);
 
     public static readonly PropKind[] Awnings = Colours.Select((c, i) => new PropKind($"Terrace awning {i}", () =>
     {

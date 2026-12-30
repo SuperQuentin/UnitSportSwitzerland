@@ -87,14 +87,14 @@ public sealed record LiftQueue(LiftSpot Head, float Length, float Width, int Abr
 /// </summary>
 public sealed record LiftBooth(LiftRect Area, float Height, LiftSpot Door, LiftSpot Desk);
 
-/// <summary>The way off past the top of a chairlift or a drag lift: a gentle slope straight ahead of the unloading place.</summary>
+/// <summary>The way off past the top of a chairlift or a drag lift: a gentle slope straight ahead of the unloading place, or to one side past it.</summary>
 /// <param name="Start">Its upper edge's middle, facing down it.</param>
 /// <param name="Drop">How much lower its end is, m.</param>
 public sealed record LiftExit(LiftSpot Start, float Length, float Width, float Drop)
 {
     public LiftSpot End => Start.Moved(Start.FaceRight * Length, Start.FaceUp * Length, -Drop);
 
-    public LiftRect Area => LiftRect.Between(Start.Right - Width / 2, Start.Up, Start.Right + Width / 2, End.Up);
+    public LiftRect Area => LiftRect.Between(Start.Right - Start.FaceUp * Width / 2, Start.Up - Start.FaceRight * Width / 2, End.Right + Start.FaceUp * Width / 2, End.Up + Start.FaceRight * Width / 2);
 }
 
 /// <summary>
@@ -115,6 +115,8 @@ public sealed class LiftStationPlan
 {
     /// <summary>Between two seats, m: the bench's places as the riders are drawn.</summary>
     public const float SeatPitch = 0.6f;
+    /// <summary>A cabin station's floor above its ground, m.</summary>
+    public const float CabinFloor = 0.2f;
     /// <summary>A person's half width, m: how far from a passing carrier one stands.</summary>
     private const float Body = 0.45f;
 
@@ -127,13 +129,17 @@ public sealed class LiftStationPlan
     public float Floor { get; }
     /// <summary>The cable above the ground at the end, m.</summary>
     public float Cable { get; }
-    /// <summary>The station's ground, m above sea level. A drag lift's cable says nothing sure of it: ask the terrain there.</summary>
+    /// <summary>The station's ground, m above sea level. From the map's cable where the ground is not known (<see cref="RopewayLine.Grounded"/>).</summary>
     public float GroundAlt { get; }
 
     /// <summary>What a carrier sweeps to either side of its way, m.</summary>
     public float HalfWidth { get; }
+    /// <summary>How far a cable car's cabin reaches past the end and up the line as it stands there, m.</summary>
+    public float Reach { get; }
     /// <summary>The level part, its corners in order round it (anticlockwise seen from above).</summary>
     public IReadOnlyList<LiftSpot> Platform { get; }
+    /// <summary>Whether that part is built: a drag lift's people stand on the snow as it lies.</summary>
+    public bool Graded => Line.Kind is not (RopewayKind.TBar or RopewayKind.RopeTow);
     /// <summary>The box round <see cref="Platform"/>.</summary>
     public LiftRect Bounds { get; }
     /// <summary>The carriers' own strip of a cabin station, at the ground's height, lower than the floor; null when they pass over the floor.</summary>
@@ -153,15 +159,28 @@ public sealed class LiftStationPlan
     /// <summary>The carpet's speed, m/s: half the chair's, which so comes at them half as fast.</summary>
     public float CarpetSpeed { get; }
 
+    /// <summary>
+    /// Where people wait. Usually out to the right of a chairlift's gates, straight back from a cabin's platform; where the ground falls away
+    /// there or a neighbour's walls stand (<see cref="RopewayLine.Turn"/>): 1 back along the way from behind the gates, or out to the side of
+    /// a cabin's platform; 2 from up the line, or on the platform's other side. Its places are at the platform's height: the ground's is
+    /// <see cref="Walks"/>'.
+    /// </summary>
     public LiftQueue? Queue { get; }
     /// <summary>The pass gates at the back of the queue, facing into it.</summary>
     public IReadOnlyList<LiftSpot> PassGates { get; }
+    /// <summary>The control cabin, at the first of its places where no neighbour's walls or another lift's people are (<see cref="RopewayLine.Booth"/>).</summary>
     public LiftBooth Booth { get; }
+    /// <summary>The building round a closed station (R6); null in the open, and where people cannot get in.</summary>
+    public LiftHall? Hall { get; }
+    /// <summary>Where it may stand, the usual place first: all see the carriers, not all are free of the queue wherever that is.</summary>
+    public IReadOnlyList<LiftBooth> BoothPlaces { get; }
     public LiftExit? Exit { get; }
     /// <summary>Where one who got off has left the station, facing away from it; null where nobody gets off.</summary>
     public LiftSpot? WayOut { get; }
     /// <summary>The boards: their middle, facing whoever reads them.</summary>
     public IReadOnlyList<LiftSpot> Boards { get; }
+    /// <summary>A closed station's board over its first door, outside, above the door's small roof: its middle, in the plan's own height. Null at an open one.</summary>
+    public LiftSpot? DoorBoard { get; }
 
     /// <summary>The bull wheel's middle, at the cable's height, and its radius; radius 0 on a cable car, which has none here.</summary>
     public LiftSpot Wheel { get; }
@@ -190,14 +209,8 @@ public sealed class LiftStationPlan
         };
 
         // ---- heights: a rider's feet hang 0.5 m below the seat; a cabin's floor is level with the station's
-        Floor = cabin ? 0.2f : 0f;
-        Cable = line.Kind switch
-        {
-            RopewayKind.Chair => line.Hang + 0.5f,
-            RopewayKind.TBar => 4f,
-            RopewayKind.RopeTow => 1f,
-            _ => line.Hang + Floor,
-        };
+        Floor = cabin ? CabinFloor : 0f;
+        Cable = line.StationCable;
         GroundAlt = line.At(top ? length : 0).Alt - Cable;
 
         // ---- the carriers
@@ -205,7 +218,7 @@ public sealed class LiftStationPlan
         {
             RopewayKind.Chair => seats * SeatPitch / 2 + 0.1f,
             RopewayKind.Gondola => 0.95f,
-            RopewayKind.CableCar => 2.1f,
+            RopewayKind.CableCar => line.Small ? 1.1f : 2.1f,
             RopewayKind.TBar => 0.5f,
             _ => 0.2f,
         };
@@ -213,7 +226,8 @@ public sealed class LiftStationPlan
         WheelRadius = radius;
         Wheel = new LiftSpot(-side / 2, 0, Cable, 0, on);
         float outside = half + Body;                       // from the cable to a person beside it
-        float far = line.Shuttle ? 2.2f : radius + half;   // how far past the end the carriers reach
+        Reach = line.Small ? 1.5f : 2.2f;
+        float far = line.Shuttle ? Reach : radius + half;   // how far past the end the carriers reach
 
         var loading = new List<LiftBerth>();
         var unloading = new List<LiftBerth>();
@@ -230,7 +244,9 @@ public sealed class LiftStationPlan
                 double q = top ? length : 0;
                 foreach (bool second in new[] { false, true })
                 {
-                    float x = second ? -side : 0, out_ = second ? -1 : 1;
+                    if (line.Only is { } only && only != (second ? 1 : 0)) continue;   // that cabin runs shut
+                    // from outside the tracks, or both from the platform between them
+                    float x = second ? -side : 0, out_ = second != line.Island ? -1 : 1;
                     var berth = new LiftBerth(q, 0.1f, second, new LiftSpot(x, 0, Floor, 0, 1), [],
                         new LiftSpot(x + out_ * outside, 0, Floor, -out_, 0));
                     loading.Add(berth);
@@ -240,33 +256,78 @@ public sealed class LiftStationPlan
             else
             {
                 float slow = (float)p.Platform, at = slow / 2, reach = Math.Max(0.2f, slow / 2 - 0.5f);
-                LiftBerth Berth(bool up, double q) => new(q, reach, false,
-                    new LiftSpot(up ? 0 : -side, on * at, Floor, 0, up ? 1 : -1), [],
-                    new LiftSpot(up ? outside : -side - outside, on * at, Floor, up ? -1 : 1, 0));
+                // a neighbour's walls may leave one side alone to get on and off at
+                LiftBerth Berth(bool usual, double upQ, double downQ)
+                {
+                    bool up = line.Served(top) is { } only ? only == 0 : usual;
+                    return new LiftBerth(up ? upQ : downQ, reach, false, new LiftSpot(up ? 0 : -side, on * at, Floor, 0, up ? 1 : -1), [],
+                        new LiftSpot(up ? outside : -side - outside, on * at, Floor, up ? -1 : 1, 0));
+                }
                 if (top)
                 {
-                    unloading.Add(Berth(true, length - at));
-                    loading.Add(Berth(false, length + p.Turn + at));
+                    unloading.Add(Berth(true, length - at, length + p.Turn + at));
+                    loading.Add(Berth(false, length - at, length + p.Turn + at));
                 }
                 else
                 {
-                    unloading.Add(Berth(false, p.Round - p.Turn - at));
-                    loading.Add(Berth(true, at));
+                    unloading.Add(Berth(false, at, p.Round - p.Turn - at));
+                    loading.Add(Berth(true, at, p.Round - p.Turn - at));
                 }
             }
-            float reachOn = line.Shuttle ? 2.2f : (float)p.Platform;
+            float reachOn = line.Shuttle ? Reach : (float)p.Platform;
             Lane = LiftRect.Between(-side - half - 0.1f, past * (far + 0.1f), half + 0.1f, on * reachOn);
             float edge = past * (far + walk);
             Bounds = LiftRect.Between(-side - half - walk, edge, half + walk, on * reachOn);
 
-            // in on the side they load at, out on the side they get off at, the booth between, all behind the wheel
-            float right = half + walk / 2, left = -side - right;
-            float inX = top && !line.Shuttle ? left : right, outX = top && !line.Shuttle ? right : left;
-            Queue = new LiftQueue(new LiftSpot(inX, edge, 0, 0, on), 8, 2.1f, 3, 1.1f);
-            WayOut = new LiftSpot(outX, edge + past * 1.5f, 0, 0, past);
-            Booth = MakeBooth(-side / 2, edge + past * 1.3f, 0, on);
-            boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceUp = past });
-            boards.Add(new LiftSpot(outX, edge, Floor + 2.7f, 0, on));
+            float? asked = line.Long(top);
+            if (line.Served(top) is { } track)
+            {
+                // beside the one track people reach, in and out next to each other from its outer side: nothing lies behind the end
+                float x = track == 0 ? 0 : -side, away = track == 0 ? 1 : -1, outer = x + away * (half + walk);
+                Bounds = LiftRect.Between(x + away * (half + 0.1f), past * (far + 0.1f), outer, on * reachOn);
+                Queue = new LiftQueue(new LiftSpot(outer, past * 1.2f, 0, -away, 0), Math.Min(5, asked ?? 5), 1.6f, 2, 1.1f);
+                WayOut = new LiftSpot(outer + away * 1.5f, on * 1.1f, 0, away, 0);
+                BoothPlaces =
+                [
+                    MakeBooth(outer - away * 1.3f, past * (far + 1.4f), 0, on),
+                    MakeBooth(outer - away * 1.3f, on * (reachOn + 1.4f), 0, past),   // on the platform's other end
+                ];
+                boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceRight = away });
+                boards.Add(new LiftSpot(outer, on * 1.1f, Floor + 2.7f, -away, 0));
+            }
+            else if (line.Shuttle && line.Island)
+            {
+                // one platform between the tracks, in and out behind it side by side; the booth behind the first cabin
+                edge = past * (far + 1.6f);
+                float middle = -side / 2, way = (side / 2 - half - 0.1f) / 2;
+                Bounds = LiftRect.Between(-side + half + 0.1f, edge, -half - 0.1f, on * reachOn);
+                float room = line.Room(top) is { } free ? Math.Clamp(free - far - 1.6f, 2f, 8f) : 8f;
+                Queue = new LiftQueue(new LiftSpot(middle + way, edge, 0, 0, on), room, 1.6f, 2, 1.1f);
+                WayOut = new LiftSpot(middle - way, edge + past * 1.5f, 0, 0, past);
+                BoothPlaces = [MakeBooth(0.2f, past * (far + 1.55f), 0, on), MakeBooth(-side - 0.2f, past * (far + 1.55f), 0, on)];
+                boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceUp = past });
+                boards.Add(new LiftSpot(middle - way, edge, Floor + 2.7f, 0, on));
+            }
+            else
+            {
+                // in on the side they load at, out on the side they get off at, the booth between, all behind the wheel
+                float right = half + walk / 2, left = -side - right;
+                float inX = top && !line.Shuttle ? left : right, outX = top && !line.Shuttle ? right : left;
+                if (line.Turn(top) == 2) (inX, outX) = (outX, inX);   // round behind the carriers from the other side
+                float queue = asked ?? 8;
+                // turned out to the side, at the platform's back corner
+                Queue = line.Turn(top) == 1
+                    ? new LiftQueue(new LiftSpot(inX > -side / 2 ? Bounds.Right1 : Bounds.Right0, edge - past * 1.3f, 0, inX > -side / 2 ? -1 : 1, 0), queue, 2.1f, 3, 1.1f)
+                    : new LiftQueue(new LiftSpot(inX, edge, 0, 0, on), queue, 2.1f, 3, 1.1f);
+                WayOut = new LiftSpot(outX, edge + past * 1.5f, 0, 0, past);
+                BoothPlaces =
+                [
+                    MakeBooth(-side / 2, edge + past * 1.3f, 0, on),
+                    MakeBooth(Bounds.Right0 - 1.3f, 0, 1, 0), MakeBooth(Bounds.Right1 + 1.3f, 0, -1, 0),   // beside the platform
+                ];
+                boards.Add(Facing(Queue.Back(Queue.Length)));
+                boards.Add(new LiftSpot(outX, edge, Floor + 2.7f, 0, on));
+            }
         }
         else
         {
@@ -296,26 +357,86 @@ public sealed class LiftStationPlan
                     }
                 }
                 int abreast = chair ? Math.Max(2, seats) : seats;
-                Queue = new LiftQueue(new LiftSpot(gateX + (chair ? 1.1f : 0), at - back / 2, 0, -1, 0), 9, abreast * SeatPitch + 0.4f, abreast, 1.9f);
-                area = Queue.Area;
-                boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceRight = 1 });
+                if (line.Turn(false) > 0) abreast = Math.Min(3, abreast);   // along the carriers' way, on a platform no wider for it than need be
+                float width = abreast * SeatPitch + 0.4f, beside = gateX - 0.25f + width / 2, queue = line.Long(false) ?? 9;
+                Queue = line.Turn(false) switch
+                {
+                    // from behind the gates, or from up the line, along the carriers' way
+                    1 => new LiftQueue(new LiftSpot(beside, at - back - 0.8f, 0, 0, 1), queue, width, abreast, 1.9f),
+                    2 => new LiftQueue(new LiftSpot(beside, at + 0.8f, 0, 0, -1), queue, width, abreast, 1.9f),
+                    _ => new LiftQueue(new LiftSpot(gateX + (chair ? 1.1f : 0), at - back / 2, 0, -1, 0), queue, width, abreast, 1.9f),
+                };
+                // level where one waits at a gate, sits down and is carried off: the queue goes over the ground
+                area = new LiftRect(-half - 0.3f, at - back - 0.8f, line.Turn(false) > 0 ? beside + width / 2 + 0.2f : gateX + 0.6f, at + (chair ? 1.6f : 0.8f));
+                boards.Add(Facing(Queue.Back(Queue.Length)));
             }
             else
             {
                 unloading.Add(Berth(length - at, -at, 0.5f));
                 // over the wheel's far side the ground is still level: the slope starts once clear of the turning carriers
-                Exit = new LiftExit(new LiftSpot(0, far + 0.3f, 0, 0, 1), 9, 2 * half + 2, 1.1f);
+                float wide = 2 * half + 2, ahead = far + 0.3f, run = line.Long(true) ?? 9;
+                // straight on, or where the hill falls away there or something stands in it, off to the right (1) or the left (2)
+                int turn = line.Turn(true);
+                if (turn == 0) area = new LiftRect(-wide / 2, -at - 1f, wide / 2, ahead);
+                else area = new LiftRect(-wide / 2, -at - 1f, wide / 2, ahead + 4.4f);
+                Exit = turn == 0
+                    ? new LiftExit(new LiftSpot(0, ahead, 0, 0, 1), run, wide, 1.1f)
+                    : new LiftExit(new LiftSpot(turn == 1 ? wide / 2 : -wide / 2, ahead + 2.2f, 0, turn == 1 ? 1 : -1, 0), run, 4f, 1.1f);
                 WayOut = Exit.End;
-                area = new LiftRect(-Exit.Width / 2, -at, Exit.Width / 2, Exit.Start.Up);
-                boards.Add(new LiftSpot(half + 1.6f, Exit.Start.Up, 2.7f, 0, -1));
+                boards.Add(new LiftSpot(half + 1.6f, ahead, 2.7f, 0, -1));
             }
-            // on the far side from the riders, looking at them across the line
-            Booth = MakeBooth(-side - half - 2.1f, on * at, 1, 0);
-            Bounds = LiftRect.Between(-side - half, past * (far + 0.3f), outside, on * (at + 2))
-                .Over(area).Over(Booth.Area).Grown(0.4f);
-            if (Exit != null) Bounds = Bounds with { Up1 = Exit.Start.Up };   // level as far as the slope
+            float across = -side - half - 2.1f;
+            BoothPlaces =
+            [
+                MakeBooth(across, on * at, 1, 0),   // on the far side from the riders, looking at them across the line
+                // behind the wheel; at the top, where they leave that way, beside them
+                top ? MakeBooth(half + 2.3f, on * at, -1, 0) : MakeBooth(-side / 2, past * (far + 1.5f), 0, on),
+                MakeBooth(across, past * (far + 1.5f), 1, 0),
+                top ? MakeBooth(across, on * (at + 5), 1, 0) : MakeBooth(half + 2.3f, at + 3.3f, -1, 0),
+            ];
+            Bounds = area;
         }
 
+        Booth = BoothPlaces[Math.Clamp(line.Booth(top), 0, BoothPlaces.Count - 1)];
+        if (line.Hall(top) is { } walls)
+        {
+            var room = walls.Grown(-LiftHall.Thick - LiftHall.Clear);
+            // the queue as long as there is room to walk round its end
+            if (Queue is { } long_)
+            {
+                var back = long_.Back(1) is var one ? (Right: one.Right - long_.Head.Right, Up: one.Up - long_.Head.Up) : default;
+                float free = back.Right != 0 ? back.Right > 0 ? room.Right1 - long_.Head.Right : long_.Head.Right - room.Right0 : back.Up > 0 ? room.Up1 - long_.Head.Up : long_.Head.Up - room.Up0;
+                Queue = long_ with { Length = Math.Clamp(free - LiftHall.RoundIt, LiftHall.ShortQueue, Math.Max(LiftHall.ShortQueue, long_.Length)) };
+                boards[0] = Facing(Queue.Back(Queue.Length));
+            }
+            foreach (var place in BoothPlaces)
+            {
+                var a = place.Area;
+                if (a.Right0 < room.Right0 || a.Right1 > room.Right1 || a.Up0 < room.Up0 || a.Up1 > room.Up1 || Queue is { } q && q.Area.Overlaps(a)) continue;
+                Booth = place;
+                break;
+            }
+            Hall = new LiftHall(this, walls, line.Doors(top));
+            // out through the door farthest from the queue
+            if (Hall.Doors.Count > 0)
+            {
+                var tail = Queue is { } t ? t.Back(t.Length) : default;
+                LiftSpot best = Hall.Doors[0].Sill;
+                foreach (var d in Hall.Doors)
+                    if (Away(d.Sill) > Away(best)) best = d.Sill;
+                WayOut = best.Moved(best.FaceRight * 1.5f, best.FaceUp * 1.5f);
+                if (Exit is { } on_)
+                {
+                    Exit = on_ with { Start = Hall.Doors[0].Sill, Width = Hall.Doors[0].Width };
+                    WayOut = Exit.End;
+                }
+                var front = Hall.Doors[0].Sill;
+                DoorBoard = front.Moved(front.FaceRight * 0.12f, front.FaceUp * 0.12f) with { Y = Floor + LiftHall.DoorHigh + 0.75f };
+                float Away(LiftSpot d) => Math.Abs(d.Right - tail.Right) + Math.Abs(d.Up - tail.Up);
+            }
+        }
+        // inside, only the boards that have room there
+        if (Hall is { } within) boards.RemoveAll(b => !Holds(within.Inside, b, (Queue is { } q ? Math.Max(q.Width + 0.4f, LiftBoardWide) : LiftBoardWide) / 2 + 0.2f));
         if (Queue != null && !top)
         {
             int lanes = Math.Max(1, (int)(Queue.Width / 1f));
@@ -328,6 +449,85 @@ public sealed class LiftStationPlan
             new LiftSpot(b.Right1, b.Up1, Floor, 0, 1), new LiftSpot(b.Right0, b.Up1, Floor, 0, 1),
         ];
     }
+
+    /// <summary>A board over the back of a queue, read by those who come to it.</summary>
+    private static LiftSpot Facing(LiftSpot back) => back.Moved(0, 0, 2.7f) with { FaceRight = -back.FaceRight, FaceUp = -back.FaceUp };
+
+    /// <summary>
+    /// The ways on foot off the platform, over the ground as it is there: the queue's first when there is one, then the way out or the exit.
+    /// </summary>
+    /// <param name="ground">The terrain at a place of the frame (right, up), m above the station's ground.</param>
+    public List<LiftWalk> Walks(Func<float, float, float> ground)
+    {
+        var walks = new List<LiftWalk>();
+        if (Hall is { } hall)
+        {
+            // from each door's sill
+            foreach (var door in hall.Doors)
+                walks.Add(Exit is { } off && off.Start == door.Sill ? new LiftWalk(door.Sill, door.Width, off.Length, ground, LiftWalk.Snow) : new LiftWalk(door.Sill, door.Width, 1.5f, ground));
+            return walks;
+        }
+        var b = Bounds;
+        // from the platform's edge outwards, wherever in it the way begins
+        float? slope = Graded ? null : 0;
+        void Way(LiftSpot from, float faceRight, float faceUp, float width, float lane, float gentle)
+        {
+            float gap = faceRight != 0 ? faceRight > 0 ? b.Right1 - from.Right : from.Right - b.Right0 : faceUp > 0 ? b.Up1 - from.Up : from.Up - b.Up0;
+            var edge = new LiftSpot(from.Right + faceRight * gap, from.Up + faceUp * gap, Floor, faceRight, faceUp);
+            walks.Add(new LiftWalk(edge, width, Math.Max(1, lane - gap), ground, slope ?? gentle));
+        }
+        if (Queue is { } q) Way(q.Head, -q.Head.FaceRight, -q.Head.FaceUp, q.Width, q.Length, LiftWalk.Gentle);
+        if (Exit is { } exit) Way(exit.Start, exit.Start.FaceRight, exit.Start.FaceUp, exit.Width, exit.Length, LiftWalk.Snow);
+        else if (WayOut is { } way) Way(way, way.FaceRight, way.FaceUp, 1.6f, 1.5f, LiftWalk.Gentle);
+        return walks;
+    }
+
+    /// <summary>What stays free between a cabin's side and a post's face where people get on, m (R6), and from there to the post's middle.</summary>
+    public const float FreeBeside = 1.2f, PostHalf = 0.33f, Passing = FreeBeside + PostHalf;
+
+    /// <summary>A cable car's portal over both tracks: its columns stand at these two places across the line and these two along it.</summary>
+    public (float X0, float X1, float Back, float Front) Portal
+    {
+        get
+        {
+            int past = Past, on = -past;
+            float side = Line.Side, half = HalfWidth;
+            // with no room outside the tracks nor behind them it stands close beside the cabins, on the line's side
+            if (Line.Island) return (-side - half - 0.6f, half + 0.6f, on * 0.5f, on * 4.5f);
+            // nor before the platform's outer side where the people of the one cabin come from
+            // (on their own side it stands off the cabin by a person's room)
+            if (Line.Only is { } track) return (-side - half - (track == 1 ? Passing : 0.6f), half + (track == 0 ? Passing : 0.6f), on * 2.9f, on * 6f);
+            return (-side - half - 2.6f, half + 2.6f, past * 4.6f, on * 1.8f);
+        }
+    }
+
+    /// <summary>The control cabin's floor: on the ground as it is there, a little over the highest of it, m.</summary>
+    public float BoothFloor(Func<float, float, float> ground)
+    {
+        if (Hall != null) return Floor + 0.06f;
+        float high = float.MinValue;
+        for (int i = 0; i <= 2; i++)
+            for (int k = 0; k <= 2; k++) high = Math.Max(high, ground(Booth.Area.Right0 + Booth.Area.Width * i / 2, Booth.Area.Up0 + Booth.Area.Depth * k / 2));
+        return Math.Clamp(high, -4f, 1f) + 0.06f;
+    }
+
+    /// <summary>The height one stands at on a place of the frame: the platform, a way's deck or the ground.</summary>
+    public float Height(IReadOnlyList<LiftWalk> walks, LiftSpot at, Func<float, float, float> ground)
+    {
+        if (Booth.Area.Contains(at.Right, at.Up)) return BoothFloor(ground);
+        if (Hall is { } way && way.Doors.Any(d => d.Passage > 0 && LiftHall.Way(d).Contains(at.Right, at.Up))) return Floor;
+        if (Hall is { } hall && hall.Area.Contains(at.Right, at.Up)) return hall.Strips(this).Exists(s => s.Contains(at.Right, at.Up)) ? 0 : Floor;
+        if (Graded && Bounds.Contains(at.Right, at.Up)) return Lane is { } lane && lane.Contains(at.Right, at.Up) ? 0 : Floor;
+        foreach (var w in walks)
+            if (w.Area.Contains(at.Right, at.Up)) return w.Height((at.Right - w.Start.Right) * w.Start.FaceRight + (at.Up - w.Start.Up) * w.Start.FaceUp);
+        return ground(at.Right, at.Up);
+    }
+
+    /// <summary>A board's width without its posts, m (<c>LiftBoardMeshes.BoardWidth</c>).</summary>
+    private const float LiftBoardWide = 2.6f;
+
+    private static bool Holds(in LiftRect room, LiftSpot board, float half) =>
+        room.Contains(board.Right + board.FaceUp * half, board.Up - board.FaceRight * half) && room.Contains(board.Right - board.FaceUp * half, board.Up + board.FaceRight * half);
 
     /// <summary>A control cabin round a middle, its desk facing the carriers and its door on the opposite side.</summary>
     private static LiftBooth MakeBooth(float right, float up, float faceRight, float faceUp)

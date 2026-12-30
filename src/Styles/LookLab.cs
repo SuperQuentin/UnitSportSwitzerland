@@ -15,7 +15,10 @@ namespace UnitSport.Styles;
 /// </summary>
 public static class LookLab
 {
-    public const string Usage = "Usage: /look [reset | day.sun real|fixed | day.date 2027-07-15 | env.<property> v | sky.<property> v | sun.<property> v | <role>.<uniform> v | global.<uniform> v] (v: 1.2, 0.1,0.2,0.3, true, or a picture's path)";
+    public const string Usage = "Usage: /look [reset | halls.shade 0|1 | day.sun real|fixed | day.date 2027-07-15 | env.<property> v | sky.<property> v | sun.<property> v | <role>.<uniform> v | global.<uniform> v] (v: 1.2, 0.1,0.2,0.3, true, or a picture's path)";
+
+    /// <summary><c>/look halls.shade 0</c>: a terminal's inner walls without their shadow, to see and to measure what it does (#3349).</summary>
+    internal static bool HallShade { get; private set; } = true;
 
     private static readonly Dictionary<(string Group, string Name), string> Set = new();
     private static readonly Dictionary<string, Shader> Reloaded = new();
@@ -110,6 +113,11 @@ public static class LookLab
         string group = p[1][..dot].ToLowerInvariant(), name = p[1][(dot + 1)..];
         // the engine knows its own properties in snake case only; the C# name is what one reads in the code
         if (group is "env" or "sun") name = name.ToSnakeCase();
+        if (group == "halls" && name == "shade")
+        {
+            HallShade = p[2].Trim() != "0";
+            return $"halls.shade = {HallShade}";
+        }
         if (group is not ("env" or "sky" or "sun" or "global" or "day") && !System.Enum.TryParse<MaterialRole>(group, true, out _)) return Usage;
         if (group == "day") return Day(name, p[2].Trim());
         Set[(group, name)] = p[2].Trim();

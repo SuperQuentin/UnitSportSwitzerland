@@ -156,6 +156,25 @@ public static class StreetGrades
     }
 }
 
+/// <summary><see cref="StreetGrades.Most"/> for many points: a lane too far off to hold a point down is not measured.</summary>
+public sealed class LaneCaps(IEnumerable<SiteLane> lanes)
+{
+    private readonly (SiteLane Lane, double X0, double X1, double Y0, double Y1, double Low)[] _lanes =
+        [.. lanes.Where(l => l.Line.Count > 1).Select(l => (l, l.Line.Min(p => p.X), l.Line.Max(p => p.X), l.Line.Min(p => p.Y), l.Line.Max(p => p.Y), l.Up.Min()))];
+
+    public double Most(SitePoint p, double own)
+    {
+        double most = own;
+        foreach (var (lane, x0, x1, y0, y1, low) in _lanes)
+        {
+            double dx = Math.Max(0, Math.Max(x0 - p.X, p.X - x1)), dy = Math.Max(0, Math.Max(y0 - p.Y, p.Y - y1));
+            if (low + StreetGrades.Bank * Math.Max(0, Math.Sqrt(dx * dx + dy * dy) - lane.Half - StreetGrades.Beside) >= most) continue;
+            most = StreetGrades.Most([lane], p, most);
+        }
+        return most;
+    }
+}
+
 /// <summary>A stretch of a street to the kerb that lies lower than the region's roads have it (<see cref="StreetGrades"/>).</summary>
 public sealed class SiteLane
 {

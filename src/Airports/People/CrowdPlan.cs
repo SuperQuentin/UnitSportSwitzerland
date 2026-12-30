@@ -67,7 +67,7 @@ public sealed class CrowdPlan
     public required CrowdPerson[] People { get; init; }
     public required CrowdProp[] Props { get; init; }
     /// <summary>Who goes out of a gate's door to an aircraft, or comes in, in this part or so near it that they are on their way then (#3049).</summary>
-    public BridgeWalker[] Walkers { get; init; } = [];
+    public required BridgeWalker[] Walkers { get; init; }
     /// <summary>Who came for a bag from a belt in this part, and of them who found no way or no place there and left without it (#3196).</summary>
     public int Claims { get; init; }
     public int WithoutBag { get; init; }
@@ -85,7 +85,8 @@ public sealed class CrowdPlan
             // (one whose gate is not reached from there, behind the passports, goes with the others)
             bool There(CrowdFlight f) => f.Second && other.Serves(f);
             var (a, b) = (new Sim(places, all.Where(f => !There(f)), from, to).Run(), new Sim(other, all.Where(There), from, to).Run());
-            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props], Claims = a.Claims + b.Claims, WithoutBag = a.WithoutBag + b.WithoutBag };
+            return new CrowdPlan { People = [.. a.People, .. b.People], Props = [.. a.Props, .. b.Props],
+                Walkers = [.. a.Walkers.Concat(b.Walkers).OrderBy(w => w.At).ThenBy(w => w.Id)], Claims = a.Claims + b.Claims, WithoutBag = a.WithoutBag + b.WithoutBag };
         }
     }
 
@@ -1103,18 +1104,21 @@ public sealed class CrowdPlan
                 Step(p, g.Door);
                 if (_p.Away)
                 {
+                    foreach (int t in OnTheWayOut(p, _p.Cabins[0].FlowId)) yield return t;
                     foreach (int t in Ride(p, _p.Cabins[0])) yield return t;
                     yield break;
                 }
             }
             if (InBy(f))
             {
+                foreach (int t in OnTheWayOut(p, _p.ToBorderIn)) yield return t;
                 foreach (int t in Queue(p, _p.ToBorderIn, _p.BoothsIn)) yield return t;
                 foreach (int t in Border(p)) yield return t;
             }
             var ways = _p.Exits.Where(e => _p.Way(e.Flow, p.Here, e.In) != null).ToArray();
             if (ways.Length == 0) ways = _p.Exits;
             var exit = ways[p.Shared.Next(ways.Length)];
+            if (!InBy(f)) foreach (int t in OnTheWayOut(p, exit.Flow)) yield return t;
             if (p.Bag && _p.Belts.Length > 0 && f.Belt > 0 && _p.Belts.FirstOrDefault(b => b.Number == (f.Belt - 1) % _p.Belts.Length + 1) is { } belt && belt.Spots.Length > 0)
             {
                 bool counts = p.T >= _from;
@@ -1204,6 +1208,14 @@ public sealed class CrowdPlan
             Step(p, exit.Out);
             p.Done = true;
             p.Until = p.T;
+        }
+
+        /// <summary>One in eleven stops at one of the rooms along the way of who lands, any they can go to and leave from as they would have.</summary>
+        private IEnumerable<int> OnTheWayOut(Person p, int flow)
+        {
+            if (_p.OutVisits.Length == 0 || !p.Dice.Chance(9)) yield break;
+            var pass = _p.OutVisits.Where(v => _p.Aside(flow, p.Here, v.Spots[0]) != null).ToArray();
+            if (pass.Length > 0) foreach (int t in Visit(p, flow, pass[p.Dice.Next(pass.Length)])) yield return t;
         }
 
         /// <summary>When everybody is there those who wait for the others go on.</summary>
