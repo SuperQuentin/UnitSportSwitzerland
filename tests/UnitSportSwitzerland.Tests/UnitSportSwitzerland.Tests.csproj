@@ -154,10 +154,14 @@
     <Compile Include="..\..\src\World\Ropeways\LiftParts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftStationParts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftPylon.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\LiftGround.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\LiftBoarding.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\LiftSeats.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftStationPlan.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Ropeways\LiftWalk.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\World\Ropeways\ropeways.json.gz" LogicalName="ropeways.json.gz" WithCulture="false" />
     <Compile Include="..\..\src\World\Ropeways\KnownLifts.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Ropeways\LiftLeaves.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Coasters\CoasterTrack.cs;..\..\src\World\Coasters\CoasterRun.cs;..\..\src\World\Coasters\BlueFire.cs;..\..\src\World\Coasters\CoasterSupports.cs;..\..\src\World\Coasters\CoasterStation.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\World\Coasters\blue_fire.tsv" LogicalName="blue_fire.tsv" WithCulture="false" />
     <Compile Include="..\..\src\Concert\Protocols\ShowProtocols.cs" Link="Game\%(Filename)%(Extension)" />
@@ -182,6 +186,8 @@
     <Compile Include="..\..\src\Concert\Mvr\MvrCollision.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BridgeBuilder.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RoadMeshBuilder.Normals.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\MouthWorks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\RoadMeshBuilder.TunnelPortal.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\CollisionReach.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #2193: a motorway tube's profile and fittings after ASTRA (Godot maths only) -->
     <Compile Include="..\..\src\Terrain\TunnelBoreBuilder.cs" Link="Game\%(Filename)%(Extension)" />
@@ -694,6 +700,7 @@
          bytes, Godot maths only -->
     <Compile Include="..\..\src\Terrain\BuildingTriangles.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RoofOverhangs.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\RoofPlanes.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\EstateEntrance.Form.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Balconies.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RegionalLooks.cs" Link="Game\%(Filename)%(Extension)" />
@@ -717,6 +724,7 @@
     <Compile Include="..\..\src\Airports\Radio\*.cs" Link="Game\Radio\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Building\TerminalShape.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\HallSurface.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Landside\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\People\*.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- a player as a passenger (#2935): the rules; the engine's part is in Passenger/World -->
@@ -817,6 +825,7 @@
     <!-- a region's mapped shops by latitude and longitude (#2229) -->
     <Compile Include="..\..\src\Interiors\ShopPoints.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\StreetShops.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\AwningRoom.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TrafficCounts.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TransitionLanes.cs" Link="Game\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Interiors\venues.tsv.gz" LogicalName="venues.tsv.gz" WithCulture="false" />

@@ -26,7 +26,7 @@ public static partial class InteriorMeshBuilder
             }
         }
         var floor = plan.Outline.ClipRect(r, z.Frame);
-        Flat(TerminalShape.Without(floor, shafts), 0, C(0.52f, 0.55f, 0.58f));
+        Flat(TerminalShape.Without(floor, shafts), 0, C(0.52f, 0.55f, 0.58f).As(HallSurface.Vinyl));
         Flat(floor, z.Clear, TermCeiling);
         int lamps = Math.Max(1, (int)MathF.Round(r.W / 3));
         for (int i = 0; i < lamps; i++)
@@ -74,7 +74,7 @@ public static partial class InteriorMeshBuilder
             if (new[] { 0.2f, 0.5f, 0.8f }.All(k => !plan.Outline.Contains(z.Frame.Out(across ? new Vector2(from + len * k, line - inward * 0.15f) : new Vector2(line - inward * 0.15f, from + len * k))))) continue;
             Face(s, Skin, len, y0, y0 + lid, cuts.Select(c => c with { Reveal = false }), TermWall, TermFrame, 0);
         }
-        if (lid < hall - 0.05f) Flat(floor, lid, TermWall * 0.8f);
+        if (lid < hall - 0.05f) Flat(floor, lid, TermWall.Dim(0.8f).As(HallSurface.Paint));
     }
 
     /// <summary>
@@ -83,6 +83,7 @@ public static partial class InteriorMeshBuilder
     private static void TurnedStairs(Scratch s, Scratch glass, float y0, TerminalLink l)
     {
         const float wall = 0.08f, mid = 0.04f, rail = 0.95f;
+        var painted = TermWall.As(HallSurface.Paint);
         float w = l.Width / 2, run = l.Run, rise = l.Rise, half = rise / 2, flat = TerminalNorms.TurnedFlat, top = run - TerminalNorms.TurnedPlatform, under = rise - TerminalNorms.Slab;
         int low = l.Turned;   // the side of the lower flight
         Vector3 P(float x, float y, float z) => V3(l.Frame.Out(new Vector2(x, z)), y0 + y);
@@ -98,33 +99,33 @@ public static partial class InteriorMeshBuilder
             for (int i = 0; i < n; i++)
             {
                 float za = Z(i), zb = Z(i + 1), ya = y + riser * i, yb = ya + riser, nose = yb - riser * 0.28f;
-                Sheet(P(a, yb, za), P(b, yb, za), P(b, yb, zb), P(a, yb, zb), StairStone, false);
-                Sheet(P(a, ya, za), P(b, ya, za), P(b, nose, za), P(a, nose, za), StairStone * 0.7f, false);
-                Sheet(P(a, nose, za), P(b, nose, za), P(b, yb, za), P(a, yb, za), StairNosing, false);
+                Sheet(P(a, yb, za), P(b, yb, za), P(b, yb, zb), P(a, yb, zb), TermStair, false);
+                Sheet(P(a, ya, za), P(b, ya, za), P(b, nose, za), P(a, nose, za), TermStair.Dim(0.7f), false);
+                Sheet(P(a, nose, za), P(b, nose, za), P(b, yb, za), P(a, yb, za), TermNosing, false);
             }
             // what is stood on is the slope under the treads
             float z0 = Z(0), z1 = Z(n);
             Vector3[] slope = [P(a, y + 0.01f, z0), P(b, y + 0.01f, z0), P(b, y + half + 0.01f, z1), P(a, y + half + 0.01f, z1)];
             s.Col.AddRange([slope[0], slope[1], slope[2], slope[0], slope[2], slope[3]]);
             float end = upper ? rise : 0;
-            Sheet(P(a, end + 0.022f, 0), P(b, end + 0.022f, 0), P(b, end + 0.022f, flat), P(a, end + 0.022f, flat), StairStone, false);
+            Sheet(P(a, end + 0.022f, 0), P(b, end + 0.022f, 0), P(b, end + 0.022f, flat), P(a, end + 0.022f, flat), TermStair, false);
             Vector3[] foot = [P(a, end + 0.01f, -0.05f), P(b, end + 0.01f, -0.05f), P(b, end + 0.01f, flat), P(a, end + 0.01f, flat)];
             s.Col.AddRange([foot[0], foot[1], foot[2], foot[0], foot[2], foot[3]]);
             Rod(s, P(b * 0.96f, y + rail, z0), P(b * 0.96f, y + half + rail, z1), 0.03f, TermMetal);
         }
-        Sheet(P(-w + wall, half, top), P(w - wall, half, top), P(w - wall, half, run - wall), P(-w + wall, half, run - wall), StairStone);
+        Sheet(P(-w + wall, half, top), P(w - wall, half, top), P(w - wall, half, run - wall), P(-w + wall, half, run - wall), TermStair);
         // between the flights: closed under the upper one, glass over it, its end a post one goes round
         foreach (float x in new[] { -mid, mid })
         {
-            Sheet(P(x, 0, 0), P(x, 0, top), P(x, half + 0.1f, top), P(x, rise + 0.1f, flat), TermWall, false);
-            Sheet(P(x, 0, 0), P(x, rise + 0.1f, flat), P(x, rise + 0.1f, 0), P(x, 0, 0), TermWall, false);
+            Sheet(P(x, 0, 0), P(x, 0, top), P(x, half + 0.1f, top), P(x, rise + 0.1f, flat), painted, false);
+            Sheet(P(x, 0, 0), P(x, rise + 0.1f, flat), P(x, rise + 0.1f, 0), P(x, 0, 0), painted, false);
             Vector3[] c = [P(x, 0, 0), P(x, 0, top), P(x, half + rail + 0.1f, top), P(x, rise + rail + 0.1f, flat), P(x, rise + rail + 0.1f, 0)];
             s.Col.AddRange([c[0], c[1], c[2], c[0], c[2], c[3], c[0], c[3], c[4]]);
         }
         Sheet(P(-mid, half + 0.1f, top), P(mid, half + 0.1f, top), P(mid, rise + 0.1f, flat), P(-mid, rise + 0.1f, flat), TermMetal, false);
         Sheet(P(-mid, rise + 0.1f, flat), P(mid, rise + 0.1f, flat), P(mid, rise + 0.1f, 0), P(-mid, rise + 0.1f, 0), TermMetal, false);
-        Sheet(P(-mid, 0, top), P(mid, 0, top), P(mid, half + 0.1f, top), P(-mid, half + 0.1f, top), TermWall);
-        Sheet(P(-mid, 0, 0), P(mid, 0, 0), P(mid, rise + 0.1f, 0), P(-mid, rise + 0.1f, 0), TermWall);
+        Sheet(P(-mid, 0, top), P(mid, 0, top), P(mid, half + 0.1f, top), P(-mid, half + 0.1f, top), painted);
+        Sheet(P(-mid, 0, 0), P(mid, 0, 0), P(mid, rise + 0.1f, 0), P(-mid, rise + 0.1f, 0), painted);
         glass.Quad(P(0, half + 0.1f, top), P(0, rise + 0.1f, flat), P(0, rise + rail, flat), P(0, half + rail, top), PaneTint, false);
         glass.Quad(P(0, rise + 0.1f, flat), P(0, rise + 0.1f, 0), P(0, rise + rail, 0), P(0, rise + rail, flat), PaneTint, false);
         Rod(s, P(0, half + rail, top), P(0, rise + rail, flat), 0.045f, TermMetal);
@@ -134,16 +135,16 @@ public static partial class InteriorMeshBuilder
         foreach (int side in new[] { -1, 1 })
         {
             float xi = side * (w - wall), xo = side * w;
-            Sheet(P(xi, 0, 0), P(xi, 0, run - wall), P(xi, lid, run - wall), P(xi, lid, 0), TermWall);
-            Sheet(P(xo, 0, 0), P(xo, 0, run), P(xo, under, run), P(xo, under, 0), TermWall);
+            Sheet(P(xi, 0, 0), P(xi, 0, run - wall), P(xi, lid, run - wall), P(xi, lid, 0), painted);
+            Sheet(P(xo, 0, 0), P(xo, 0, run), P(xo, under, run), P(xo, under, 0), painted);
             Sheet(P(xi, lid, 0), P(xo, lid, 0), P(xo, lid, run), P(xi, lid, run), TermMetal);
             Sheet(P(xi, 0, 0), P(xo, 0, 0), P(xo, under, 0), P(xi, under, 0), TermFrame);
         }
-        Sheet(P(-w + wall, 0, run - wall), P(w - wall, 0, run - wall), P(w - wall, lid, run - wall), P(-w + wall, lid, run - wall), TermWall);
-        Sheet(P(-w, 0, run), P(w, 0, run), P(w, under, run), P(-w, under, run), TermWall);
+        Sheet(P(-w + wall, 0, run - wall), P(w - wall, 0, run - wall), P(w - wall, lid, run - wall), P(-w + wall, lid, run - wall), painted);
+        Sheet(P(-w, 0, run), P(w, 0, run), P(w, under, run), P(-w, under, run), painted);
         Sheet(P(-w + wall, lid, run - wall), P(w - wall, lid, run - wall), P(w - wall, lid, run), P(-w + wall, lid, run), TermMetal);
         // under the upper flight's end, beside the way in
-        Sheet(P(-low * mid, 0, 0), P(-low * (w - wall), 0, 0), P(-low * (w - wall), under, 0), P(-low * mid, under, 0), TermWall);
+        Sheet(P(-low * mid, 0, 0), P(-low * (w - wall), 0, 0), P(-low * (w - wall), under, 0), P(-low * mid, under, 0), painted);
     }
 
     /// <summary>A landing with its stairwell as passengers get off, as they board, and between two flights.</summary>

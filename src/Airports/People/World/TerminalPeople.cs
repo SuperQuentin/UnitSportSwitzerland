@@ -471,7 +471,7 @@ public partial class TerminalPeople : Node3D
         if (_figures.Count > 0) f = _figures.Pop();
         else
         {
-            f = new SkinnedFigure { Name = "Traveller", MaterialOverride = _figureLook, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            f = new SkinnedFigure { Name = "Traveller", MaterialOverride = _figureLook, Layers = 1u | HallLight.Layer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(f);
         }
         f.Visible = false;   // until it is posed

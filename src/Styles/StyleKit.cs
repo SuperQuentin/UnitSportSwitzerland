@@ -29,6 +29,8 @@ public enum MaterialRole
     /// <summary>Occasion decor and creatures.</summary>
     Prop,
     Interior,
+    /// <summary>Rooms that stand in place in the world and see its sun: an airport's terminals and bridges (#3349). Lit in the realistic styles, <see cref="Interior"/> in the others.</summary>
+    Terminal,
     /// <summary>The GPX track ribbon.</summary>
     Path,
     /// <summary>Falling snow.</summary>
@@ -173,6 +175,7 @@ public static partial class StyleKit
             [MaterialRole.Prop] = "res://shaders/ps1_prop.gdshader",
             [MaterialRole.Ropeway] = "res://shaders/ps1_prop.gdshader",
             [MaterialRole.Interior] = "res://shaders/ps1_interior.gdshader",
+            [MaterialRole.Terminal] = "res://shaders/ps1_interior.gdshader",
             [MaterialRole.Path] = "res://shaders/ps1_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/avatar.gdshader",
             [MaterialRole.Vehicle] = "res://shaders/avatar.gdshader",
@@ -185,6 +188,7 @@ public static partial class StyleKit
         {
             [MaterialRole.Precip] = "res://shaders/snowfall.gdshader",
             [MaterialRole.Interior] = "res://shaders/cartoon_interior.gdshader",
+            [MaterialRole.Terminal] = "res://shaders/cartoon_interior.gdshader",
             [MaterialRole.Terrain] = "res://shaders/cartoon_terrain.gdshader",
             [MaterialRole.Road] = "res://shaders/cartoon_road.gdshader",
             [MaterialRole.Building] = "res://shaders/cartoon_building.gdshader",
@@ -204,6 +208,7 @@ public static partial class StyleKit
         [VisualStyle.RealisticLow] = new()
         {
             [MaterialRole.Interior] = "res://shaders/real_interior.gdshader",
+            [MaterialRole.Terminal] = "res://shaders/real_terminal.gdshader",
             [MaterialRole.Terrain] = "res://shaders/real_terrain.gdshader",
             [MaterialRole.Road] = "res://shaders/real_road.gdshader",
             [MaterialRole.Building] = "res://shaders/real_building.gdshader",
@@ -469,7 +474,7 @@ public static partial class StyleKit
                 break;
             // rooms light themselves; the lit styles' street is lit by Godot's sun and ambient,
             // brighter than albedo at noon, so a room keeps up with it (#388)
-            case MaterialRole.Interior:
+            case MaterialRole.Interior or MaterialRole.Terminal:
                 m.SetShaderParameter("light_gain", InteriorLightGain(style));
                 break;
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
@@ -521,6 +526,9 @@ public static partial class StyleKit
 #endif
 
     private static Shader? _debugShader;
+
+    /// <summary>The applied style's gain on a terminal hall's light: what <c>HallLight</c> gives the people in it.</summary>
+    public static float HallGain => InteriorLightGain(Applied);
 
     /// <summary>A room's exposure next to the style's sunlit street (calibrated by eye, #388).</summary>
     private static float InteriorLightGain(VisualStyle style) => Pick(style, l => l.Finish).Value switch
