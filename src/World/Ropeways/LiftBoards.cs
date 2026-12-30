@@ -31,6 +31,8 @@ public partial class LiftBoards : Node3D
         public readonly List<LiftBoard> Boards = new();
         /// <summary>The row of gates and the boards, each with its spot in the station's frame, facing the node's -Z.</summary>
         public readonly List<(Node3D Node, LiftSpot Spot)> Parts = new();
+        /// <summary>The part that hangs over a closed station's door, at the plan's own height; -1: none.</summary>
+        public int Hung = -1;
         /// <summary>How high each part stands, and the terrain under them all when that was worked out.</summary>
         public float[] Heights = [];
         public float Ground = float.NaN;
@@ -126,7 +128,7 @@ public partial class LiftBoards : Node3D
         s.Ground = sum;
         s.Heights = new float[s.Parts.Count];
         var walks = s.Plan.Walks(ground);
-        for (int i = 0; i < s.Heights.Length; i++) s.Heights[i] = s.Plan.Height(walks, s.Parts[i].Spot, ground);
+        for (int i = 0; i < s.Heights.Length; i++) s.Heights[i] = i == s.Hung ? s.Parts[i].Spot.Y : s.Plan.Height(walks, s.Parts[i].Spot, ground);
     }
 
     private Station Make(LiftStationPlan plan)
@@ -146,16 +148,23 @@ public partial class LiftBoards : Node3D
         }
         string name = plan.Line.Name, kind = RopewayService.KindName(plan.Line.Kind);
         kind = char.ToUpperInvariant(kind[0]) + kind[1..];
-        foreach (var spot in plan.Boards)
+        foreach (var spot in plan.Boards) Board(spot, LiftBoardMeshes.BoardMiddle);
+        if (plan.DoorBoard is { } hung)
+        {
+            s.Hung = s.Parts.Count;
+            Board(hung, 0);
+        }
+        return s;
+
+        void Board(LiftSpot spot, float middle)
         {
             float width = plan.Queue is { } queue ? queue.Width + 0.4f : LiftBoardMeshes.BoardWidth;
             // a board faces +Z in its own frame, a spot -Z
-            var board = new LiftBoard(width, LiftBoardMeshes.BoardMiddle, name, kind, "", "", true);
+            var board = new LiftBoard(width, middle, name, kind, "", "", true);
             node.AddChild(board);
             s.Parts.Add((board, spot with { FaceRight = -spot.FaceRight, FaceUp = -spot.FaceUp }));
             s.Boards.Add(board);
         }
-        return s;
     }
 
     private static void Words(Station s)

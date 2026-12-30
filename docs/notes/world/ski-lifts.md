@@ -136,7 +136,7 @@
     does not open and close it. The gliders' wind (`AirLift.WindOf`) is another, gentler one: not joined yet.
   - **Control cabin** (`LiftControls`, `LiftPanel`): standing in `LiftStationPlan.Booth`, interact opens the panel. The server
     checks who asks and that they are within 60 m of a station.
-  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; a gate has no
+  - **Gates and boards** (`LiftBoards`, `LiftBoardMeshes`): at the plan's places and heights (`plan.Height`, again when the terrain under them changes), in the station's material (`LiftSurface`), drawn by each peer for itself; at a closed hall one more hangs over the first door (`DoorBoard`), and inside only those that have room; a gate has no
     collision, since it opens for everybody.
   - **Sounds** (`LiftSounds`, `LiftCues`): the drive in the two nearest stations, sheaves at pylons, doors, the bell. A cue is a
     moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
@@ -185,8 +185,16 @@
   - `LiftHallParts` builds it, one design a kind of lift, round the open station's own drive or portal. `LiftHall.Needs` is the least a
     building must hold; an end without room for one goes open. No end may be a closed building without a hall: nobody could get in or out.
   - `LiftLeaves.Dress(leaf, hall)`: the ground inside and 3 m round it is cut to just under the floor, then rises 0.7 m a metre to its own
-    height; the map's building goes if 55 % of its faces are in the hall, else it is cut along the hall's walls and over its roof (`Outside`),
+    height; the map's building goes if 55 % of its faces are in halls (all lifts' together: Betten Dorf and Bettmeralp are shared by two), else it is cut along the hall's walls and over its roof (`Outside`),
     and the rest gets no door. A door inside a large building has a **passage** through it (`LiftDoor.Passage`, m; the third number of each door).
+  - **Way in**: before each door the ground may rise only 0.3 m a metre, over the door's width and 1.2 m each side (`LiftLeaves.Most`, `Rise`), up to 45 m
+    out: a hall sunk into a slope gets a cut way to its door. The data stage first moves the door to where the ground is level.
+  - **What stays of the building before a hall**: its own wall up to 1 m before a hall's wall goes (`LiftLeaves.Skin`); where the building goes on before the
+    carriers' way out they get a lined way through it (`RopewayInfo.Ahead0/1`, `LiftHall.Ahead`: bays as high as the cable there).
+  - **A covered path through a station** (a TLM tunnel up to 4 m wide, Bettmeralp) ends at its two mouths (`LiftLeaves.Roads`): its tube would cross the hall
+    and lie bare where the ground is cut. `RoadTile.With` keeps every segment's index.
+  - **Trees**: at both ends of every lift, open stations too, none within the carriers' room over 30 m of line, nor on the way to the doors
+    and to where travellers land (`LiftLeaves.Clear`; the crown is counted). Nothing clears trees farther along a lift.
   - The room is a mesh of its own ("Inside"), its material chosen in `LiftWorks.Inside` alone; `LiftFinish` says what each face is made of.
   - `LiftHall.Leads` is the walk search the data stage picks doors with: round the cabin, the queue's rails and the portal's columns
     (`LiftStationPlan.Portal`), so what else stands on the floor must be told to it.

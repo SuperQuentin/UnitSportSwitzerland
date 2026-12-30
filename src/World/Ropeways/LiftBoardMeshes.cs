@@ -42,9 +42,15 @@ public static class LiftBoardMeshes
         box(new Vector3(-w + 0.025f, -0.16f, 0), new Vector3(0.05f, 0.27f, 0.03f), LiftSurface.Painted, Accent);
     });
 
-    /// <summary>A board over a way <paramref name="width"/> m wide, its middle <paramref name="middle"/> m up, on two posts.</summary>
+    /// <summary>A board over a way <paramref name="width"/> m wide, its middle <paramref name="middle"/> m up, on two posts; 0: on a wall, its middle at the origin.</summary>
     public static ArrayMesh Board(float width, float middle)
     {
+        if (middle == 0)
+            return Build(box =>
+            {
+                box(new Vector3(0, 0, -0.03f), new Vector3(BoardWidth + 0.1f, BoardHeight + 0.1f, BoardDepth), LiftSurface.Galvanised, Steel);
+                box(Vector3.Zero, new Vector3(BoardWidth, BoardHeight, BoardDepth), LiftSurface.Printed, Panel);
+            });
         float half = Mathf.Max(width, BoardWidth) / 2 + 0.15f, top = middle + BoardHeight / 2;
         return Build(box =>
         {
