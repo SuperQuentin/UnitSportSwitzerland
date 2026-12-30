@@ -95,7 +95,7 @@ public static class LeafRoadBlend
 
     /// <summary>How far past its edge a leaf's bare ground reaches, into its neighbours' lattices (#3355): past any end's reach and
     /// the margin round it, so an end near the edge is decided on the same ground from both leaves.</summary>
-    public const float GroundMarginM = 12f;
+    public const float GroundMarginM = 16f;
 
     /// <summary>
     /// A leaf's bare ground for the blend (#3355): its lattice (<paramref name="vertices"/>, anchor frame) and

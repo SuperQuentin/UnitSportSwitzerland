@@ -286,45 +286,61 @@ public static partial class TerrainMeshBuilder
     {
         var plan = SidewalkEnds.Of(tile);
         int n = s.N;
-        double sp = ChunkFormat.SpacingM, fill = RoadEmbankment.FillSlope;
+        double sp = ChunkFormat.SpacingM, side = MostHoldRaiseM / HoldSlope;
         foreach (var end in plan.Ends)
         {
             // a wall end's face runs down to the wall's foot: the ground past it stays the hillside's (raised, it stood as a wedge)
             if (end.Kind == SidewalkEnds.EndKind.Wall) continue;
             bool ramp = end.Kind == SidewalkEnds.EndKind.Ramp;
             // a ramp's end lies on the road: the ground past it just under that; a face's top a kerb higher
-            double held = ramp ? end.Y - RampHoldDrop : end.Y + Math.Max(0, end.Lift - SlabEdgeDrop);
+            double held = ramp ? end.Y - RampHoldDrop : end.Y + Math.Max(0, end.Lift - SlabEdgeDrop), top = held;
             double px = end.X, pz = end.Z, ux = end.OutX, uz = end.OutZ, ax = end.AcrossX, az = end.AcrossZ;
-            double w0 = end.From, w1 = end.To + sp * 0.5, reach = EndHoldM + sp * 0.5;
+            // the band held level past the end, and how far its slopes run out (ahead, and outward beside it)
+            double w0 = end.From, w1 = end.To + sp * 0.5, far = EndHoldM + side + sp * 0.5, wide = w1 + side;
             double minX = double.MaxValue, maxX = double.MinValue, minZ = double.MaxValue, maxZ = double.MinValue;
-            foreach (var (al, w) in (ReadOnlySpan<(double, double)>)[(-EndHoldM, w0), (-EndHoldM, w1), (reach, w0), (reach, w1)])
+            foreach (var (al, w) in (ReadOnlySpan<(double, double)>)[(-EndHoldM, w0), (-EndHoldM, wide), (far, w0), (far, wide)])
             {
                 double x = px + ux * al + ax * w, z = pz + uz * al + az * w;
                 minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
             }
             int c0 = Math.Max(0, (int)Math.Ceiling(minX / sp)), c1 = Math.Min(n - 1, (int)Math.Floor(maxX / sp));
             int r0 = Math.Max(0, (int)Math.Ceiling(minZ / sp)), r1 = Math.Min(n - 1, (int)Math.Floor(maxZ / sp));
-            if (ground != null && Rejects(s, ground, end, held, w0, w1, reach, minX, maxX, minZ, maxZ, count)) continue;
+            double slope = HoldSlope;
+            if (ground != null && !Covered(ground, end, w0, far, wide, count)) continue;
+            // first under the end itself (its cells leave the road, so they never count as a surface beside the ground past it),
+            // then the ground past it
+            for (int pass = 0; pass < 2; pass++)
+            {
+            if (pass == 1 && ground != null)
+            {
+                // with the end's own cells out of the road: how steep the ground past it falls, and how low its band lies
+                var (steeper, lower) = Steepness(s, ground, end, held, w0, w1, far, wide, minX, maxX, minZ, maxZ, count);
+                (slope, held) = (steeper, held - lower);
+            }
             for (int r = r0; r <= r1; r++)
                 for (int c = c0; c <= c1; c++)
                 {
                     double dx = c * sp - px, dz = r * sp - pz;
                     double along = dx * ux + dz * uz, across = dx * ax + dz * az;
-                    if (along <= -EndHoldM || along > reach || across < w0 || across > w1) continue;
+                    if (along <= -EndHoldM || along > far || across < w0 || across > wide) continue;
+                    if ((along <= 0) != (pass == 0)) continue;
                     int idx = r * n + c;
                     if (along <= 0)
                     {
                         // under a standing slab (clear of the ribbon's edge): the road's height, uncleared; under a ramp just
                         // under that, so the ground never meets the ramp's surface and no skirt shows under its end
+                        if (across > w1) continue;
                         if (s.Seen[idx] == 0 || s.CoreDist[idx] == float.PositiveInfinity || across < w0 + sp * 0.25 || across > end.To) continue;
                         s.CoreDist[idx] = float.PositiveInfinity;
                         s.EdgeDist[idx] = float.PositiveInfinity;
                         if (ramp) s.Lo[idx] = s.Hi[idx] = s.Lo[idx] - (float)RampHoldDrop;
                         continue;
                     }
-                    if (s.Seen[idx] != 0 && s.CoreDist[idx] < float.PositiveInfinity) continue;   // a road's own
-                    float l = (float)(held - fill * Math.Max(0, along - EndHoldM));
-                    if (s.Seen[idx] == 0)
+                    if (NearSurface(s, idx)) continue;   // a road's, cap's or paved area's cell, or one beside it: its own clearance
+                    // beside a road going on past the end (falling, say) never higher over it than at the end: never over its surface
+                    float l = (float)Math.Min(held - slope * Off(along, across, w1), RoadBeside(s, idx) + (top - end.Y));
+                    bool fresh = s.Seen[idx] == 0;
+                    if (fresh)
                     {
                         s.Seen[idx] = 1;
                         s.Touched.Add(idx);
@@ -334,64 +350,120 @@ public static partial class TerrainMeshBuilder
                     }
                     else if (l > s.Lo[idx]) s.Lo[idx] = l;
                     if (s.Hi[idx] < s.Lo[idx]) s.Hi[idx] = s.Lo[idx];
-                    s.EdgeDist[idx] = float.PositiveInfinity;   // no clearance: the ground meets the end
+                    // no clearance of its own (the ground meets the end); a road's nearby keeps what it gave
+                    if (fresh) s.EdgeDist[idx] = float.PositiveInfinity;
                 }
+            }
         }
     }
 
-    /// <summary>An end's hold is dropped where it would raise the ground more than this, on ground falling more than <see cref="DropFallM"/> across the end.</summary>
-    public const float DropRaiseM = 0.5f;
-
-    /// <summary>See <see cref="DropRaiseM"/>: the ground's fall over the first metre and a half past the end, across its width.</summary>
-    public const float DropFallM = 0.5f;
-
-    /// <summary>A leaf's ends whose hold was kept, dropped on steep ground, and dropped at the leaf's edge (diagnostics, #3355).</summary>
-    public static long HoldsKept, HoldsDropped, HoldsDroppedAtEdge;
+    /// <summary>How far a point past an end lies out of its level band: ahead past the first metre, plus outward past its width.</summary>
+    private static double Off(double along, double across, double w1) => Math.Max(0, along - EndHoldM) + Math.Max(0, across - w1);
 
     /// <summary>
-    /// Whether <paramref name="end"/>'s hold is dropped on this ground (#3355), as a whole: where it would raise a vertex more
-    /// than <see cref="DropRaiseM"/> and the ground falls more than <see cref="DropFallM"/> across the end (a bank: raised,
-    /// it stood as a faceted fan on the lawn), or where its reach (and two metres round it) runs past the leaf's own ground,
-    /// so the leaf beside it, which sees only its part, answers the same. A road's own cells are never held, so never asked.
+    /// Whether the cell, or one of the eight round it, lies under a road, a junction cap or a paved area (#3355): past an end
+    /// such cells are never held, so the hold never lifts the ground over a surface or takes away its clearance.
     /// </summary>
-    private static bool Rejects(Scratch s, BareGround ground, in SidewalkEnds.End end, double held, double w0, double w1, double reach,
-        double minX, double maxX, double minZ, double maxZ, bool count)
+    private static bool NearSurface(Scratch s, int idx)
     {
-        const double Margin = 2.0;
-        int n = s.N;
-        int e0 = (int)Math.Floor(minX - Margin), e1 = (int)Math.Ceiling(maxX + Margin);
-        int f0 = (int)Math.Floor(minZ - Margin), f1 = (int)Math.Ceiling(maxZ + Margin);
-        int covered = 0, cells = 0, mine = 0;
-        for (int r = f0; r <= f1; r++)
-            for (int c = e0; c <= e1; c++, cells++)
+        int n = s.N, r = idx / n, c = idx % n;
+        for (int b = Math.Max(0, r - 1); b <= Math.Min(n - 1, r + 1); b++)
+            for (int a = Math.Max(0, c - 1); a <= Math.Min(n - 1, c + 1); a++)
             {
-                if (ground.Covers(c, r)) covered++;
-                if (ground.Mine(c, r)) mine++;
+                int k = b * n + a;
+                if (s.Seen[k] != 0 && (s.CoreDist[k] < float.PositiveInfinity || s.EdgeDist[k] == 0)) return true;
             }
-        if (mine == 0) return true;   // off this leaf's own lattice: nothing of it to hold here (its own leaf decides)
-        if (covered < cells)
-        {
-            if (count) System.Threading.Interlocked.Increment(ref HoldsDroppedAtEdge);
-            return true;
-        }
-        double raise = 0, lowest = double.MaxValue, highest = double.MinValue, fill = RoadEmbankment.FillSlope;
+        return false;
+    }
+
+    /// <summary>The lowest road surface among the road cells (cores) in the two cells round this one; infinite where there is none.</summary>
+    private static double RoadBeside(Scratch s, int idx)
+    {
+        int n = s.N, r = idx / n, c = idx % n;
+        double low = double.PositiveInfinity;
+        for (int b = Math.Max(0, r - 2); b <= Math.Min(n - 1, r + 2); b++)
+            for (int a = Math.Max(0, c - 2); a <= Math.Min(n - 1, c + 2); a++)
+            {
+                int k = b * n + a;
+                if (s.Seen[k] != 0 && s.CoreDist[k] < float.PositiveInfinity) low = Math.Min(low, s.Lo[k]);
+            }
+        return low;
+    }
+
+    /// <summary>
+    /// The held ground's fall past the first metre (#3355), 1:3: past a sidewalk's end it runs out into the ground round it
+    /// over a few metres, as a lawn's slope does, where a short fill slope stood on a bank as a faceted fan.
+    /// </summary>
+    public const double HoldSlope = 1.0 / 3.0;
+
+    /// <summary>The hold never raises a leaf's ground more than this: beyond it its slope steepens (#3355).</summary>
+    public const double MostHoldRaiseM = 1.5;
+
+    /// <summary>
+    /// A leaf's ends held at the usual slope, held steeper (the ground fell away), held where even the first metre raises the
+    /// ground more than <see cref="MostHoldRaiseM"/> (the drop left is a street wall's, #3527), and not held at the leaf's edge
+    /// (diagnostics, #3355).
+    /// </summary>
+    public static long HoldsKept, HoldsSteeper, HoldsTooHigh, HoldsDroppedAtEdge;
+
+    /// <summary>
+    /// Whether all of <paramref name="end"/>'s reach (and a metre round it) lies on this leaf's ground or its margin (#3355): where
+    /// it runs past them neither leaf holds it, so both answer the same; an end off the leaf's own lattice is its own leaf's.
+    /// </summary>
+    private static bool Covered(BareGround ground, in SidewalkEnds.End end, double w0, double far, double wide, bool count)
+    {
+        // the end's own reach (a metre round it), looked at in half-metre steps: every point must lie on this leaf's ground
+        // or its margin, and some on its own
+        const double Margin = 1.0, Step = 0.5;
+        bool mine = false, covered = true;
+        for (double al = -EndHoldM - Margin; al <= far + Margin; al += Step)
+            for (double w = w0 - Margin; w <= wide + Margin; w += Step)
+            {
+                double x = end.X + end.OutX * al + end.AcrossX * w, z = end.Z + end.OutZ * al + end.AcrossZ * w;
+                int c = (int)Math.Round(x), r = (int)Math.Round(z);
+                covered &= ground.Covers(c, r);
+                mine |= ground.Mine(c, r);
+            }
+        if (!mine) return false;   // off this leaf's own lattice: nothing of it to hold here (its own leaf decides)
+        if (!covered && count) System.Threading.Interlocked.Increment(ref HoldsDroppedAtEdge);
+        return covered;
+    }
+
+    /// <summary>
+    /// The slope of <paramref name="end"/>'s hold on this ground (#3355): <see cref="HoldSlope"/>, steeper where that would raise
+    /// a vertex more than <see cref="MostHoldRaiseM"/>, so the hold ends there by its slope rather than lifting the ground; and how
+    /// much lower its level band is held where even that would raise the ground more (the drop left is a street wall's).
+    /// </summary>
+    private static (double Slope, double Lower) Steepness(Scratch s, BareGround ground, in SidewalkEnds.End end, double held, double w0, double w1,
+        double far, double wide, double minX, double maxX, double minZ, double maxZ, bool count)
+    {
+        int n = s.N;
+        // the level band first: where it would raise the ground more than the most, it is held that much lower (the drop
+        // left at the end's face is a street wall's, #3527); then the slope past it, steepened where it would
+        double lower = 0, slope = HoldSlope;
         int c0 = Math.Max(0, (int)Math.Floor(minX)), c1 = Math.Min(n - 1, (int)Math.Ceiling(maxX));
         int r0 = Math.Max(0, (int)Math.Floor(minZ)), r1 = Math.Min(n - 1, (int)Math.Ceiling(maxZ));
-        for (int r = r0; r <= r1; r++)
-            for (int c = c0; c <= c1; c++)
-            {
-                if (ground.At(c, r) is not var (x, y, z)) continue;
-                double dx = x - end.X, dz = z - end.Z;
-                double along = dx * end.OutX + dz * end.OutZ, across = dx * end.AcrossX + dz * end.AcrossZ;
-                if (along <= 0 || along > reach || across < w0 || across > w1) continue;
-                int idx = (int)Math.Round(z) * n + (int)Math.Round(x);
-                if (idx >= 0 && idx < n * n && s.Seen[idx] != 0 && s.CoreDist[idx] < float.PositiveInfinity) continue;   // a road's own
-                raise = Math.Max(raise, held - fill * Math.Max(0, along - EndHoldM) - y);
-                if (along <= 1.5) { lowest = Math.Min(lowest, y); highest = Math.Max(highest, y); }
-            }
-        bool drop = raise > DropRaiseM && highest - lowest > DropFallM;
-        if (count) System.Threading.Interlocked.Increment(ref drop ? ref HoldsDropped : ref HoldsKept);
-        return drop;
+        for (int pass = 0; pass < 2; pass++)
+            for (int r = r0; r <= r1; r++)
+                for (int c = c0; c <= c1; c++)
+                {
+                    if (ground.At(c, r) is not var (x, y, z)) continue;
+                    double dx = x - end.X, dz = z - end.Z;
+                    double along = dx * end.OutX + dz * end.OutZ, across = dx * end.AcrossX + dz * end.AcrossZ;
+                    if (along <= 0 || along > far || across < w0 || across > wide) continue;
+                    int idx = (int)Math.Round(z) * n + (int)Math.Round(x);
+                    if (idx < 0 || idx >= n * n || NearSurface(s, idx)) continue;
+                    double rise = held - lower - y - MostHoldRaiseM, off = Off(along, across, w1);
+                    if (pass == 0) { if (off < 0.25) lower = Math.Max(lower, rise); }
+                    else if (rise > 0 && off >= 0.25) slope = Math.Max(slope, rise / off);
+                }
+        if (count)
+        {
+            if (lower > 0) System.Threading.Interlocked.Increment(ref HoldsTooHigh);
+            else if (slope > HoldSlope) System.Threading.Interlocked.Increment(ref HoldsSteeper);
+            else System.Threading.Interlocked.Increment(ref HoldsKept);
+        }
+        return (slope, lower);
     }
 
     /// <summary>

@@ -305,17 +305,10 @@ public static class RoadStreetBuilder
             side = side with { StartDepth = Math.Max(Skirt, side.Edge[0].Y + top(0) - ws.Foot + WallSink) };
         if (side.OpenEnd && end is { Kind: SidewalkEnds.EndKind.Wall } we)
             side = side with { EndDepth = Math.Max(Skirt, side.Edge[^1].Y + top(side.Edge.Length - 1) - we.Foot + WallSink) };
-        // a free end's face (a ramp's tip, a standing end) reaches deeper than the skirt alongside: where the leaf keeps its ground
-        // past it (a bank, TerrainMeshBuilder.HoldRoundEnds) it still meets the ground; where the ground is held it is buried
-        if (side.OpenStart && start is { Kind: not SidewalkEnds.EndKind.Wall }) side = side with { StartDepth = EndSkirt };
-        if (side.OpenEnd && end is { Kind: not SidewalkEnds.EndKind.Wall }) side = side with { EndDepth = EndSkirt };
         float rs = side.OpenStart && start is { Kind: SidewalkEnds.EndKind.Ramp } a ? a.Length : 0f;
         float re = side.OpenEnd && end is { Kind: SidewalkEnds.EndKind.Ramp } b ? b.Length : 0f;
         return Ramp(side, rs, re);
     }
-
-    /// <summary>How deep a free end's face reaches (#3355): past the ground of nearly every bank its hold is dropped on.</summary>
-    private const float EndSkirt = 2.0f;
 
     /// <summary>A face down to a wall's foot reaches this far under it, into the ground there.</summary>
     private const float WallSink = 0.1f;
