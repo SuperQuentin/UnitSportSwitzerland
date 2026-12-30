@@ -153,7 +153,8 @@ row uses `--car 4` (BNR32, grip). `narrow` puts the AE86 out against the trunks 
   `guard_run` turns .NET's profiling off for headless and picture runs (`DOTNET_TieredPGO=0`): 7-13 % less CPU, they end before it pays.
   It also gives a Godot 256 MB to allocate before .NET collects its young objects (`GUARD_GEN0`, #2853; an Earth launch stood 51 s
   for collections instead of 99 s, with a lower peak) and the memory setting exports have (`DOTNET_GCConserveMemory=7`,
-  `GUARD_GAME_CONSERVE`, #3518: a headless check peaks at 2.0 GB instead of 2.5), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
+  `GUARD_GAME_CONSERVE`, #3518: a headless check peaks at 2.0 GB instead of 2.5, a
+  picture run over two Earth places at 5.5 instead of 7.0, same pictures and CPU time), but not one that measures (`--perf*`, `--bench*`, `--allocs`, `--memtrace`).
 - **`dotnet test` under `guard_run` runs on 4 processors** (#2853, `GUARD_TEST_CORES`): with a thread for each of the 16 it left
   the queued games a tenth of what it got. It starts with 2.8 GB free (`GUARD_TEST_NEED_MB`, #2865; a short `--filter` run with 2.5), or after 30 min all the same (10 with `--now`).
 - **Unit tests go last, at low priority (#3379)**: `bash tools/unit.sh [dotnet test arguments]`, in the background, wherever you would type
