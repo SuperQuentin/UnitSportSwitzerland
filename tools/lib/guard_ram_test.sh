@@ -28,6 +28,8 @@ rm -rf "$D"/build.lock*; slot "$D/tests.lock" $b -5 5000 -; ok "nor who asked la
 # the game's build goes first (#3420)
 slot "$D/build.lock" $b -5 5000 -; ok "but the game's build, which goes first" "$(grown)" 8000
 ok "for 5 min at most" "$(grown "" "" $(( now - 400 )))" 0
+ok "a small build is held up for a minute" "$(grown "" 60 $(( now - 50 ))) $(grown "" 60 $(( now - 70 )))" "5000 0"
+slot "$D/build.lock" $b 20 5000 10; ok "but longer by one that was let in and still grows" "$(grown "" 60 $(( now - 70 )))" 5000; slot "$D/build.lock" $b -5 5000 -
 slot "$D/heavy.lock" $a 20 4000 -; ok "it waits for no one who waits too" "$(grown "$D/build.lock")" 0
 slot "$D/heavy.lock" $a 20 4000 10; ok "but for one that was let in" "$(grown "$D/build.lock")" 3000
 slot "$D/build.lock" $b 900 5000 -; ok "the game's build as long as it waits" "$(grown)" 8000
