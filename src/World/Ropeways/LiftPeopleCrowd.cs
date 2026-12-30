@@ -151,7 +151,11 @@ public sealed class LiftPeopleCrowd
         return n;
     }
 
-    public ulong IdOf(long trip, int rider) => Mix(trip, 200 + rider);
+    /// <summary>A rider's number: the chair's own, and in the last byte which of its riders (<see cref="LiftPerson.Id"/>).</summary>
+    public ulong IdOf(long trip, int rider) => Mix(trip, 200) & ~0xFFUL | (uint)rider;
+
+    /// <summary>Which of <paramref name="looks"/> somebody has: those of one chair, who stand side by side, each another.</summary>
+    public static int LookOf(ulong id, int looks) => (int)(((id >> 8) + (id & 0xFF)) % (ulong)looks);
 
     /// <summary>
     /// Whoever waits, walks up or, once the lift has closed, walks away at its time now.

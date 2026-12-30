@@ -60,12 +60,14 @@ public static class LiftPeopleLooks
     {
         var street = StreetPeople.Adult(i * 5 + 1);
         var p = street.Look.Palette;
-        var hair = p.Appearance.Hair is HairStyle.Mohawk or HairStyle.Spiky or HairStyle.PunkBeehive ? HairStyle.Shaggy : p.Appearance.Hair;
+        var hair = p.Appearance.Hair is HairStyle.Mohawk or HairStyle.Spiky or HairStyle.PunkBeehive ? HairStyle.Shaggy
+            : p.Appearance.Hair is HairStyle.Long or HairStyle.BluntBangs ? HairStyle.Ponytail : p.Appearance.Hair;
+        int colour = p.Appearance.HairColour is 7 or 8 ? p.Appearance.HairColour : i * 3 % 4;
         // out in the sun: three caps, two sun hats, three heads bare
         bool sun = i % 4 == 2;
         p = p with
         {
-            Appearance = p.Appearance with { Hair = hair }, Jersey = Tops[i % Tops.Length], TopTint = Tops[i % Tops.Length],
+            Appearance = p.Appearance with { Hair = hair, HairColour = colour }, Jersey = Tops[i % Tops.Length], TopTint = Tops[i % Tops.Length],
             Cap = i % 3 == 1 && !sun ? Caps[i / 3 % Caps.Length] : null, HatTint = sun ? SunHats[i / 4 % SunHats.Length] : null,
             Outfit = p.Outfit.With(WearSlot.Head, 0),
         };

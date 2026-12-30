@@ -1339,8 +1339,8 @@ public static partial class HumanMeshBuilder
         var mid = head.Centre(0.212f);
         var high = head.Centre(0.250f);
         s.Tube(brow, mid, r, r * 0.95f, shell, 16);
-        s.Tube(mid, high, r * 0.95f, r * 0.72f, shell, 16);
-        s.Tube(high, head.Top(true) + f.Up * 0.008f * k, r * 0.72f, r * 0.30f, shell, 16);
+        s.Tube(mid, high, r * 0.95f, r * 0.86f, shell, 16);
+        s.Tube(high, head.Top(true) + f.Up * 0.018f * k, r * 0.86f, r * 0.46f, shell, 16);
         s.Skirt(brow + f.Up * 0.002f, head.Centre(0.052f), r, r * 0.95f, shell, 20, f.Fwd, SkiFace / 2f);
         s.Skirt(brow, head.Centre(0.046f), r - 0.011f, r * 0.95f - 0.011f, pad, 20, f.Fwd, SkiFace / 2f);
         foreach (float sgn in stackalloc[] { -1f, 1f })

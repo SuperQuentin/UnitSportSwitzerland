@@ -31,9 +31,8 @@ public partial class LiftPeople : Node3D
         public required LiftStationPlan Plan;
         public required LiftPeopleCrowd Crowd;
         public Transform3D Frame;
-        /// <summary>Whether a snowed slope comes to it; null until its slopes are loaded, or it was looked for them long enough.</summary>
+        /// <summary>Whether a snowed slope comes to it; null until the slopes round it are loaded.</summary>
         public bool? Snow;
-        public int Looked;
         /// <summary>The ground along the queue and the way in, three across, and the terrain it was read from.</summary>
         public float[] Heights = [];
         public float Ground = float.NaN;
@@ -132,7 +131,7 @@ public partial class LiftPeople : Node3D
                     _want.Add(plan);
                     if (!_stations.TryGetValue(plan, out var s)) _stations[plan] = s = new Station { Plan = plan, Crowd = new LiftPeopleCrowd(line, top) };
                     s.Frame = plan.Frame(origin, _ground);
-                    s.Snow ??= SnowAt(s) ?? (++s.Looked > 5 ? false : null);
+                    s.Snow ??= SnowAt(s);
                     Level(s);
                 }
         _gone.Clear();
@@ -146,12 +145,15 @@ public partial class LiftPeople : Node3D
     {
         if (SnowService.Instance is not { } snow) return false;
         if (s.Plan.Line.Kind is RopewayKind.TBar or RopewayKind.RopeTow) return true;
+        bool known = snow.Index != null;
         for (int i = 0; i < 24; i++)
         {
             var (sin, cos) = MathF.SinCos(i * MathF.Tau / 8);
-            if (snow.TryAt(s.Frame * new Vector3(cos, 0, sin) * (15 + i / 8 * 20), out _, out _, out _)) return true;
+            var at = s.Frame * (new Vector3(cos, 0, sin) * (15 + i / 8 * 20));
+            if (snow.TryAt(at, out _, out _, out _)) return true;
+            known = known && snow.Index!.Known(at);
         }
-        return null;
+        return known ? false : null;
     }
 
     /// <summary>
@@ -254,7 +256,7 @@ public partial class LiftPeople : Node3D
         if (fresh)
         {
             int look = staff ? LiftPeopleLooks.FirstStaff + (s.Snow == true ? 0 : 2) + (int)(id >> 1 & 1)
-                : skis ? (int)(id % LiftPeopleLooks.Skiers) : LiftPeopleLooks.FirstWalker + (int)(id % LiftPeopleLooks.Walkers);
+                : skis ? LiftPeopleCrowd.LookOf(id, LiftPeopleLooks.Skiers) : LiftPeopleLooks.FirstWalker + LiftPeopleCrowd.LookOf(id, LiftPeopleLooks.Walkers);
             _actors[id] = a = new Actor { Look = look, Skis = skis, Staff = staff, Scale = LiftPeopleLooks.Person(look).Scale, Yaw = at.Basis.GetEuler().Y };
         }
         a!.Here = true;

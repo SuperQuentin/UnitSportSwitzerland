@@ -283,6 +283,15 @@ public class LiftPeopleCrowdTests
     }
 
     [Fact]
+    public void Those_of_one_chair_look_different()
+    {
+        var crowd = new LiftPeopleCrowd(Line(seats: 8));
+        for (long trip = 0; trip < 200; trip++)
+            foreach (int looks in new[] { 8, 12 })
+                Assert.Equal(8, Enumerable.Range(0, 8).Select(i => LiftPeopleCrowd.LookOf(crowd.IdOf(trip, i), looks)).Distinct().Count());
+    }
+
+    [Fact]
     public void Past_the_bound_nobody_changes_who_left_in_the_busy_hours()
     {
         var line = Line();
