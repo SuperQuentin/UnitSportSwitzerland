@@ -158,6 +158,8 @@ tickets and who may pass (9).
   down (`Through`). `TerminalHeadTests` holds it with every door open.
 - **The doors** (`TerminalLanding`, rule `LandingDoors`): from the stand's flights, each peer by itself. The stairs' door stays solid for a body on the stairs' side even while it
   stands open, by collision exceptions for the bodies on the landing; for those it opens at any hour, so nobody is shut in.
+  The crowd is bound to the same times (`TheDoorsAreOpenWhileTheCrowdIsOnTheLanding`): nobody boards before `CrowdFlight.Boarding`, the first in line stands at the reader
+  till then, and who finds no free place at the gate waits in the shops. A drawn walker holds the leaves aside (`JetBridge.Held`, `TerminalLanding.Held`).
 - **Turned stairs** (`TerminalLink.Turned`, ±1 the side of the lower flight): both ends at z 0, like a lift (`FromFront`); `Climb()` is the way over them. A way as points of the
   building goes through `AirportTerminals.Points`, or a body walks through the wall between the flights.
 
@@ -234,7 +236,7 @@ tickets and who may pass (9).
 ## Checks
 
 - `--world flat --terminalcheck [outline.txt | random:SEED]`: a capsule walked both ways to the first and last gate of each
-  side, and up a lift. `--terminalshots DIR` takes pictures.
+  side, and up a lift. `--terminalshots DIR` takes pictures. No flight there: a landing's doors are told to be as for boarding on the way to a gate, as for getting off on the way back.
 - `--world fixture --chunks fixture:airport --terminalnet solo`: the real player in the test world, kerb to gate and back.
 - `tools/terminalnetcheck.sh`: a server, two players and a bot in that terminal.
 - `tools/airportsitesnetcheck.sh`: clients with no files, and with a file that differs, stand the server's terminal; then
