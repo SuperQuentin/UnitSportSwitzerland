@@ -120,6 +120,19 @@
     moment of a carrier's round trip, so it follows the lift's own time. A pylon is a survey point of the cable, at least 15 m
     from its ends.
   - `tools/liftruncheck.sh` (net tier): C closes the lift from the cabin while W rides it, W still arrives, L joins late. `tools/liftrunshots.sh ["Gondola;Cable car"]`: pictures of gates, boards and panel at the fun course's chairlift or at lifts of the Ski area, in one run.
+- **People (#3383, R8)**: who waits, rides and works there. Nothing is sent: every peer works it out from the lift's own clock.
+  - `LiftPeopleCrowd` (engine-free, `LiftPeopleCrowdTests`) decides who sits on which chair, and from that who waits at a moment: the
+    queue is the people of the chairs still to come. How many follows the hour and the slope's popularity.
+  - A lift that was stopped must not change who left before the stop: `LiftCourse.History` keeps its runs of the last 30 minutes,
+    24 at most, and a joiner gets them all. Before the oldest kept run full speed is assumed; past the bound the hour of somebody
+    already aboard is a little off (tested), the same on every peer.
+  - `LiftPeople` draws them within 110 m: the nearest few skinned (`FigureM`), the others still meshes in batches, capped by quality.
+    Skiers where the game has a snowed slope at the station, walkers elsewhere, nobody at a drag lift without snow. Nobody appears or
+    goes in view within 55 m. They step aside for a player and are not solid. No street walkers in the settings: no lift people.
+  - `LiftPeopleLooks` are the looks, `HumanMeshBuilder.Skier` the pose with skis and poles, `SkiGearMeshes` the gear;
+    in the viewer: `--modelsonly "Lift - "`. An attendant stands by each booth door, not outside the hours.
+  - Checks: `tools/liftrunshots.sh "T-bar lift;Gondola"` (pictures of the queue in the Ski area), `--liftpeople` has them without
+    traffic, `--no-liftpeople` leaves them out.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets
   its two stations, a pylon at each bend of the map's cable and its hanging cables, one piece a frame, once the terrain is loaded.
   - **One plan** (`LiftStationPlan.Of(line, top)`): platform, berths, gates, queue, exit slope, booth, boards. `LiftStationPlace.Frame`
