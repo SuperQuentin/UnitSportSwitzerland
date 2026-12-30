@@ -2931,3 +2931,7 @@ Needs airport data made after this change (`--airport-sites` over the region):
 
 - [ ] Walk past a lawn beside a sidewalk or square in Renens or Lausanne → the paving stays grey up to the grass, no green fringe on the paving, the line about a step wide; walk away from it → no shimmer
 - [ ] Cross a leaf's edge where paving meets grass (from above) → no colour step along the leaf's edge
+
+## Travel signs beside a lift station's way in ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3477](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3477))
+
+- [ ] Travel to Betten Dorf (cable car, bottom), Riederalp (Mörel-Greich-Riederalp, top) and Kreuzboden (from Saas-Grund, top) → where you land, the sign is easy to find, and the outline round it sits on its board
