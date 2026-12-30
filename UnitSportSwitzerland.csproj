@@ -102,6 +102,7 @@
     <EmbeddedResource Include="src/Interiors/venues.tsv.gz" LogicalName="venues.tsv.gz" WithCulture="false" />
     <!-- every swissTLM3D target line with its firing line (#2407, docs/notes/terrain/shooting-ranges.md): firing houses are OSM-corroborated, ODbL like the venues -->
     <EmbeddedResource Include="src/ShootingRange/shooting_ranges.tsv.gz" LogicalName="shooting_ranges.tsv.gz" WithCulture="false" />
+    <EmbeddedResource Include="src/World/Ropeways/ropeways.json.gz" LogicalName="ropeways.json.gz" WithCulture="false" />
     <EmbeddedResource Include="src/Interiors/shops.tsv.gz" LogicalName="shops.tsv.gz" WithCulture="false" />
     <EmbeddedResource Include="src/Terrain/street_trees.tsv.gz" LogicalName="street_trees.tsv.gz" WithCulture="false" />
     <EmbeddedResource Include="src/World/Coasters/blue_fire.tsv" LogicalName="blue_fire.tsv" WithCulture="false" />

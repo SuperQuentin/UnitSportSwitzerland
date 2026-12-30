@@ -7,6 +7,8 @@ public enum ZoneKind
 {
     Kerb, CheckIn, TicketOffice, Security, DutyFree, Shop, Food, Lounge, PassportOut, PassportIn, GateLounge, BusGate, Pier,
     Reclaim, Customs, ArrivalsHall, CarRental, Toilets, Prayer, KidsArea, Observation, Staff, BaggageHall, Circulation,
+    /// <summary>The way of who lands under the gates, to the border or a cabin (#3177); one gets into it from above only.</summary>
+    WayOut,
 }
 
 /// <summary>Who may be somewhere: what security, the border and customs separate.</summary>
@@ -180,6 +182,9 @@ public sealed class TerminalPlan
 
     /// <summary>A storey of the building as it looks from outside, metres: over the hall's own ceiling the walls go on in such storeys.</summary>
     public float Storey { get; init; } = 6;
+
+    /// <summary>What a sign (<see cref="AnchorKind.Sign"/>) is called where nobody may go on: at the foot of the stairs only who lands comes down.</summary>
+    public const string NoEntry = "no entry";
 
     /// <summary>Headroom at a point of a zone, the hall's where it is a patch of one.</summary>
     public float ClearAt(int zone, Vector2 p)

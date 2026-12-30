@@ -30,6 +30,12 @@ public sealed class Building
     public uint Egid { get; init; }        // 0 when no cadastre match
     public ushort YearBuilt { get; init; } // 0 when unknown
     public byte Floors { get; init; }      // 0 when unknown
+
+    /// <summary>
+    /// The register's dwellings under the solid's roof (#3305): what <see cref="TownBlockRule"/> reads a home from. 0 means none
+    /// only where the tile knows them (<see cref="BuildingTile.RegisterDwellings"/>). Every copy hands it on.
+    /// </summary>
+    public ushort Dwellings { get; init; }
     public float MinY { get; init; }
     public float MaxY { get; init; }
     public required float[] Triangles { get; init; } // 9 floats per triangle
@@ -46,6 +52,12 @@ public sealed class Building
     /// loaded, from its record and the register doors on it, on every peer alike; never stored in a file.
     /// </summary>
     public EstateRule.Form Estate { get; set; }
+
+    /// <summary>
+    /// An estate block's street entrances in the register (#3145), each its x and z in the solid's own frame, one a house number:
+    /// where its stairwells' doors go. Set with <see cref="Estate"/>, empty on every other building; never stored in a file.
+    /// </summary>
+    public float[] EntrancePoints { get; set; } = [];
 
     /// <summary>What is left of it is a control tower's shaft (#2965): the lift's door is its way in, it has no front door. Not in the tile.</summary>
     public bool Shaft { get; init; }
@@ -113,6 +125,13 @@ public sealed class BuildingTile
     public Dictionary<uint, ushort>? Periods { get; set; }
 
     /// <summary>
+    /// Whether the solids carry the register's dwellings (<see cref="Building.Dwellings"/>, #3305): built with the GWR since then.
+    /// A block after the periods (<see cref="BuildingFormat.DwellingsFlag"/>), by solid and not by EGID: a merged solid holds
+    /// several register buildings. False in a file from before, where the residential doors decide alone.
+    /// </summary>
+    public bool RegisterDwellings { get; set; }
+
+    /// <summary>
     /// The settlement classes the leaf build sampled from the flat world over this tile (#2697, <see cref="LeafSettlement"/>):
     /// not in the tile's bytes, set as a leaf's buildings are read and carried to its stand-in. <see cref="SettlementMap.Of"/>
     /// takes them over the tile's own buildings; null (an LV95 tile, a leaf built before them) computes the map as before.
@@ -133,7 +152,7 @@ public sealed class BuildingTile
     /// </summary>
     public BuildingTile With(List<Building> buildings, TileId? id = null) => new()
     {
-        Id = id ?? Id, Buildings = buildings, Profile = Profile, RegisterYears = RegisterYears, Periods = Periods, Settlement = Settlement,
+        Id = id ?? Id, Buildings = buildings, Profile = Profile, RegisterYears = RegisterYears, Periods = Periods, RegisterDwellings = RegisterDwellings, Settlement = Settlement,
     };
 }
 
@@ -154,6 +173,9 @@ public static class BuildingFormat
 
     /// <summary>The body's flags word: the periods block follows the records (#2775, <see cref="BuildingTile.Periods"/>).</summary>
     public const uint PeriodsFlag = 2;
+
+    /// <summary>The body's flags word: the dwellings block follows the periods (#3305, <see cref="BuildingTile.RegisterDwellings"/>).</summary>
+    public const uint DwellingsFlag = 4;
     public const int HeaderSize = 24;
 
     public static string FileName(TileId id) => $"buildings_{id.E}_{id.N}.bldg";

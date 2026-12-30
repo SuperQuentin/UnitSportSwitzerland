@@ -7,6 +7,18 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Swiss restaurants, cafés and bars on the new map ([#3236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3236))
+
+On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) and at Carouge (`--at 2499830,1115690`):
+- [ ] Walk in at five restaurants or bars by their street door → the room behind the sign is theirs, furnished, kitchen and toilets reachable
+- [ ] The building at Rue Grenus (`--at 2500090,1118061`, seven venues in one house) → each sign's door leads to its own room
+- [ ] Sit on a terrace by day, then in the evening → chairs and tables stand on the pavement, not in walls, cars or the road; lights and signs read well
+- [ ] A second player sees you go in, sit and play at the bar's table
+
+## Your own drawn house on the new map ([#3269](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3269))
+
+- [ ] Walk into your own drawn house on the Earth map (its approved drawing, or `assets/custom_interiors/<egid>.json`) → your rooms, the right way round, and the street door where you expect it
+
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
 With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
@@ -2871,8 +2883,28 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
 - [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
 
+## Driving on the apron without right ([#3264](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3264))
+
+- [ ] At Geneva, drive your own car onto the apron by day → after some seconds the security car comes with its lights, tells you off and drives before you to the way out; it feels firm, never in your way
+- [ ] Do not follow, then drive in again → it gives up the first time, knows you the second time and waits longer
+- [ ] In the follow-me car drive about the apron, then onto a runway → nobody minds until the runway, there the tower calls you
+- [ ] In VR, sit in a car while it speaks → the bubble over the car and the message can be read from the seat
+
+## Lifts: control cabin, gates, boards, sounds ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3387](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3387))
+
+- [ ] At a gondola or chairlift, step into the control cabin and open the panel with the keyboard, a pad and in VR → the buttons are quick to reach, and the lift slows, stops and closes smoothly
+- [ ] Walk up to the pass gates, on foot and on skis → they open in time, with a beep, and nothing feels in the way
+- [ ] Read the boards from where one decides to queue → clear at a glance, open or closed
+- [ ] Listen at a station, under a pylon and beside a cable car as it leaves → each sounds like the real thing and none is too loud
+- [ ] Settings > World: lift opening hours and wind on, then `/weather wind 90` → the lifts empty, stop and say why
+
 ## Every mapped jet bridge ([#3346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3346), PR [#3347](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3347))
 
 Needs airport data made after this change (`--airport-sites` over the region):
 - [ ] At Geneva, look along Terminal 1 and round both satellites → every aircraft at a bridge stands where a real one would, the bridge meets its front left door, and no wing is near the next aircraft or bridge
 - [ ] Board a flight from a satellite → the walk through its long bridge is not steep, and one steps into the cabin without a snag
+
+## One cover for a bank ([#3166](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3166), PR [#3175](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3175))
+
+- [ ] Walk the sloping streets of Renens and Lausanne and along Onex's banks → a bank beside a street is grass, not stripes or triangles of paving and grass; every door still has paving before it
+- [ ] At a car park on a slope → its way in from the road is still paved

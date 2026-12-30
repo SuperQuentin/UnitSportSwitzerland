@@ -62,6 +62,21 @@ public sealed partial class TerminalWalk
             var body = new Rect(-l.Width / 2, 0, l.Width / 2, l.Run);
             Paint(l.LowerLevel, l.Frame, body, k => _solid[k] = true);
             if (l.Hole) Paint(l.UpperLevel, l.Frame, body, k => _solid[k] = true);
+            if (l.Kind == LinkKind.Travelator) continue;
+            // round it with room for a body, but for where one gets on or off: a lift's door, an escalator's foot below and its head above
+            bool lift = l.Kind == LinkKind.Lift;
+            Round(l.LowerLevel, lift ? -Body : 0, l.Run + Body, l.Run - 0.3f, l.Run + Body);
+            if (l.Hole) Round(l.UpperLevel, -Body, l.Run + (lift ? Body : 0), -Body, 0.3f);
+
+            void Round(int level, float from, float to, float back0, float back1)
+            {
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float a = side * (l.Width / 2 - 0.3f), b = side * (l.Width / 2 + Body);
+                    Paint(level, l.Frame, new Rect(Math.Min(a, b), from, Math.Max(a, b), to), k => _scrape[k] = true);
+                }
+                if (!lift) Paint(level, l.Frame, new Rect(-l.Width / 2, back0, l.Width / 2, back1), k => _scrape[k] = true);
+            }
         }
         foreach (var l in plan.Links)
         {
@@ -69,7 +84,8 @@ public sealed partial class TerminalWalk
             int a = Near(l.LowerLevel, l.Lower), b = Near(l.UpperLevel, l.Upper);
             if (a < 0 || b < 0) continue;
             float cost = l.Kind switch { LinkKind.Lift => 20, LinkKind.Travelator => l.Run * 0.7f, _ => l.Run + l.Rise };
-            if (l.CarriesUp) Jump(a, b, cost);
+            // (down to the way of who lands, and nobody comes up out of it)
+            if (l.CarriesUp && !(_zone[a] >= 0 && plan.Zones[_zone[a]].Kind == ZoneKind.WayOut)) Jump(a, b, cost);
             if (l.CarriesDown) Jump(b, a, cost);
         }
         _wall = new bool[_zone.Length];
@@ -128,14 +144,29 @@ public sealed partial class TerminalWalk
                 for (int i = Math.Max(0, (int)(lo.X / Cell)); i <= Math.Min(_w - 1, (int)(hi.X / Cell)); i++)
                 {
                     int k = level * _n + j * _w + i;
-                    var p = Middle(k) - a;
-                    float at = p.Dot(along), off = p.Cross(along), near = Math.Clamp(at, 0, length);
-                    // in a doorway the nearest of the wall is a jamb
-                    foreach (var (from, to) in gaps)
-                        if (near > from && near < to) near = from > 0 && (to >= length || near - from < to - near) ? from : to < length ? to : float.PositiveInfinity;
-                    if ((at - near) * (at - near) + off * off < room * room) _wall[k] = true;
+                    if (Touches(Middle(k), a, along, length, gaps)) _wall[k] = true;
                 }
         }
+    }
+
+    /// <summary>Whether a body at a point touches a wall from <paramref name="a"/> on.</summary>
+    private static bool Touches(Vector2 p, Vector2 a, Vector2 along, float length, List<(float From, float To)> gaps)
+    {
+        const float room = Body + Interiors.RoomShapes.WallInset;
+        p -= a;
+        float at = p.Dot(along), off = p.Cross(along), near = Math.Clamp(at, 0, length);
+        // in a doorway the nearest of the wall is a jamb
+        foreach (var (from, to) in gaps)
+            if (near > from && near < to) near = from > 0 && (to >= length || near - from < to - near) ? from : to < length ? to : float.PositiveInfinity;
+        return (at - near) * (at - near) + off * off < room * room;
+    }
+
+    /// <summary>Whether a body at this very point touches a wall; <see cref="ByWall"/> goes by its cell.</summary>
+    public bool AtWall(int level, Vector2 p)
+    {
+        foreach (var w in _walls)
+            if (w.Level == level && w.A.DistanceTo(w.B) is var length && Touches(p, w.A, (w.B - w.A) / length, length, w.Gaps)) return true;
+        return false;
     }
 
     /// <summary>Whether a wall, of a hall or of a room, stands between two points of a floor; a door in it is a gap.</summary>

@@ -62,7 +62,7 @@ set -e
 cd '$NAS_ROOT'
 mkdir -p '$OUT' '$TEMP'
 echo "=== run started \$(date '+%F %T') ===" >> '$LOG'
-DOTNET_GCHeapHardLimit=$(heap_hex) DOTNET_GCConserveMemory=5 DOTNET_TieredPGO=0 \\
+DOTNET_gcServer=1 DOTNET_GCHeapHardLimit=$(heap_hex) DOTNET_GCConserveMemory=5 DOTNET_TieredPGO=0 \\
   setsid nohup nice -n $NICE ionice -c2 -n7 '$BIN_DIR/TerrainPreprocessor' $args >> '$LOG' 2>&1 < /dev/null &
 echo \$! > '$PIDFILE'
 EOF
@@ -118,7 +118,7 @@ set -e
 rm -rf '$out' '$temp'; mkdir -p '$out'
 cd '$NAS_ROOT'
 t0=\$(date +%s)
-DOTNET_GCHeapHardLimit=$(heap_hex) DOTNET_TieredPGO=0 \
+DOTNET_gcServer=1 DOTNET_GCHeapHardLimit=$(heap_hex) DOTNET_TieredPGO=0 \
   nice -n $NICE '$BIN_DIR/TerrainPreprocessor' $args > '$out/../$name.out' 2>&1 &
 pid=\$!; hwm=0
 while kill -0 \$pid 2>/dev/null; do
@@ -139,7 +139,7 @@ plan_run() {
   nas "bash -s" <<EOF
 cd '$NAS_ROOT'
 mkdir -p '$TEMP.plan'
-DOTNET_GCHeapHardLimit=$(heap_hex) nice -n $NICE '$BIN_DIR/TerrainPreprocessor' $args
+DOTNET_gcServer=1 DOTNET_GCHeapHardLimit=$(heap_hex) nice -n $NICE '$BIN_DIR/TerrainPreprocessor' $args
 rm -rf '$TEMP.plan'
 EOF
 }
