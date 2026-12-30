@@ -23,8 +23,8 @@ public static class RoadFixture
         var kerb = site.Landside.Kerbs.Where(k => k.Line.Count > 1).OrderBy(k => Math.Abs(k.Layer)).ThenByDescending(k => SiteGeometry.Length(k.Line)).First();
         var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
         var read = new HashSet<CubeKey>();
-        var near = LandsideReader.ReadRoads(site, middle, RoadSignPlan.Reach, leaves.RoadsOf, read, leaves.HeightsOf);
-        var far = LandsideReader.Follow(site, middle, RoadSignPlan.Further, leaves.RoadsOf, read, near.Roads, leaves.HeightsOf);
+        var near = LandsideReader.ReadRoads(site, middle, RoadSignPlan.Reach, leaves.RoadsOf, read, leaves.WoodsOf);
+        var far = LandsideReader.Follow(site, middle, RoadSignPlan.Further, leaves.RoadsOf, read, near.Roads, leaves.WoodsOf);
         bool ok = Put(root["near"], near, "near");
         if (root["far"] is { } further) ok &= Put(further, far, "far");
         if (!ok) return false;
@@ -69,8 +69,17 @@ public static class RoadFixture
             foreach (var w in now.Sight.Screens)
                 if (cells.Contains(((int)Math.Round(w.A.X / AccessSight.Cell), (int)Math.Round(w.A.Y / AccessSight.Cell))))
                     screens.Add(new JsonArray(Dm(w.A.X), Dm(w.A.Y), Dm(w.B.X) - Dm(w.A.X), Dm(w.B.Y) - Dm(w.A.Y), Dm(w.TopA), Dm(w.TopB)));
-            (part["paving"], part["ground"], part["screens"]) = (paving, rows, screens);
-            say($"[landsidefixture] {site.Code} {name}: {paving.Count} pieces of paving, {cells.Count} cells of ground, {screens.Count} of railings and walls");
+            // (foot, height and kind of each tree, #3543)
+            var trees = new JsonArray();
+            var (tx, ty) = (0, 0);
+            foreach (var t in now.Sight.Trees.Values.SelectMany(l => l).OrderBy(t => t.At.Y).ThenBy(t => t.At.X))
+            {
+                if (!cells.Contains(((int)Math.Round(t.At.X / AccessSight.Cell), (int)Math.Round(t.At.Y / AccessSight.Cell)))) continue;
+                trees.Add(new JsonArray(Dm(t.At.X) - tx, Dm(t.At.Y) - ty, Dm(t.Foot), Dm(t.Height), (int)t.Kind));
+                (tx, ty) = (Dm(t.At.X), Dm(t.At.Y));
+            }
+            (part["paving"], part["ground"], part["screens"], part["trees"]) = (paving, rows, screens, trees);
+            say($"[landsidefixture] {site.Code} {name}: {paving.Count} pieces of paving, {cells.Count} cells of ground, {screens.Count} of railings and walls, {trees.Count} trees");
             return true;
         }
 

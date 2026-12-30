@@ -13,6 +13,7 @@ namespace UnitSport.Tests;
 /// </summary>
 public class AirportRealSignsTests
 {
+    [ThreadStatic] internal static bool NoTrees; // TMP
     private static AccessNetwork Network(JsonElement e)
     {
         static List<SitePoint> Line(JsonElement a)
@@ -52,6 +53,14 @@ public class AirportRealSignsTests
         }
         sight.Screens.AddRange(e.GetProperty("screens").EnumerateArray().Select(s => new AccessScreen(new(s[0].GetInt32() / 10.0, s[1].GetInt32() / 10.0),
             new((s[0].GetInt32() + s[2].GetInt32()) / 10.0, (s[1].GetInt32() + s[3].GetInt32()) / 10.0), s[4].GetInt32() / 10.0, s[5].GetInt32() / 10.0)));
+        // (each tree's place from the one before, its foot, height and kind, #3543)
+        var (tx, ty) = (0, 0);
+        if (!NoTrees && e.TryGetProperty("trees", out var trees))
+            foreach (var t in trees.EnumerateArray())
+            {
+                (tx, ty) = (tx + t[0].GetInt32(), ty + t[1].GetInt32());
+                sight.Add(new(new(tx / 10.0, ty / 10.0), t[2].GetInt32() / 10.0, t[3].GetInt32() / 10.0, t[4].GetByte()));
+            }
         return sight;
     }
 
