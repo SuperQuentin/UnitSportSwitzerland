@@ -2921,3 +2921,12 @@ Needs airport data made after this change (`--airport-sites` over the region):
 
 - [ ] Stand 5 to 25 m from the queue of a busy four-seat chairlift and watch it move up, at 60 and at 30 frames a second → the walk is smooth, no figure stutters or slides, also as you walk towards it
 - [ ] Queue among them, on foot and in VR → they step aside, nobody stands in you, and there is a free seat before long
+
+## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
+
+- [ ] In Bettmeralp (2648137,1137813), Cartoon style, look up at a few chalets' roofs and then down on one → no dark triangle sticks out at a corner, the eaves are as wide as before, and the tile or shingle courses run straight across each roof face and along the eave
+
+## The lawn edge ([#3454](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3454), PR [#3455](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3455))
+
+- [ ] Walk past a lawn beside a sidewalk or square in Renens or Lausanne → the paving stays grey up to the grass, no green fringe on the paving, the line about a step wide; walk away from it → no shimmer
+- [ ] Cross a leaf's edge where paving meets grass (from above) → no colour step along the leaf's edge

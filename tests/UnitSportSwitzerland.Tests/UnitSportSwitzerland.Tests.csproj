@@ -88,6 +88,7 @@
     <Compile Include="..\..\src\Terrain\RoadSurfaces.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\VillageGround.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\DoorFeet.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\CoverEdges.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- the town paving graded (#2673): pure, over TerrainFormat -->
     <Compile Include="..\..\src\Terrain\PavingGrade.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Core\PavingSaves.cs" Link="Game\%(Filename)%(Extension)" />
@@ -187,6 +188,8 @@
     <Compile Include="..\..\src\Concert\Mvr\MvrCollision.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\BridgeBuilder.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RoadMeshBuilder.Normals.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\MouthWorks.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\RoadMeshBuilder.TunnelPortal.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\CollisionReach.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- #2193: a motorway tube's profile and fittings after ASTRA (Godot maths only) -->
     <Compile Include="..\..\src\Terrain\TunnelBoreBuilder.cs" Link="Game\%(Filename)%(Extension)" />
@@ -699,6 +702,7 @@
          bytes, Godot maths only -->
     <Compile Include="..\..\src\Terrain\BuildingTriangles.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RoofOverhangs.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Terrain\RoofPlanes.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\EstateEntrance.Form.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\Balconies.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\RegionalLooks.cs" Link="Game\%(Filename)%(Extension)" />
@@ -722,6 +726,7 @@
     <Compile Include="..\..\src\Airports\Radio\*.cs" Link="Game\Radio\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Terminal\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Building\TerminalShape.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\HallSurface.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\Landside\*.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Airports\People\*.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- a player as a passenger (#2935): the rules; the engine's part is in Passenger/World -->

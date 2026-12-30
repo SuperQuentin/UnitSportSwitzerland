@@ -133,6 +133,12 @@ TerrainPreprocessor --cube-network --cube-out <region>
   weighted by the distance to each, + 0.35 m, and the deck or bore runs straight between its ends. `RoadExtractor` then
   treats it as a TLM structure: own height, the approaches ramped, tunnel portals carved. Where no open end has ground in
   the frame's reach, the part is draped.
+- **A bridge end over a lower line** (Ontario only, #3381; `OsmRoads.DeckEnds.cs`): OSM sometimes ends a bridge right over the
+  line it crosses, so the open end takes the cutting's ground and the deck dives (the 401's north carriageway over the
+  Talbot Spur). Such an end takes the ground beyond the line, and its approach is raised across the gap. Three rules go with it:
+  the bridge's other ends are raised too where they lie in a pit; every line that meets a raised one is eased down at its
+  class's grade (rail 4 %, motorway and ramp 8, path 15, other 12; within 100 m); a bridge that would end over that grade and
+  steeper than it was stays as it was. The roads log names each (`deck end:`, `deck end eased:`).
 - **Tracks** (`railway=rail|light_rail|narrow_gauge|subway|tram|funicular|monorail`) become `Railway` lines with gauge, tram,
   siding (`service=siding|yard|spur`) and `embedded` flags. Each OSM track is one track.
 - **Keys**: `w<way id>`, the part (a run of the way's nodes inside the box), and the metres along it from its first node.
