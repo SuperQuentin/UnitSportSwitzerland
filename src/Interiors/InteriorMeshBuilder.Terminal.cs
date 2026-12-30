@@ -51,7 +51,8 @@ public static partial class InteriorMeshBuilder
 
     private static Color TermFloor(TerminalZone z) => z.Kind switch
     {
-        ZoneKind.GateLounge or ZoneKind.BusGate when z.Patch => C(0.30f, 0.38f, 0.48f).As(HallSurface.Carpet),
+        // (in the realistic styles the pier's own floor goes on under the seats, as in the photos)
+        ZoneKind.GateLounge or ZoneKind.BusGate when z.Patch => C(0.30f, 0.38f, 0.48f).As(HallSurface.FloorAir),
         ZoneKind.Lounge => C(0.44f, 0.36f, 0.32f).As(HallSurface.Carpet),
         ZoneKind.Observation => C(0.56f, 0.50f, 0.42f).As(HallSurface.FloorLand),
         ZoneKind.WayOut => C(0.58f, 0.61f, 0.64f).As(HallSurface.FloorAir),

@@ -84,13 +84,13 @@ vec3 chips(vec2 uv, float px) {
         return vec3(1.0);
     }
     vec2 big = terrazzo(uv * 17.0), small = terrazzo(uv * 48.0 + 3.7);
-    vec3 dark = vec3(0.66, 0.54, 0.43), pale = vec3(1.42, 1.38, 1.30);
+    vec3 dark = vec3(0.78, 0.64, 0.50), pale = vec3(1.42, 1.38, 1.30);
     float t = big.x * 1.7;    // over 1: no chip in this cell
     float k = fract(t * 7.0);
-    // (most cream, some rust, one in eight a cold grey)
-    vec3 chip = k < 0.12 ? vec3(0.55, 0.58, 0.62) : mix(dark, pale, smoothstep(0.1, 0.75, k));
+    // (most cream, some rust, a few a cold grey)
+    vec3 chip = k < 0.08 ? vec3(0.55, 0.58, 0.62) : mix(dark, pale, smoothstep(0.05, 0.45, k));
     vec3 grit = mix(dark, pale, small.x) * 0.5 + 0.5;
-    vec3 stone = mix(mix(vec3(0.86, 0.84, 0.81), grit, small.y * step(0.45, fract(small.x * 5.0))), chip, big.y * step(t, 1.0) * 0.8);
+    vec3 stone = mix(mix(vec3(0.90, 0.87, 0.83), grit, small.y * step(0.45, fract(small.x * 5.0))), chip, big.y * step(t, 1.0) * 0.8);
     return mix(vec3(1.0), stone, seen);
 }
 
