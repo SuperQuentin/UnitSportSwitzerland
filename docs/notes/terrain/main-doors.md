@@ -14,5 +14,6 @@
 - **Stored plans** were renewed once (`InteriorLayout.CurrentVersion` 56), and are again when an entrance moves (`FactsOf`).
 - **Count it:** `--shopfrontsurvey,OUT --reasons --maindoors --leaves DIR --tiles E_N,...` (before and after on the same leaves, FAIL on any new door
   on a road, against a building, in water or over the stoop; `--egids a,b` names buildings). The old rule in a run: `--no-register-doors`.
-- **People and cameras placed at a door by hand do not move with it.** The story's leaves (`data/aletsch`) have no address section, so none of its
-  doors move today. Built again with addresses, look at the Beiz in Bettmeralp and the Fotolabor in Brig first (`adventure/story-cast`).
+- **People and cameras placed at a door by hand do not move with it.** On any map that has addresses for Bettmeralp and Brig (a server's full
+  map), the doors of the Beiz and of the Fotolabor can move away from the story's people (`adventure/story-cast`). The story's test leaves
+  (`data/aletsch`) have no address section, so they do not show it.
