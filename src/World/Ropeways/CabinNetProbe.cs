@@ -112,15 +112,19 @@ public partial class CabinNetProbe : Core.ChatProbe
                 Chat!.Send("/speed 1");
             }
         }
-        bool comes = await Until(() => Host() is { DeckDoors: not 0 } && Math.Abs(Q() - from) < 0.5, shuttle ? p.Period + 30 : 90);
+        // (at its own pace: a busy PC may hear of the end of the hurry seconds late, and its cabin has then come and gone)
+        bool comes = await Until(() => Math.Abs(SimClock.Scale - 1) < 1e-6 && Host() is { DeckDoors: not 0 } && Math.Abs(Q() - from) < 0.5, shuttle ? p.Period + 30 : 90);
         Expect(comes, $"cabin {carrier} comes by with its doors open (at {Q():F1} m round, doors {Host()?.DeckDoors})");
         if (!comes || Host() is not { } host) return;
 
         // one after the other through the door, with no key
         if (_role == "B" && !await Until(() => Copy()?.DeckOn == key, 15)) Expect(false, "A is in the cabin on B's screen");
         float side = host.Shape.DoorSide, w = host.Shape.HalfWidth;
-        bool inside = await To(() => host.ToGlobal(new Vector3(side * (w + 0.6f), 0, 0)), 8) && await To(() => host.ToGlobal(Vector3.Zero), 6)
-            && await To(() => host.ToGlobal(Spot(_role)), 6, 0.12f);
+        // (once the cabin has gone, a place nobody reaches: the walk ends by its time)
+        Vector3 In(Vector3 at) => IsInstanceValid(host) ? host.ToGlobal(at) : Me!.GlobalPosition + Vector3.Right * 100;
+        bool inside = await To(() => In(new Vector3(side * (w + 0.6f), 0, 0)), 8) && await To(() => In(Vector3.Zero), 6)
+            && await To(() => In(Spot(_role)), 6, 0.12f);
+        if (!IsInstanceValid(host)) { Expect(false, FormattableString.Invariant($"the cabin is still there to walk into ({Q():F1} m round)")); return; }
         Expect(inside && Me!.DeckOn == key, $"walked into the cabin (deck '{Me!.DeckOn}', {host.ToLocal(Me.GlobalPosition)} in its frame, {Q():F1} m round)");
         if (Me.DeckOn != key) return;
         // where each comes to rest: a walk rolls on for a step after it is let go of
