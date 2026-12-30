@@ -6,7 +6,7 @@
 #include "res://shaders/common/real_figure.gdshaderinc"
 #include "res://shaders/common/real_lacquer.gdshaderinc"
 
-varying flat int v_kind;   // 0 lacquer, 1 bright metal, 2 dull metal, 3 rubber and black trim, 4 pane, 5 cabin cloth
+varying flat int v_kind;   // 0 lacquer, 1 bright metal, 2 dull metal, 3 rubber and black trim, 4 pane, 5 cabin cloth, 6 a lamp
 varying flat int v_flat;
 
 const vec3 VEHICLE_CHROME[3] = {
@@ -25,6 +25,9 @@ const vec3 VEHICLE_CLOTH[5] = {
     vec3(0.0397, 0.0470, 0.0732)
 };
 
+// a lit tube is brighter than a white wall in the sun through the window
+const float LAMP_GAIN = 1.6;
+
 int vehicle_kind(vec3 c) {
     // the blacks: tyres 0.07, trim 0.06 (sRGB); a black car's lacquer starts at 0.1
     if (max(c.r, max(c.g, c.b)) < 0.0092) return 3;
@@ -36,7 +39,8 @@ int vehicle_kind(vec3 c) {
 }
 
 void vertex() {
-    v_kind = vehicle_kind(COLOR.rgb);
+    // Finish.Lamp (18) in the alpha, as the figures' shader reads it
+    v_kind = int(round((1.0 - COLOR.a) * 255.0)) == 18 ? 6 : vehicle_kind(COLOR.rgb);
     v_flat = real_flat(NORMAL) ? 1 : 0;
     POSITION = PROJECTION_MATRIX * CURVED(MODELVIEW_MATRIX * vec4(VERTEX, 1.0), (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
@@ -68,6 +72,10 @@ void fragment() {
         ALBEDO = COLOR.rgb * 0.35;
         ROUGHNESS = 0.04;
         SPECULAR = 0.9;
+    } else if (v_kind == 6) {
+        ALBEDO = vec3(0.0);
+        EMISSION = COLOR.rgb * LAMP_GAIN;
+        ROUGHNESS = 0.5;
     } else {
         ROUGHNESS = 0.92;
         SPECULAR = 0.2;

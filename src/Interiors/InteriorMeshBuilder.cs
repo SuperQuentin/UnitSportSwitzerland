@@ -283,6 +283,26 @@ public static partial class InteriorMeshBuilder
     }
 
     /// <summary>
+    /// The glazed leaf of an estate's stairwell (#3145), in <see cref="Leaf"/>'s frame and of its size: dark glass in a metal
+    /// frame, a long bar on both sides, as <c>BuildingMeshBuilder.AppendDoor</c> draws it shut.
+    /// </summary>
+    public static MeshData GlazedLeaf(float width, float height, float thickness)
+    {
+        var s = new Scratch();
+        s.Box(new Vector3(0.01f, 0, 0), new Vector3(width - 0.01f, height - 0.01f, thickness), Terrain.EstateEntrance.PaneLinear, false);
+        foreach (var (a0, a1, u0, u1) in Terrain.EstateEntrance.LeafFrame(width - 0.02f, height - 0.01f, 0f))
+        {
+            float x0 = width / 2 + a0, x1 = width / 2 + a1;
+            s.Box(new Vector3(x0, u0, thickness), new Vector3(x1, u1, thickness + 0.01f), Terrain.EstateEntrance.FrameLinear, false);
+            s.Box(new Vector3(x0, u0, -0.01f), new Vector3(x1, u1, 0), Terrain.EstateEntrance.FrameLinear, false);
+        }
+        float bar = width * 0.85f, low = Terrain.EstateEntrance.HandleLow, high = Terrain.EstateEntrance.HandleHigh;
+        s.Box(new Vector3(bar - 0.015f, low, thickness + 0.015f), new Vector3(bar + 0.015f, high, thickness + 0.05f), Terrain.EstateEntrance.HandleLinear, false);
+        s.Box(new Vector3(bar - 0.015f, low, -0.05f), new Vector3(bar + 0.015f, high, -0.015f), Terrain.EstateEntrance.HandleLinear, false);
+        return new MeshData(s.V.ToArray(), s.C.ToArray(), s.Col.ToArray());
+    }
+
+    /// <summary>
     /// A garage's roll-up door, <paramref name="width"/> across and hanging <paramref name="height"/>
     /// down from its top edge at the origin (so squashing Y rolls it into the lintel), between
     /// <paramref name="z0"/> and <paramref name="z1"/>: sheet-metal slats, each a lit upper face over

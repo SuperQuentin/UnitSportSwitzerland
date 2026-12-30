@@ -109,7 +109,8 @@ public sealed partial class EarthWorld
             f.ClutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, clutterProp) : null).ToArray();
         // what the street's stationary people read (#2318)
         if (stand.Buildings is { } standBuildings)
-            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads, stand.Dressing?.VillageItems);
+            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads, stand.Dressing?.VillageItems,
+                Interiors.StreetPosts.Of(stand.Roads, stand.StreetLights, stand.StreetTrees, content.Trees is { } own ? LeafStandIn.Trees(own) : null, stand.Clutter));
 
         // the village dressing (#2267) and the vineyards (#2530), planned with the stand-in (#2676)
         if (stand.Dressing is { } dressing && m.Prop is { } dressProp)

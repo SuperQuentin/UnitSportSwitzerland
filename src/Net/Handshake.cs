@@ -187,13 +187,16 @@ public partial class Handshake : Node
     /// 131 (#3163): four more vehicle kinds, 109 to 112 (the airport vehicles one drives), which an older build has none for; a crash tender's aim in a truck pose's bed bits.
     /// 132 (#3275): five more kinds of airport aircraft one boards, 210 to 214, which an older build has none for.
     /// 133 (#3383): World/Ropeways.Runs (how the lifts that are closed, stopped or slowed run, from when).
-    public const int Protocol = 133;
+    /// 134 (#3264): World/ApronSecurity (Moved, Spoke: the airport's security car and what its driver or the tower says).
+    /// 135 (#3383): World/Ropeways RulesAre (hours, wind, who may run a lift) and Asked (a player at a lift's controls); Runs' last byte says why it is closed.
+    /// 136 (#3383): World/Ropeways ClaimSeat, GiveBackSeat and SeatGiven (a place on a chair or a bar), and a player's replicated LiftSeat.
+    public const int Protocol = 136;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "133:50c73fff3657f3ac";
+    public const string RpcFingerprint = "136:7cf61aa81a6581aa";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

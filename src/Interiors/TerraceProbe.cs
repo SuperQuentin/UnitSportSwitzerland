@@ -66,8 +66,21 @@ public partial class TerraceProbe : Node
         // no carriageway known (no roads loaded): the odds and the ground decide
         Check(VenueTerraces.Carriageway(null, Vector3.Zero) == float.MaxValue, "no roads: nothing to keep off");
 
+        // a lamp in front of the café: its awning in two round it, none over it (#3372)
+        var lamp = VenueTerraces.Plan(Door, Venue(VenueType.Cafe), p => 6f - p.Z, _ => 0f, [new StreetPost(PostKind.Lamp, 0.4f, 1.2f, 0.12f)]);
+        var cloths = lamp.Where(i => i.Kind == TerraceKind.Awning).ToList();
+        Check(cloths.Count == 2 && cloths.All(i => Math.Abs(0.4f - i.At.X) > i.Span / 2 + 0.2f), $"a lamp before an awning: two round it ({cloths.Count})");
+
         foreach (var kind in Enum.GetValues<TerraceKind>())
             Check(TerraceProps.Mesh(kind, 1).Mesh.GetSurfaceCount() > 0, $"the {kind} builds");
+
+        // one draw call holds every piece of a kind and colour in a cell (#3236), each where the plan put it
+        var twice = wide.Concat(garden).Concat(wide.Select(i => i with { At = i.At + new Vector3(10, 0, 0) })).ToList();
+        var batches = VenueTerraces.Batches(twice);
+        Check(batches.Values.Sum(l => l.Count) == twice.Count && batches.Count < twice.Count * 2 / 3,
+            $"{twice.Count} pieces in {batches.Count} batches, none lost");
+        Check(twice.All(i => batches.Any(k => k.Key.Prop == TerraceProps.Mesh(i.Kind, i.Colour) && k.Value.Any(t => t.Origin == i.At))),
+            "each piece keeps its place in its prop's batch");
 
         GD.Print($"[terrace] RESULT: {(_ok ? "ok" : "FAILED")}");
         GetTree().Quit(_ok ? 0 : 1);

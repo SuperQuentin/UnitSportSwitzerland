@@ -20,6 +20,8 @@ public sealed class TerminalApron
     public const float Low = 1.75f;
     /// <summary>The ground lies this far under what it is laid for, all the way under a slab: further down there, it came up through the slab's flange in teeth.</summary>
     public const float Under = 0.05f;
+    /// <summary>A wall goes down this far under its floor or the lower ground laid at it, a storey: a building beside it with a lower floor, or a street, takes the ground there down further (#3365).</summary>
+    public const float Footing = 4;
     /// <summary>A step the ground takes up by itself.</summary>
     private const float Level = 0.5f;
     /// <summary>A gate this far over or under the ground outside is a bridge's; before one nearer to it the ground is laid level with its floor.</summary>
@@ -164,7 +166,7 @@ public sealed class TerminalApron
 
     /// <summary>
     /// What stands outside at the walls: the slab that carries the ground's height to the wall where the floor is below it, and
-    /// the wall's foot where the ground is lower. Four corners each, over the ground floor: x, up, z; clockwise as seen from above or
+    /// everywhere else the wall's foot, mostly hidden in the ground. Four corners each, over the ground floor: x, up, z; clockwise as seen from above or
     /// from outside, for a material that draws one side.
     /// </summary>
     public IEnumerable<(Vector3 A, Vector3 B, Vector3 C, Vector3 D, bool Foot)> Faces()
@@ -175,8 +177,9 @@ public sealed class TerminalApron
             var (ra, rb) = Reach(strip);
             if (Math.Max(ra, rb) <= 0) continue;
             float ya = HeightAt(a + oa * 0.05f), yb = HeightAt(b + ob * 0.05f);
-            if (Math.Min(ya, yb) < -0.02f && a != b)
-                yield return Seen(At(a, Math.Min(ya, 0) - 0.4f), At(b, Math.Min(yb, 0) - 0.4f), At(b, 0), At(a, 0), new Vector3(oa.X, 0, oa.Y), true);
+            // (its middle by itself: beside a door the ground can be up at both ends and down between them)
+            if (a != b && Math.Min(Math.Min(ya, yb), HeightAt((a + b) / 2 + oa * 0.05f)) < 0.02f)
+                yield return Seen(At(a, Math.Min(ya, 0) - Footing), At(b, Math.Min(yb, 0) - Footing), At(b, 0), At(a, 0), new Vector3(oa.X, 0, oa.Y), true);
             if (Math.Max(ya, yb) < 0.02f) continue;
             // out in steps: the middle is not on the line between the ends beside a door
             float from = 0;
