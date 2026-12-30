@@ -173,7 +173,7 @@ public partial class SnowRig : Node3D
     // the ski: SkierMeshBuilder's 1.70 m, the boot behind centre, the tip rockered up
     private const float SkiWidth = 0.088f, SkiThickness = 0.022f, TailRun = 1.70f * 0.46f, TipRun = 1.70f * 0.54f;
 
-    private static void AppendSki(MeshScratch s, SkiPalette p, SnowPose.Ski ski)
+    internal static void AppendSki(MeshScratch s, SkiPalette p, SnowPose.Ski ski)
     {
         var turn = new Basis(Vector3.Up, ski.Yaw);
         var boot = ski.Boot + new Vector3(0, SkiThickness * 0.5f, 0);

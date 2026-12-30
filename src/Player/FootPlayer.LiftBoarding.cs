@@ -213,7 +213,8 @@ public partial class FootPlayer
     /// <summary>The waiting spot nearest to the wanted one where nobody stands yet; the wanted one when there is none.</summary>
     private int FreeWait(RopewayLine line, LiftLoading at, Core.WorldOrigin origin, int wanted)
     {
-        int taken = 0;
+        // (nor where the lift's own people wait for that carrier)
+        int taken = (int)RopewayService.CrowdOn(line, LiftBoarding.Served(line, at, RopewayService.TimeOf(line)).Carrier);
         foreach (var other in InTree)
         {
             if (other == this) continue;
@@ -228,7 +229,7 @@ public partial class FootPlayer
     /// <summary>The place nearest to the wanted one on whose mark nobody stands; the wanted one when there is none.</summary>
     private int FreeMark(RopewayLine line, LiftLoading at, Core.WorldOrigin origin, int wanted)
     {
-        int taken = 0;
+        int taken = (int)RopewayService.CrowdOn(line, LiftBoarding.Served(line, at, RopewayService.TimeOf(line)).Carrier);
         foreach (var other in InTree)
         {
             if (other == this || other.LiftLine != 0) continue;

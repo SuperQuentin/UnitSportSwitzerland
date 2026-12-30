@@ -51,6 +51,10 @@ public partial class RopewayService
     /// <summary>Its rate now, 1 at normal speed, 0 stopped.</summary>
     public static float RateOf(RopewayLine line) => Instance is { } s ? s._runs.TryGetValue(line.Id, out var known) ? known.RateAt(Sim) : 1 : 1;
 
+    private static readonly LiftCourse Untouched = new(LiftRun.Normal, LiftWhy.None);
+    /// <summary>How it ran of late, which who rides it follows from.</summary>
+    public static LiftCourse CourseOf(RopewayLine line) => Instance is { } s && s._runs.TryGetValue(line.Id, out var known) ? known : Untouched;
+
     /// <summary>Whether anybody may board it.</summary>
     public static bool IsOpen(RopewayLine line) => Instance?.RunOf(line).Open ?? true;
 
@@ -180,19 +184,19 @@ public partial class RopewayService
     {
         if (_unsent.Count == 0) return;
         foreach (int id in _unsent) Take(id, _desks[id].Run, _desks[id].Why);
-        if (NetLink.Online(this)) Rpc(MethodName.Runs, Pack(_unsent, _unsent.Count));
+        if (NetLink.Online(this)) Rpc(MethodName.Runs, Pack(_unsent.ConvertAll(id => (id, _runs[id]))));
         _unsent.Clear();
     }
 
-    private void Take(int id, in LiftRun run, LiftWhy why) => _runs[id] = LiftCourse.After(_runs.GetValueOrDefault(id), run, why, Sim);
+    private void Take(int id, in LiftRun run, LiftWhy why) => _runs[id] = LiftCourse.After(_runs.GetValueOrDefault(id), run, why);
 
-    private byte[] Pack(IEnumerable<int> ids, int count)
+    private static byte[] Pack(List<(int Id, LiftCourse Course)> runs)
     {
-        var bytes = new byte[count * RunBytes];
+        var bytes = new byte[runs.Count * RunBytes];
         int o = 0;
-        foreach (int id in ids)
+        foreach (var (id, course) in runs)
         {
-            Write(bytes.AsSpan(o, RunBytes), id, _runs[id].Run, _runs[id].Why);
+            Write(bytes.AsSpan(o, RunBytes), id, course.Run, course.Why);
             o += RunBytes;
         }
         return bytes;
@@ -214,7 +218,12 @@ public partial class RopewayService
     {
         if (!Multiplayer.IsServer()) return;
         RpcId(peerId, MethodName.RulesAre, _rules.Wire);
-        if (_runs.Count > 0) RpcId(peerId, MethodName.Runs, Pack(_runs.Keys, _runs.Count));
+        // each lift's runs from the oldest somebody may still ride under: taken in turn they make the same course
+        var all = new List<(int Id, LiftCourse Course)>();
+        foreach (var (id, course) in _runs)
+            foreach (var one in course.History())
+                if (one.Run != LiftRun.Normal) all.Add((id, one));
+        if (all.Count > 0) RpcId(peerId, MethodName.Runs, Pack(all));
     }
 
     private static void Write(Span<byte> to, int id, in LiftRun run, LiftWhy why)

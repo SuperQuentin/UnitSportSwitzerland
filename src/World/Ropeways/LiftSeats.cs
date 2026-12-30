@@ -21,11 +21,12 @@ public sealed class LiftSeats
     /// </summary>
     /// <param name="now">The lift's own time.</param>
     /// <param name="until">The lift's time by which the ride is over.</param>
-    public int Claim(string rider, int line, int carrier, int wanted, int places, double now, double until)
+    /// <param name="crowd">The places the lift's own people have on it, a bit each (<see cref="LiftPeopleCrowd.TakenOn"/>): never given.</param>
+    public int Claim(string rider, int line, int carrier, int wanted, int places, double now, double until, int crowd = 0)
     {
         if (_held.TryGetValue(rider, out var mine) && mine.Line == line && mine.Carrier == carrier && mine.Until > now) return mine.Place;
         _held.Remove(rider);
-        int taken = 0;
+        int taken = crowd;
         _over.Clear();
         foreach (var (who, h) in _held)
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace UnitSport.World.Ropeways;
 
@@ -54,15 +55,46 @@ public static class LiftTimes
 }
 
 /// <summary>
-/// A lift's run with the one it takes over from (#3383). A run alone goes on at one rate before it begins
+/// A lift's run with those it took over from (#3383). A run alone goes on at one rate before it begins
 /// (<see cref="LiftRun.TimeAt"/>), but the lift may still be changing speed then: a second order within the ramp moved every
-/// carrier by up to half a metre. So each peer keeps the old run until the new one's time. Who joins in that second has only the new one.
+/// carrier by up to half a metre. So each peer keeps the old run until the new one's time, and for as long as somebody may be
+/// aboard who left under it: who rides follows from the hour they left at (<see cref="LiftPeopleCrowd"/>). Who joins late is
+/// told the same runs, in order.
 /// </summary>
 public sealed record LiftCourse(LiftRun Run, LiftWhy Why, LiftCourse? Before = null)
 {
-    /// <summary><paramref name="run"/> taking over from <paramref name="now"/> (null: a lift nobody touched), heard of at <paramref name="sim"/>.</summary>
-    public static LiftCourse After(LiftCourse? now, in LiftRun run, LiftWhy why, double sim) =>
-        new(run, why, sim >= run.At ? null : now == null ? new LiftCourse(LiftRun.Normal, LiftWhy.None) : sim >= now.Run.At ? now with { Before = null } : now);
+    /// <summary>
+    /// Runs are kept for the longest ride there is, s of the lift's time, and this many at most, however often somebody presses
+    /// stop and start. Past that the oldest goes, on every peer the same one: who left before it is then taken to have
+    /// ridden without its stops, up to half an hour of the day earlier or later each, so a few who left in the
+    /// morning or evening may change.
+    /// </summary>
+    public const double KeptFor = 1800;
+    public const int Most = 24;
+
+    /// <summary>When nobody boarded it last: whether the chairs on the line are empty. From the runs kept alone, so that who joined late has the same.</summary>
+    public LiftGap Gap { get; } =
+        // one found closed as somebody first came near stands still: nobody was ever on it
+        Before == null && !Run.Open && Run.From <= 0 ? new LiftGap(double.NegativeInfinity, double.PositiveInfinity)
+            : (Before?.Gap ?? LiftGap.None).Then(Before?.Run.Open ?? true, Run.Open, Run.Lift);
+
+    /// <summary><paramref name="run"/> taking over from <paramref name="now"/> (null: a lift nobody touched), the same whenever a peer hears of it.</summary>
+    public static LiftCourse After(LiftCourse? now, in LiftRun run, LiftWhy why) =>
+        new(run, why, now?.Since(run.Lift - KeptFor, Most - 1)
+            // its first change: before it, it ran as every lift does
+            ?? (run.From >= 1 && Math.Abs(LiftRun.Normal.TimeAt(run.At) - run.Lift) < 1e-6 ? new LiftCourse(LiftRun.Normal, LiftWhy.None) : null));
+
+    /// <summary>This course without the runs that were over before the lift's time <paramref name="lift"/>.</summary>
+    private LiftCourse Since(double lift, int most) =>
+        Before == null ? this : new(Run, Why, Run.Lift < lift || most <= 1 ? null : Before.Since(lift, most - 1));
+
+    /// <summary>The runs it is made of, the oldest first: what to tell who joins.</summary>
+    public IEnumerable<LiftCourse> History()
+    {
+        if (Before != null)
+            foreach (var old in Before.History()) yield return old;
+        yield return this;
+    }
 
     /// <summary>The lift's own time at a simulation time.</summary>
     public double TimeAt(double sim) => At(sim).TimeAt(sim);
@@ -73,6 +105,29 @@ public sealed record LiftCourse(LiftRun Run, LiftWhy Why, LiftCourse? Before = n
         var course = this;
         while (sim < course.Run.At && course.Before is { } before) course = before;
         return course.Run;
+    }
+
+    /// <summary>
+    /// The simulation time at which the lift's own is <paramref name="lift"/>. Past a stop for a moment, as if it starts again by itself.
+    /// </summary>
+    public double SimAt(double lift)
+    {
+        var course = this;
+        while (lift < course.Run.Lift && course.Before is { } before) course = before;
+        var run = course.Run;
+        double d = lift - run.Lift;
+        // before the oldest run kept: at full speed. Its own rate then may be any, in the middle of a ramp
+        if (d < 0) return run.At + d;
+        double ramped = (run.From + run.To) / 2.0 * LiftRun.Ramp;
+        if (d < ramped)
+        {
+            double a = (run.To - run.From) / LiftRun.Ramp;
+            return run.At + (Math.Abs(a) < 1e-9 ? d / run.From : (Math.Sqrt(Math.Max(0, run.From * run.From + 2 * a * d)) - run.From) / a);
+        }
+        d -= ramped;
+        if (run.To > 0.05f) return run.At + LiftRun.Ramp + d / run.To;
+        // up to full speed again
+        return run.At + LiftDesk.StopFor + (d < LiftRun.Ramp / 2 ? Math.Sqrt(2 * LiftRun.Ramp * d) : LiftRun.Ramp / 2 + d);
     }
 }
 
