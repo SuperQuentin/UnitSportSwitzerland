@@ -182,6 +182,8 @@ public partial class LiftRunProbe : Core.ChatProbe
             // a player's eye 3 m behind the last one, and from where all are still figures
             var people = GetTree().Root.FindChildren(nameof(LiftPeople), "", true, false).OfType<LiftPeople>().FirstOrDefault();
             GD.Print($"{Log} people {people?.People}, with bones {people?.Skinned}, step {people?.StepMs:F2} ms");
+            GD.Print($"{Log} {people?.Status()}");
+            Expect(_line!.Cabin || people?.People > 0, "people are drawn at the station");
             float last = people?.LastIn(plan) ?? 0;
             GD.Print($"{Log} the last waits {last:F1} m behind the front of {queue.Length:F1}");
             await Look("queue_eye", queue.Back(Math.Max(last - 3, 0)), queue.Back(last + 3, 0.4f), 1.65f, 1.4f);
@@ -301,6 +303,7 @@ public partial class LiftRunProbe : Core.ChatProbe
 
         async Task Save(string name)
         {
+            if (DisplayServer.GetName() == "headless") return;   // (nothing is drawn: the counts are what it is run for)
             await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
             var saved = GetViewport().GetTexture().GetImage().SavePng($"{dir}/{prefix}{name}.png");
             Expect(saved == Error.Ok, $"picture {prefix}{name}");

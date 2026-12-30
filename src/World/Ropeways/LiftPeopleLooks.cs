@@ -139,6 +139,10 @@ public static class LiftPeopleLooks
         return true;
     }
 
+    /// <summary>For the checks: how many skins are there, and how many are being made, by the state of their work.</summary>
+    public static string Status() =>
+        $"{Skins.Count(s => s != null)} skins, {Stills.Count(s => s != null)} still poses, making [{string.Join(", ", Making.Where(m => m != null).GroupBy(m => m!.Status).Select(g => $"{g.Count()} {g.Key}"))}]";
+
     private static FigureLook LookOf(int look, bool far, int fist)
     {
         var l = Person(look).Look with

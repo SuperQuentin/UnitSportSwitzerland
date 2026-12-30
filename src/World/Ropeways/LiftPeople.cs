@@ -111,6 +111,11 @@ public partial class LiftPeople : Node3D, IOriginShiftAware
     /// <summary>The same in the thread's own time, without what it waited for a core.</summary>
     public double OwnMs { get; private set; }
 
+    /// <summary>For the checks: who there is and why they may not be seen.</summary>
+    public string Status() =>
+        $"{_lifts.Count} lifts ({_lifts.Values.Count(l => l.Snow != null)} with their snow known), {_stations.Count} stations, {_actors.Count} people, {_actors.Values.Count(a => a.Drawn)} to be drawn, "
+        + $"{_near.Count} near, the nearest {(_near.Count > 0 ? _near[0].Far : -1):F0} m, at most {Most()}; {LiftPeopleLooks.Status()}";
+
     /// <summary>For the pictures: how far behind the front of a queue its last person waits, m; 0 for an empty one.</summary>
     public float LastIn(LiftStationPlan plan)
     {
