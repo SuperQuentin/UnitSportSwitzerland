@@ -855,11 +855,17 @@ public sealed class AutoPilot
         return line.PointAt(s0 + look) + new Vector3(t.Z, 0, -t.X) * (lateral - sagitta);
     }
 
+    /// <summary>Under this a car in a turn rolls round it and does not slide, m/s.</summary>
+    private const float RollingSpeed = 8f;
+
     private RideInput Policy(ref State d, Vector3 pos, in RideMotion m, float dt, bool live = false)
     {
         var line = Route.Line;
         float v = m.Speed;
         float slip = Wrap(m.Slip);
+        // at walking pace round a tight turn the middle of a car points into the bend, 12° at full lock: it rolls so, and no slide is
+        // to be caught (one points out of it); read as one, it took four fifths of the brake before the tightest turns (#3401)
+        if (v < RollingSpeed && slip * m.YawRate > 0f && Mathf.Abs(slip) < 0.6f) slip = 0f;
         while (d.Near < line.Points.Count - 2
                && RaceRoute.Flat(line.Points[d.Near + 1] - pos).Length() < RaceRoute.Flat(line.Points[d.Near] - pos).Length()) d.Near++;
         float s0 = Along(d.Near, pos);
@@ -893,8 +899,12 @@ public sealed class AutoPilot
         else if (past < 0.2f) d.Recovering = false;
         if (d.Recovering)
         {
-            want = Mathf.Min(want, 14f);
-            steer = Mathf.Clamp(steer, -0.5f, 0.5f);
+            // (no faster than the turn back to the line can be driven on grass, and slowly the whole wheel is there: with half of it
+            // at any speed, a car put wide by a turn back at a junction went on beside its road, faster and faster, #3401)
+            float turn = 2f * Mathf.Sin(Mathf.Min(Mathf.Abs(angle), Mathf.Pi / 2f)) / Mathf.Max(RaceRoute.Flat(ahead - pos).Length(), 1f);
+            want = Mathf.Min(want, Mathf.Clamp(Mathf.Sqrt(0.5f * S.Grip * Rideable.Gravity / Mathf.Max(turn, 1e-3f)), 3f, 14f));
+            float lockShare = Mathf.Lerp(1f, 0.5f, Mathf.Clamp((v - 5f) / 5f, 0f, 1f));
+            steer = Mathf.Clamp(steer, -lockShare, lockShare);
             // nose into a trunk or a bank: back out with the wheel the other way, then try again
             d.Stuck = v < 1.5f ? d.Stuck + dt : 0f;
             if (d.Stuck > 1.5f) { d.Reversing = 1.6f; d.Stuck = 0f; }
