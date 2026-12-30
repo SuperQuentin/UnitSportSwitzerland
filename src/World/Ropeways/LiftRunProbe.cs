@@ -179,8 +179,14 @@ public partial class LiftRunProbe : Core.ChatProbe
             await Seconds(3);
             await Look("queue", middle, queue.Back(queue.Length / 2 + 2, queue.Width / 2 + 7), 2.4f, 0.9f);
             await Look("queue_close", queue.Back(queue.RowGap), queue.Back(-3, 1.2f), 1.7f, 1.0f);
+            // a player's eye 3 m behind the last one, and from where all are still figures
             var people = GetTree().Root.FindChildren("*", nameof(LiftPeople), true, false).OfType<LiftPeople>().FirstOrDefault();
             GD.Print($"{Log} people {people?.People}, with bones {people?.Skinned}, step {people?.StepMs:F2} ms");
+            float last = people?.LastIn(plan) ?? 0;
+            GD.Print($"{Log} the last waits {last:F1} m behind the front of {queue.Length:F1}");
+            await Look("queue_eye", queue.Back(Math.Max(last - 3, 0)), queue.Back(last + 3, 0.4f), 1.65f, 1.4f);
+            await Look("queue_50m", middle, queue.Back(queue.Length / 2 + 40, 30), 2.2f, 0.9f);
+            GD.Print($"{Log} from 50 m: people {people?.People}, with bones {people?.Skinned}");
         }
         {
             var by = plan.Booth.Door;

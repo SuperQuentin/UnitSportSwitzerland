@@ -127,6 +127,10 @@ public sealed record HumanPalette(
     /// <summary>Ski goggles over the eyes, their glass in this colour (#3383, a lift's skiers); null for none. Only NPC looks set it.</summary>
     public Color? Goggles { get; init; }
 
+    /// <summary>A ski helmet over the ears and the back of the head, and a cap with a peak (#3383), in these colours; null for none. Only NPC looks set them.</summary>
+    public Color? SkiHelmet { get; init; }
+    public Color? Cap { get; init; }
+
     /// <summary>
     /// A face of its own instead of <see cref="Appearance"/>'s preset (#2483, the story cast: a seeded face, tuned, the same on
     /// every peer); null the preset's. Only NPC looks set it (a player's face is the preset they chose).

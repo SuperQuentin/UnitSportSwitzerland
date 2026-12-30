@@ -73,6 +73,17 @@ public partial class LiftPeople : Node3D
     public int Skinned => _figures;
     public double StepMs { get; private set; }
 
+    /// <summary>For the pictures: how far behind the front of a queue its last person waits, m; 0 for an empty one.</summary>
+    public float LastIn(LiftStationPlan plan)
+    {
+        float last = 0;
+        if (plan.Queue is not { } q || !_stations.TryGetValue(plan, out var s)) return last;
+        s.Crowd.Queue(new LiftHours(RopewayService.CourseOf(plan.Line), RopewayService.Sim, WorldClock.CurrentHour, WorldClock.DayFactor / 3600), _people);
+        foreach (var p in _people)
+            if (p.Act == LiftAct.Wait) last = MathF.Max(last, (q.Head.Right - p.Spot.Right) * q.Head.FaceRight + (q.Head.Up - p.Spot.Up) * q.Head.FaceUp);
+        return last;
+    }
+
     public LiftPeople(RopewayService service, IWorldGround ground)
     {
         Name = "LiftPeople";

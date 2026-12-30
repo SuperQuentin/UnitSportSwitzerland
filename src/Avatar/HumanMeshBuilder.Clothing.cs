@@ -105,7 +105,7 @@ public static partial class HumanMeshBuilder
         var headwear = o[WearSlot.Head];
         // head clothes replace an occasion hat; a helmet replaces both
         if (helmet || fullFace || headwear != null) hat = Headwear.None;
-        var cover = CoverOf(o, helmet, fullFace, hat);
+        var cover = CoverOf(o, helmet, fullFace, hat, palette);
 
         var look = Dress(palette, o, top, bottom);
         var fit = _real is { } real ? AppendReal(s, look, rig, real, body, head, cover) : AppendBody(s, look, rig, includeLegs, body, head, cover);
@@ -179,6 +179,8 @@ public static partial class HumanMeshBuilder
             s.Tube(mid, h.Top(hair) + f.Up * 0.02f * k, 0.113f * k, 0.055f * k, palette.Helmet, 8);
             s.Box(seat + (f.Fwd * 0.112f + f.Up * 0.004f) * k, new Vector3(0.12f, 0.012f, 0.03f) * k, palette.Helmet, f.Basis);
         }
+        else if (palette.SkiHelmet is { } shell) AppendSkiHelmet(s, shell, look.Hair, look.HairStyle != palette.Appearance.Hair ? palette.Appearance.Hair : HairStyle.None, h);
+        else if (palette.Cap is { } cloth) AppendCap(s, cloth, h, hair);
         else if (headwear != null)
             AppendHeadwear(s, headwear, h, hair);
         else if (hat != Headwear.None)
@@ -187,17 +189,17 @@ public static partial class HumanMeshBuilder
         if (cover == HairCover.Head) return;
         if (o[WearSlot.Face] is { } mask) AppendMask(s, mask, h);
         if (o[WearSlot.Eyes] is { } eyes) AppendGlasses(s, eyes, h);
-        if (palette.Goggles is { } glass) AppendGoggles(s, glass, h);
+        if (palette.Goggles is { } glass) AppendGoggles(s, glass, h, palette.SkiHelmet != null);
         if (o[WearSlot.Ears] is { } ears) AppendPiercings(s, ears, h);
     }
 
     /// <summary>What sits on the head in these clothes, so the hair goes under it.</summary>
-    private static HairCover CoverOf(Outfit o, bool helmet, bool fullFace, Headwear hat)
+    private static HairCover CoverOf(Outfit o, bool helmet, bool fullFace, Headwear hat, HumanPalette p)
     {
         var headwear = o[WearSlot.Head];
         if (helmet || fullFace || headwear != null) hat = Headwear.None;
         return fullFace || hat is Headwear.PumpkinHead or Headwear.SpaceHelmet || hat is >= Headwear.LarveWaggis and <= Headwear.LarveUeli ? HairCover.Head
-            : helmet || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
+            : helmet || p.SkiHelmet != null || p.Cap != null || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
             : HairCover.None;
     }
 
@@ -210,7 +212,7 @@ public static partial class HumanMeshBuilder
         var a = p.Appearance;
         var look = new BodyLook(a.Build, p.Skin)
         {
-            Face = a.Face, Eyes = a.EyeColour, HairStyle = a.Hair, Hair = a.HairTint,
+            Face = a.Face, Eyes = a.EyeColour, HairStyle = p.SkiHelmet != null && a.Hair != HairStyle.None ? HairStyle.Short : a.Hair, Hair = a.HairTint,
             Top = p.Jersey, Bottom = p.Shorts, Shoes = p.Shoes, Genome = p.Genome,
         };
         if (p.Fursuit is { } suit)
@@ -1294,8 +1296,8 @@ public static partial class HumanMeshBuilder
         }
     }
 
-    /// <summary>Ski goggles: one wide glass bent round the face in a dark frame, the strap back past the ears.</summary>
-    private static void AppendGoggles(MeshScratch s, Color glass, in Head head)
+    /// <summary>Ski goggles: one wide glass bent round the face in a dark frame, the strap back past the ears, or round the helmet.</summary>
+    private static void AppendGoggles(MeshScratch s, Color glass, in Head head, bool helmet)
     {
         var f = new Frame(head.Side, head.UpAxis, head.Fwd);
         var frame = new Color("1d1f24");
@@ -1310,8 +1312,62 @@ public static partial class HumanMeshBuilder
             var at = eyes + (f.Side * sgn * 0.060f - f.Fwd * 0.012f) * k;
             s.Box(at, new Vector3(0.042f, 0.068f, 0.030f) * k, frame, turned);
             s.Box(at + (f.Side * sgn * 0.008f + f.Fwd * 0.009f) * k, new Vector3(0.036f, 0.052f, 0.014f) * k, glass, turned);
-            s.Tube(at - f.Fwd * 0.004f * k, head.Ear(sgn) + f.Side * sgn * 0.008f + f.Up * 0.024f * k, 0.013f * k, frame, 4);
+            if (!helmet) s.Tube(at - f.Fwd * 0.004f * k, head.Ear(sgn) + f.Side * sgn * 0.008f + f.Up * 0.024f * k, 0.013f * k, frame, 4);
+            else
+            {
+                // out to where the strap round the shell begins
+                float r = SkiShell(head) + 0.003f;
+                var end = head.Centre(0.112f) + (f.Fwd * Mathf.Cos(SkiFace / 2f) + f.Side * sgn * Mathf.Sin(SkiFace / 2f)) * r;
+                s.Tube(at - f.Fwd * 0.004f * k, end, 0.014f * k, frame, 4);
+            }
         }
+        if (helmet)
+            s.Skirt(head.Centre(0.126f), head.Centre(0.096f), SkiShell(head) + 0.005f, SkiShell(head) + 0.005f, frame, 20, f.Fwd, SkiFace / 2f);
+    }
+
+    /// <summary>How wide a ski helmet is open round the face, radians; and its shell's radius on a head: clear of the hair, front and back.</summary>
+    private const float SkiFace = 2.3f;
+    private static float SkiShell(in Head head) => Mathf.Max(0.113f * head.K, head.Reach + 0.024f);
+
+    /// <summary>A ski helmet: a dome down to the goggles, the shell round the back of the head to its foot, dark pads over the ears; long hair comes out below.</summary>
+    private static void AppendSkiHelmet(MeshScratch s, Color shell, Color hairColour, HairStyle under, in Head head)
+    {
+        var f = new Frame(head.Side, head.UpAxis, head.Fwd);
+        float k = head.K, r = SkiShell(head);
+        var pad = new Color("1b1c20");
+        var brow = head.Centre(0.158f);
+        var mid = head.Centre(0.212f);
+        var high = head.Centre(0.250f);
+        s.Tube(brow, mid, r, r * 0.95f, shell, 16);
+        s.Tube(mid, high, r * 0.95f, r * 0.72f, shell, 16);
+        s.Tube(high, head.Top(true) + f.Up * 0.008f * k, r * 0.72f, r * 0.30f, shell, 16);
+        s.Skirt(brow + f.Up * 0.002f, head.Centre(0.052f), r, r * 0.95f, shell, 20, f.Fwd, SkiFace / 2f);
+        s.Skirt(brow, head.Centre(0.046f), r - 0.011f, r * 0.95f - 0.011f, pad, 20, f.Fwd, SkiFace / 2f);
+        foreach (float sgn in stackalloc[] { -1f, 1f })
+        {
+            var ear = head.Centre(0.078f) - f.Fwd * 0.004f * k + f.Side * sgn * (r - 0.018f);
+            s.Tube(ear, ear + f.Side * sgn * 0.021f, 0.040f * k, 0.034f * k, pad, 10);
+        }
+        if (under is HairStyle.Long or HairStyle.Ponytail or HairStyle.BluntBangs or HairStyle.Twintails)
+        {
+            var root = head.Centre(0.062f) - f.Fwd * (r - 0.036f);
+            s.Tube(root, root - f.Up * 0.11f - f.Fwd * 0.022f, 0.026f, 0.034f, hairColour, 7);
+            s.Tube(root - f.Up * 0.11f - f.Fwd * 0.022f, root - f.Up * 0.25f - f.Fwd * 0.016f, 0.034f, 0.008f, hairColour, 7);
+        }
+    }
+
+    /// <summary>A cloth cap with a peak, down to the brow.</summary>
+    private static void AppendCap(MeshScratch s, Color cloth, in Head head, bool hair)
+    {
+        var f = new Frame(head.Side, head.UpAxis, head.Fwd);
+        float k = head.K, r = Mathf.Max(head.HalfWidth(hair), head.Reach) + 0.012f * k;
+        var brow = head.Centre(0.164f);
+        var mid = head.Centre(0.214f);
+        s.Tube(brow, mid, r, r * 0.93f, cloth, 14);
+        s.Tube(mid, head.Top(hair) + f.Up * 0.010f * k, r * 0.93f, r * 0.42f, cloth, 14);
+        var peak = f.Basis * new Basis(Vector3.Right, 0.16f);
+        s.Box(brow + f.Fwd * (r + 0.026f * k) - f.Up * 0.001f, new Vector3(0.140f, 0.009f, 0.080f) * k, Shade(cloth, 0.8f), peak);
+        s.Box(brow + f.Fwd * (r + 0.066f * k) - f.Up * 0.009f * k, new Vector3(0.096f, 0.009f, 0.030f) * k, Shade(cloth, 0.8f), peak);
     }
 
     /// <summary>Glasses: rims over the eyes, arms back to the ears.</summary>

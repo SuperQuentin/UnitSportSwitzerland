@@ -25,6 +25,10 @@ public static class LiftPeopleLooks
     private static readonly Color[] Trousers = [new("1b1d22"), new("2b2f38"), new("d6d6d2"), new("23304a"), new("5a5f66"), new("3c2f2a")];
     private static readonly Color[] Helmets = [new("1d1f24"), new("e4e4e0"), new("2a4a78"), new("a83028"), new("4a4d52")];
     private static readonly Color[] Glasses = [new("d8782a"), new("2a6fb0"), new("33373f"), new("c8a23a"), new("6a4a9a")];
+    /// <summary>The walkers' tops: none near a skin's colour (<see cref="Appearance"/>), which from afar would look like none at all.</summary>
+    private static readonly Color[] Tops =
+        [new("2f6fa8"), new("3f7d4e"), new("a8283a"), new("26324f"), new("1f8a94"), new("6a4a8c"), new("4a5560"), new("7fa83a")];
+    private static readonly Color[] Caps = [new("26324f"), new("e4e4de"), new("3d6b4a")], SunHats = [new("d9cba4"), new("c9c4b4")];
     private static readonly Color StaffRed = new("b3231f"), StaffDark = new("22252c");
 
     private static readonly StreetPerson?[] Made = new StreetPerson?[Count];
@@ -47,19 +51,30 @@ public static class LiftPeopleLooks
         var palette = street.Look.Palette.With(person with { HairColour = person.HairColour is 7 or 8 ? person.HairColour : i * 5 % 4 }) with
         {
             GloveTint = i % 4 == 2 ? top : Trousers[i % 2], Goggles = Glasses[i % Glasses.Length],
-            Jersey = top, Shorts = bottom, Shoes = StaffDark, TopTint = top, BottomTint = bottom, HatTint = null, Helmet = Helmets[i * 3 % Helmets.Length], Outfit = Outfit.Of([ItemId.TazJacket, ItemId.CargoPants, ItemId.AlpineGloves]),
+            Jersey = top, Shorts = bottom, Shoes = StaffDark, TopTint = top, BottomTint = bottom, HatTint = null, SkiHelmet = Helmets[i * 3 % Helmets.Length], Outfit = Outfit.Of([ItemId.TazJacket, ItemId.CargoPants, ItemId.AlpineGloves]),
         };
-        return new StreetPerson(new FigureLook(palette, Helmet: true) { Finest = HumanMeshBuilder.RealLight, Age = street.Look.Age }.InStyle(), street.Scale, 1f, false);
+        return new StreetPerson(new FigureLook(palette) { Finest = HumanMeshBuilder.RealLight, Age = street.Look.Age }.InStyle(), street.Scale, 1f, false);
     }
 
     private static StreetPerson Walker(int i)
     {
         var street = StreetPeople.Adult(i * 5 + 1);
+        var p = street.Look.Palette;
+        var hair = p.Appearance.Hair is HairStyle.Mohawk or HairStyle.Spiky or HairStyle.PunkBeehive ? HairStyle.Shaggy : p.Appearance.Hair;
+        // out in the sun: three caps, two sun hats, three heads bare
+        bool sun = i % 4 == 2;
+        p = p with
+        {
+            Appearance = p.Appearance with { Hair = hair }, Jersey = Tops[i % Tops.Length], TopTint = Tops[i % Tops.Length],
+            Cap = i % 3 == 1 && !sun ? Caps[i / 3 % Caps.Length] : null, HatTint = sun ? SunHats[i / 4 % SunHats.Length] : null,
+            Outfit = p.Outfit.With(WearSlot.Head, 0),
+        };
+        if (sun) p = p with { Outfit = p.Outfit.With(WearSlot.Head, Outfit.Of([ItemId.StammgastHat]).CodeIn(WearSlot.Head)) };
         // three in four with a pack for the day
-        return street with { Look = street.Look with { Bag = i % 4 == 3 ? default : StreetPeople.BagOf(i % 4 == 0 ? StreetBag.HikingPack : StreetBag.Daypack, (uint)i * 7) } };
+        return street with { Look = street.Look with { Palette = p, Bag = i % 4 == 3 ? default : StreetPeople.BagOf(i % 4 == 0 ? StreetBag.HikingPack : StreetBag.Daypack, (uint)i * 7) } };
     }
 
-    /// <summary>An attendant of no company's: red over dark, gloves and a helmet in the snow, dark glasses in summer.</summary>
+    /// <summary>An attendant of no company's: red over dark, gloves and a helmet in the snow, dark glasses and a cap in summer.</summary>
     private static StreetPerson Attendant(int i)
     {
         bool snow = i < 2, broad = i % 2 == 0;
@@ -72,9 +87,9 @@ public static class LiftPeopleLooks
             : [ItemId.BlackShades, ItemId.NavyPolo, ItemId.CargoPants, ItemId.CombatBoots];
         var palette = (HumanPalette.Default with
         {
-            Jersey = StaffRed, Shorts = StaffDark, Shoes = new Color("1a1a1a"), TopTint = StaffRed, BottomTint = StaffDark, GloveTint = StaffDark, Helmet = StaffDark, Outfit = Outfit.Of(items),
+            Jersey = StaffRed, Shorts = StaffDark, Shoes = new Color("1a1a1a"), TopTint = StaffRed, BottomTint = StaffDark, GloveTint = StaffDark, SkiHelmet = snow ? StaffDark : null, Cap = snow ? null : StaffDark, Outfit = Outfit.Of(items),
         }).With(a);
-        return new StreetPerson(new FigureLook(palette, Helmet: snow) { Finest = HumanMeshBuilder.RealLight }.InStyle(), broad ? 1.02f : 0.97f, 1f, false);
+        return new StreetPerson(new FigureLook(palette) { Finest = HumanMeshBuilder.RealLight }.InStyle(), broad ? 1.02f : 0.97f, 1f, false);
     }
 
     /// <summary>
@@ -198,6 +213,18 @@ public static class LiftPeopleLooks
         yield return ("Lift - skiers sliding along", () => Row(6, 6, 0.95f, (f, i) => HumanMeshBuilder.PoseSkier(f, 1f, i / 6f)));
         yield return ("Lift - one skier waiting", () => Row(1, 1, 1f, (f, _) => HumanMeshBuilder.PoseSkier(f, 0f, 0f)));
         yield return ("Lift - one skier sliding along", () => Row(2, 1, 1f, (f, _) => HumanMeshBuilder.PoseSkier(f, 1f, 0.25f)));
+        yield return ("Lift - the largest skier, from two sides", () =>
+        {
+            var both = new Node3D();
+            for (int side = 0; side < 2; side++)
+            {
+                var one = Row(0, 1, 1f, (f, _) => HumanMeshBuilder.PoseSkier(f, 0f, 0f));
+                one.Position = new Vector3(side * 1.5f - 0.75f, 0f, 0f);
+                one.Rotation = new Vector3(0f, side * Mathf.Pi / 2f, 0f);
+                both.AddChild(one);
+            }
+            return both;
+        });
         yield return ("Lift - walkers", () => Row(FirstWalker, Walkers, 0.85f, (f, i) => { HumanMeshBuilder.PoseStride(f, i % 2 == 0 ? 0f : 1.2f, i / 8f); return null; }));
         yield return ("Lift - attendants", () => Row(FirstStaff, Staff, 1f, (f, i) => { PoseAttendant(f, new Vector3[PatronPoser.Standing.Length], i % 2, 1, i); return null; }));
     }

@@ -130,7 +130,8 @@
     Skiers where the game has a snowed slope at the station, walkers elsewhere, nobody at a drag lift without snow. Nobody appears or
     goes in view within 55 m. They step aside for a player and are not solid. No street walkers in the settings: no lift people.
   - `LiftPeopleLooks` are the looks, `HumanMeshBuilder.Skier` the pose with skis and poles, `SkiGearMeshes` the gear;
-    in the viewer: `--modelsonly "Lift - "`. An attendant stands by each booth door, not outside the hours.
+    in the viewer: `--modelsonly "Lift - "`. Their ski helmet, goggles and cap are `HumanPalette.SkiHelmet`, `Goggles` and `Cap`, not
+    garments. Walkers' tops keep clear of every skin colour. An attendant stands by each booth door, not outside the hours.
   - Checks: `tools/liftrunshots.sh "T-bar lift;Gondola"` (pictures of the queue in the Ski area), `--liftpeople` has them without
     traffic, `--no-liftpeople` leaves them out.
 - **Stations, pylons, cables** (`LiftWorks`, #3383 R3): near an eye (1,200 m; a server: 200 m round its bots, solids only) each line gets

@@ -73,7 +73,7 @@ public static partial class HumanMeshBuilder
         var top = o[WearSlot.Top];
         var bottom = top is { CoversBottom: true } ? null : o[WearSlot.Bottom];
         var b = Patterned(Dress(p, o, top, bottom));
-        var cover = CoverOf(o, look.Helmet, look.FullFace, look.Hat);
+        var cover = CoverOf(o, look.Helmet, look.FullFace, look.Hat, p);
         var genome = b.Genome ?? FaceGenome.Preset(b.Face).WithSeed(FaceSeed(b));
         var (low, high) = genome.Code;
         bool racing = look.Pedalling && o.IsEmpty;
