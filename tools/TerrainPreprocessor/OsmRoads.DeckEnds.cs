@@ -282,26 +282,28 @@ public static partial class OsmRoads
     /// Every other line that meets a raised one follows it: from the shared node a raised window falls at the line's own class's
     /// grade (<see cref="EndGrade"/>) until it meets the ground, on through the next lines where a line ends before that. Within
     /// <see cref="EndEaseReach"/> metres in all, or by another structure's end, it is straight down to the ground there.
+    /// Lines meet by position, not by node id: at a merged dual carriageway a ramp keeps its own node, moved onto the merged one.
     /// </summary>
     private static void Ease<TTile>(List<Planar> lines, List<int> free, List<EndRaise> ends, Dictionary<int, List<RoadExtractor.Notch>> raised, IRoadSpace<TTile> space)
         where TTile : struct, IEquatable<TTile>
     {
         const double Least = 0.05;   // a node this little over its ground pulls nothing with it
-        var at = new Dictionary<long, List<(int Line, int Point)>>();
+        static (long, long) Key(double lat, double lon) => ((long)Math.Round(lat * 1e7), (long)Math.Round(lon * 1e7));   // to a centimetre
+        var at = new Dictionary<(long, long), List<(int Line, int Point)>>();
         foreach (int k in free)
             for (int i = 0; i < lines[k].P.Refs.Length; i++)
             {
-                long r = lines[k].P.Refs[i];
+                var r = Key(lines[k].P.Lat[i], lines[k].P.Lon[i]);
                 if (!at.TryGetValue(r, out var list)) at[r] = list = new();
                 list.Add((k, i));
             }
-        var structures = new HashSet<long>();
+        var structures = new HashSet<(long, long)>();
         foreach (var l in lines)
-            if (l.P.IsStructure) { structures.Add(l.P.Refs[0]); structures.Add(l.P.Refs[^1]); }
+            if (l.P.IsStructure) { structures.Add(Key(l.P.Lat[0], l.P.Lon[0])); structures.Add(Key(l.P.Lat[^1], l.P.Lon[^1])); }
 
         // the highest first: a node is left once, at the highest line that reaches it
-        var queue = new PriorityQueue<(long Node, double H, double Out), double>();
-        var left = new HashSet<long>();
+        var queue = new PriorityQueue<((long, long) Node, double H, double Out), double>();
+        var left = new HashSet<(long, long)>();
         var done = new HashSet<(int Line, int Point, int Dir)>();
         void Pull(int line, double from, double to, double zFrom, double zTo, Func<double, double> outAt)
         {
@@ -311,12 +313,12 @@ public static partial class OsmRoads
                 double m = l.Along[i];
                 if (m < from - 1e-6 || m > to + 1e-6) continue;
                 double h = zFrom + (zTo - zFrom) * (m - from) / Math.Max(to - from, 1e-6);
-                if (space.Ground.Sample(l.X[i], l.Y[i]) is { } g && h - g > Least) queue.Enqueue((l.P.Refs[i], h, outAt(m)), -h);
+                if (space.Ground.Sample(l.X[i], l.Y[i]) is { } g && h - g > Least) queue.Enqueue((Key(l.P.Lat[i], l.P.Lon[i]), h, outAt(m)), -h);
             }
         }
         foreach (var r in ends)
         {
-            queue.Enqueue((r.Node, r.Ground, 0), -r.Ground);
+            queue.Enqueue((Key(r.At.Lat, r.At.Lon), r.Ground, 0), -r.Ground);
             // its approach has its window already, from the end on
             var app = lines[r.Approach];
             bool atStart = app.P.Refs[0] == r.Node;
@@ -344,7 +346,7 @@ public static partial class OsmRoads
                         if (G(d) is { } g && g >= q.H - grade * d) meets = d;
                     double to = meets ?? reach, z = q.H - grade * to;
                     bool goesOn = meets is null && reach >= room - 1e-6 && EndEaseReach - q.Out - reach > 1
-                        && !structures.Contains(dir > 0 ? l.P.Refs[^1] : l.P.Refs[0]);
+                        && !structures.Contains(dir > 0 ? Key(l.P.Lat[^1], l.P.Lon[^1]) : Key(l.P.Lat[0], l.P.Lon[0]));
                     if (!goesOn && G(to) is { } there) z = there;
                     double m1 = m0 + dir * to;
                     var window = dir > 0 ? new RoadExtractor.Notch(m0, m1, q.H, z, Raise: true) : new RoadExtractor.Notch(m1, m0, z, q.H, Raise: true);
@@ -356,7 +358,7 @@ public static partial class OsmRoads
                     int last = dir > 0 ? l.X.Length - 1 : 0;
                     if (Math.Abs(l.Along[last] - m1) < 1e-6) done.Add((k, last, -dir));
                     Pull(k, window.From, window.To, window.ZFrom, window.ZTo, m => q.Out + Math.Abs(m - m0));
-                    if (EaseLogged.TryAdd((l.P.Id, q.Node), true))
+                    if (EaseLogged.TryAdd((l.P.Id, l.P.Refs[point]), true))
                         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                             $"  deck end eased: {l.P.Uuid} ({l.P.Cls}) at {l.P.Lat[point]:F5},{l.P.Lon[point]:F5}: from {q.H:F2} ({q.H - own:F2} m over its ground) down to {z:F2} over {to:F0} m, {(q.H - z) / to * 100:F1} %"));
                 }
@@ -454,8 +456,8 @@ public static partial class OsmRoads
         var beside = Way(roads, 9, T("highway", "primary", "bridge", "yes", "layer", "1"), (32, 100, -120), (33, 130, -120));
         Way(roads, 10, T("highway", "primary"), (34, 60, -120), (32, 100, -120));
         var besideEast = Way(roads, 11, T("highway", "primary"), (33, 130, -120), (35, 200, -120));
-        // a ramp that starts at the raised end and stays in the cutting (#3396)
-        var ramp = Way(roads, 12, T("highway", "motorway_link", "oneway", "yes"), (11, 5.6, 30.5), (14, 5.6, 230));
+        // a ramp that starts at the raised end, by a node of its own (as at a merged dual carriageway), and stays in the cutting (#3396)
+        var ramp = Way(roads, 12, T("highway", "motorway_link", "oneway", "yes"), (15, 5.6, 30.5), (14, 5.6, 230));
         // a railway bridge with a pit at both abutments, only its east end over a track
         var pits = Way(rails, 13, T("railway", "rail", "bridge", "yes", "layer", "1"), (40, -180, 150), (41, -130, 150));
         var pitWest = Way(rails, 14, T("railway", "rail"), (42, -240, 150), (40, -180, 150));
