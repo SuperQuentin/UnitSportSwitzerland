@@ -70,7 +70,7 @@ public static class LiftPeopleWays
         var tail = queue.Back(queue.Length + Body + 2 * Step);
         foreach (var door in hall.Doors)
         {
-            var (out_, sill, inside) = Through(door, off, -1);
+            var (out_, sill, inside) = Through(plan, hall, door, off, -1);
             if (Find(plan, inside, tail) is not { } way) continue;
             var whole = new LiftFootway([out_, sill, .. way]);
             if (best == null || whole.Length < best.Length) best = whole;
@@ -88,7 +88,7 @@ public static class LiftPeopleWays
         float least = float.MaxValue;
         foreach (var door in hall.Doors)
         {
-            var (out_, sill, inside) = Through(door, off, 1);
+            var (out_, sill, inside) = Through(plan, hall, door, off, 1);
             if (Find(plan, from, inside) is not { } way) continue;
             // through the door the signs show, when one gets there
             float cost = Apart(door.Sill, leaves);
@@ -97,13 +97,24 @@ public static class LiftPeopleWays
         return best;
     }
 
-    /// <summary>Before a door, in it and behind it, to the right of who goes out (<paramref name="way"/> 1) or comes in (-1).</summary>
-    private static (LiftSpot Out, LiftSpot Sill, LiftSpot Inside) Through(in LiftDoor door, float off, int way)
+    /// <summary>Before a door, in it and behind it, to the right of who goes out (<paramref name="way"/> 1) or comes in (-1), as far as no rail or post stands there.</summary>
+    private static (LiftSpot Out, LiftSpot Sill, LiftSpot Inside) Through(LiftStationPlan plan, LiftHall hall, in LiftDoor door, float off, int way)
     {
         var s = door.Sill;
-        float right = way * Math.Min(KeepRight, door.Width / 2 - Body), inside = door.Passage + LiftHall.Thick + Body + Step;
-        var sill = s.Moved(s.FaceUp * right, -s.FaceRight * right);
-        return (sill.Moved(s.FaceRight * off, s.FaceUp * off), sill, sill.Moved(-s.FaceRight * inside, -s.FaceUp * inside));
+        float most = way * Math.Min(KeepRight, door.Width / 2 - Body), inside = door.Passage + LiftHall.Thick + Body + Step;
+        var solid = Solid(plan);
+        var room = hall.Inside.Grown(-Body + 0.01f);
+        foreach (float part in (ReadOnlySpan<float>)[1f, 0.5f, 0f, -0.5f, -1f, 0f])
+        {
+            float right = most * part;
+            var sill = s.Moved(s.FaceUp * right, -s.FaceRight * right);
+            var stands = sill.Moved(-s.FaceRight * inside, -s.FaceUp * inside);
+            bool free = room.Contains(stands.Right, stands.Up);
+            foreach (var r in solid) free &= !r.Contains(stands.Right, stands.Up);
+            if (free) return (sill.Moved(s.FaceRight * off, s.FaceUp * off), sill, stands);
+        }
+        // (nothing free behind it: its middle, and no way will be found from there)
+        return (s.Moved(s.FaceRight * off, s.FaceUp * off), s, s.Moved(-s.FaceRight * inside, -s.FaceUp * inside));
     }
 
     /// <summary>What nobody walks through in a station, each grown by half a person.</summary>

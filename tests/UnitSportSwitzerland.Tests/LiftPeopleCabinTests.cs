@@ -82,23 +82,35 @@ public class LiftPeopleCabinTests(ITestOutputHelper log)
     public void Nobody_jumps_or_walks_through_anything()
     {
         var wrong = new List<string>();
+        var one = new List<string>();
         int lifts = 0, off = 0, aboard = 0;
         foreach (var (name, line) in Real(l => Cabin(l) || l.Type == "chair_lift" && Closed(l)))
         {
             var crowd = new LiftPeopleCrowd(line);
             if (crowd.Riders == 0) continue;
             lifts++;
-            long trip = 1000;
-            while (crowd.RidersOf(trip, Still(0)) == 0) trip++;
-            double at = crowd.Leaves(trip);
-            foreach (var (top, from, to) in new[] { (false, at - 45, at + 8), (true, at + crowd.Ride - 8, at + crowd.Ride + 45) })
+            // each of a cable car's two cabins, from its own platform
+            int cabins = 0;
+            foreach (int cabin in line.Shuttle ? new[] { 0, 1 } : [0])
             {
-                var bad = Follow(line, crowd, top, from, to, ref off, ref aboard);
-                if (bad != null) wrong.Add($"{name} {(top ? "top" : "bottom")}: {bad}");
+                long trip = 1000 + cabin, step = line.Shuttle ? 2 : 1;
+                while (crowd.RidersOf(trip, Still(0)) == 0 && trip < 1200) trip += step;
+                if (trip >= 1200) continue;
+                cabins++;
+                double at = crowd.Leaves(trip);
+                foreach (var (top, from, to) in new[] { (false, at - 45, at + 8), (true, at + crowd.Ride - 8, at + crowd.Ride + 45) })
+                {
+                    var bad = Follow(line, crowd, top, from, to, ref off, ref aboard);
+                    if (bad != null) wrong.Add($"{name} cabin {crowd.CarrierOf(trip)} {(top ? "top" : "bottom")}: {bad}");
+                }
             }
+            if (cabins == 0) wrong.Add($"{name}: nobody rides");
+            if (line.Shuttle && line.Only == null && cabins == 1) one.Add(name);
         }
         log.WriteLine($"{lifts} lifts, {aboard} moments aboard, {off} on the way out; {wrong.Count} wrong\n{string.Join("\n", wrong)}");
+        log.WriteLine($"{one.Count} with a cabin the crowd does not get to: {string.Join(", ", one)}");
         Assert.True(aboard > 1000 && off > 1000);
+        Assert.True(one.Count < 15, $"{one.Count}");
         Assert.True(wrong.Count == 0, $"{wrong.Count} of {lifts} lifts:\n{string.Join("\n", wrong.Take(40))}");
     }
 

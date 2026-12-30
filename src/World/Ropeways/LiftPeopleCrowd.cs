@@ -279,7 +279,7 @@ public sealed partial class LiftPeopleCrowd
     private int Drawn(long trip, in LiftHours hours)
     {
         if (Every == 2 && (trip & 1) != 0) return 0;
-        if (_line.Only is { } only && CarrierOf(trip) != only) return 0;   // that cabin runs shut
+        if (_cabin is { } cabin && !cabin.Reaches(TrackOf(trip))) return 0;   // that cabin runs shut, or nobody gets to it
         // which hour a simulation second is, the same as long as nobody sets it
         double midnight = hours.Hour - hours.Sim * hours.PerSecond;
         midnight -= Math.Floor(midnight / 24) * 24;
