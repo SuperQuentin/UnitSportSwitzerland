@@ -29,7 +29,7 @@ public class LiftPeopleCrowdTests
     {
         var line = Line();
         var crowd = new LiftPeopleCrowd(line);
-        double q = LiftStationPlan.Of(line, false).Loading[0].Q;
+        double q = LiftBoarding.TakesAt(line, LiftLoading.Of(line).Load);
         foreach (long trip in new long[] { -3, 0, 1, 57, 100_003 })
         {
             double at = RopewayMotion.Loop(line, crowd.CarrierOf(trip), crowd.Leaves(trip) + 0.01);
@@ -352,11 +352,12 @@ public class LiftPeopleCrowdTests
         var line = Line(type, seats, detachable);
         var crowd = new LiftPeopleCrowd(line);
         const double step = 0.1;
-        var was = Everybody(line, crowd, Noon(7000));
+        // (always noon: a slow lift takes 8 minutes, a third of the day)
+        var was = Everybody(line, crowd, Still(7000));
         int boarded = 0, off = 0;
         for (double t = 7000 + step; t < 7200; t += step)
         {
-            var now = Everybody(line, crowd, Noon(t));
+            var now = Everybody(line, crowd, Still(t));
             foreach (var (id, a) in was)
             {
                 if (!now.TryGetValue(id, out var b))
