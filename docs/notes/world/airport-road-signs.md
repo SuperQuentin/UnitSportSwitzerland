@@ -29,6 +29,9 @@ The basics are in [[airport-landside]] ("Road signs"). This is what Zurich taugh
   `LandsideReader` reads them into `AccessPaving`. A board is up to 7 m wide: its edges count too, not its middle only (`RoadBoard`, one size for plan and mesh).
 - **In view** (`AccessSight`): from four eyes over the last 60 m, or `InARow` where that is shorter, six points of the board are free of the ground (every 5 m
   beside large roads) and of railings and walls (`RoadTile.LinearProps`). A place in view is taken first, any free one after that: a sign half hidden beats none.
+  The ground of every cell is read from the leaf it lies in (`LandsideReader.ReadGround`), not from the road's: a bank across a leaf's edge was unknown,
+  unknown ground hides nothing, and Zurich's first motorway board stood behind a ramp's railing while the test passed. It now also fails on unknown ground
+  at the foot of a sign beside a large road. Streets, minor roads and lanes are not checked for a clear view (no ground is read beside them).
   Trees, buildings and vehicles are not looked at. Everybody who plans a world's signs needs the same `AirportRoadSigns.HeightsOf`, or they plan others.
 
 ## Looking at it without the game

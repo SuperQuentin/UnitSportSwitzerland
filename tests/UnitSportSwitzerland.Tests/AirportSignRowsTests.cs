@@ -69,8 +69,12 @@ public class AirportSignRowsTests
     public void No_railing_wall_or_bank_hides_a_sign(string icao)
     {
         var routes = AirportRealSignsTests.Planned(icao, true, []);
-        var (near, _) = AirportRealSignsTests.Roads(icao);
-        Assert.NotEmpty(near.Sight.Cells);
+        var (near, far) = AirportRealSignsTests.Roads(icao);
+        var ground = near.Sight.And(far.Sight);
+        // (where the ground is not known nothing hides a sign: beside a large road that would be no answer)
+        List<AccessRoad> large = [.. near.Roads.Concat(far.Roads).Where(AccessSight.Matters)];
+        var unknown = routes.Signs.Where(s => s.Over == 0 && large.Any(r => r.Class == s.On && SiteGeometry.NearestOnLine(r.Line, s.OnRoad).Distance < 0.5) && double.IsNaN(ground.Ground(s.At))).ToList();
+        Assert.True(unknown.Count == 0, $"{icao}: no ground read under {string.Join("\n", unknown.Select(Name))}");
         var hidden = routes.Signs.Where(s => s.Over == 0 && !routes.Seen(s)).ToList();
         Assert.True(hidden.Count == 0, $"{icao}: {hidden.Count} of {routes.Signs.Count(s => s.Over == 0)}\n{string.Join("\n", hidden.Select(Name))}");
     }

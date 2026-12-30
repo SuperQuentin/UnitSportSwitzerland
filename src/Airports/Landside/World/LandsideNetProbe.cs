@@ -754,7 +754,7 @@ public partial class LandsideNetProbe : ChatProbe
         var camera = Camera();
         foreach (var (sign, i) in picked)
         {
-            float back = sign.On is Terrain.Format.RoadClass.Motorway or Terrain.Format.RoadClass.Expressway ? 38 : 16;
+            float back = AirportRoadSigns.Back(sign.On);
             Vector3 At(float along, float up)
             {
                 var (s, at, ahead) = AirportLandside.Instance!.RoadSigns(place.Site)![i];
@@ -763,12 +763,18 @@ public partial class LandsideNetProbe : ChatProbe
                 var p = at + ahead * along + ahead.Cross(Vector3.Up).Normalized() * (along < 0 ? -left : 0);
                 return p with { Y = (Me?.Terrain is { } t && t.TryGetHeight(p, out float y) ? y : p.Y) + up };
             }
+            // (on the road they come along, which may bend; straight back from the sign only where that is not plain)
+            Vector3 Eye()
+            {
+                if (AirportLandside.Instance!.SignDrivers(place.Site)![i] is not { } p) return At(-back, 1.5f);
+                return p with { Y = (Me?.Terrain is { } t && t.TryGetHeight(p, out float y) ? y : p.Y) + 1.5f };
+            }
             Me!.DebugLaunch(At(-back - 8, 1), Vector3.Zero);
             await Seconds(6);
             await Until(() => Me is { } me && me.IsOnFloor(), 30);
-            camera.LookAtFromPosition(At(-back, 1.5f), At(0, 2.4f));
+            camera.LookAtFromPosition(Eye(), At(0, 2.4f + (float)sign.Lift));
             await Seconds(3);
-            camera.LookAtFromPosition(At(-back, 1.5f), At(0, 2.4f));
+            camera.LookAtFromPosition(Eye(), At(0, 2.4f + (float)sign.Lift));
             await Seconds(1);
             await Shot(dir, $"sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}");
         }

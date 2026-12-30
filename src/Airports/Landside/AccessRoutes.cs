@@ -1104,6 +1104,18 @@ public sealed class AccessRoutes
     /// <summary>How wide a sign's board may be, and how far its posts stand from its middle, metres.</summary>
     public (float Wide, float Legs) Size(RouteSign sign) => RoadBoard.Width(sign.On, Letters(sign.On)) is var wide ? (wide, RoadBoard.Legs(wide)) : default;
 
+    /// <summary>The place some metres back along a road, as far as it is plainly the one driven.</summary>
+    private (Edge On, double At)? Behind(Edge e, double s, double back)
+    {
+        double at = s - back;
+        for (int hops = 0; at < 0 && hops < 12 && Came(e) is { } b; hops++) (e, at) = (b, at + b.Length);
+        return at < 0 ? null : (e, at);
+    }
+
+    /// <summary>Where a driver is some metres before a sign, on the road they come along and not straight back from it: for pictures. Null where that is not plain.</summary>
+    public SitePoint? Before(RouteSign sign, double back) => _out.SelectMany(o => o).FirstOrDefault(e => Passed(e, sign)) is { } e
+        && Behind(e, KerbPlan.Project(e.Line, sign.OnRoad, out _), back) is var (on, at) ? AccessWalks.Along(on.Line, at).At : null;
+
     private bool Seen(Edge e, double s, SitePoint foot, SitePoint across, double wide)
     {
         double ground = _sight.Ground(foot);
@@ -1112,10 +1124,8 @@ public sealed class AccessRoutes
         var near = _sight.Screens.Where(w => SiteGeometry.Project(foot, w.A, w.B).At.DistanceTo(foot) < from + 10).ToList();
         for (int k = 1; k <= 4; k++)
         {
-            // (as far back as the road is plainly the one driven)
-            var (on, at) = (e, s - from * k / 4);
-            for (int hops = 0; at < 0 && hops < 12 && Came(on) is { } b; hops++) (on, at) = (b, at + b.Length);
-            if (at < 0) break;
+            if (Behind(e, s, from * k / 4) is not { } back) break;
+            var (on, at) = back;
             if (on.Road.Bridge || on.Road.Tunnel) continue;
             var eye = AccessWalks.Along(on.Line, at).At;
             double up = _sight.Ground(eye) + AccessSight.Eye;

@@ -90,8 +90,9 @@ public static class LandsideReader
             {
                 if (i * i + j * j > n * n) continue;
                 var g = site.ToGeo(round + new SitePoint(i * Step, j * Step));
-                ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, net, heightsOf);
+                ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, net);
             }
+        ReadGround(site, net, heightsOf);
         return net;
     }
 
@@ -109,20 +110,43 @@ public static class LandsideReader
             if (end.DistanceTo(round) > radius) continue;
             var g = site.ToGeo(end);
             int had = roads.Count;
-            ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, net, heightsOf);
+            ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, net);
             for (int i = had; i < roads.Count; i++)
                 if (AccessRoutes.Large(roads[i].Class)) foreach (var p in Past(roads[i])) ends.Enqueue(p);
         }
+        ReadGround(site, net, heightsOf);
         return net;
 
         // a little past either end
         static IEnumerable<SitePoint> Past(AccessRoad r) => [r.Line[0] + SitePoint.Dir(r.Line[1].HeadingTo(r.Line[0])) * 30, r.Line[^1] + SitePoint.Dir(r.Line[^2].HeadingTo(r.Line[^1])) * 30];
     }
 
-    private static void ReadLeaf(AirportSite site, CubeKey key, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, AccessNetwork net, Func<CubeKey, CubeTile?>? heightsOf)
+    /// <summary>
+    /// The ground beside the large roads, each cell from the leaf it lies in, which is often not the road's (#3386). Read here, with the
+    /// roads: whoever plans on a thread of the terminals' own must never wait for a leaf.
+    /// </summary>
+    private static void ReadGround(AirportSite site, AccessNetwork net, Func<CubeKey, CubeTile?>? heightsOf)
+    {
+        if (heightsOf == null) return;
+        var plane = site.Frame();
+        var cells = net.Roads.Where(AccessSight.Matters).SelectMany(AccessSight.Along).ToHashSet();
+        foreach (var part in cells.GroupBy(c => { var g = site.ToGeo(new SitePoint(c.X * AccessSight.Cell, c.Y * AccessSight.Cell)); return LeafFrames.LeafAt(g.Lat, g.Lon); }))
+        {
+            if (heightsOf(part.Key) is not { } t) continue;
+            var anchor = part.Key.Anchor;
+            var leaf = new LeafSurface(CubeGeometry.Vertices(t.Key, t.Bits, t.Heights), t.Side);
+            foreach (var c in part)
+            {
+                var (x, _, z) = anchor.ToLocal(plane.ToEcef(c.X * AccessSight.Cell, 0, -c.Y * AccessSight.Cell));
+                float up = leaf.At((float)(x + LeafStandIn.Offset), (float)(z + LeafStandIn.Offset));
+                if (!float.IsNaN(up)) net.Sight.Cells[c] = (float)plane.ToLocal(anchor.ToEcef(x, up, z)).Item2;
+            }
+        }
+    }
+
+    private static void ReadLeaf(AirportSite site, CubeKey key, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, AccessNetwork net)
     {
         var (roads, junctions, posts, paving) = net;
-        int before = roads.Count;
         if (!read.Add(key)) return;
         var plane = site.Frame();
         if (roadsOf(key) is not { } tile) return;
@@ -152,7 +176,6 @@ public static class LandsideReader
         foreach (var p in tile.PointProps) posts.Add(P(p.X, p.Y, p.Z));
         foreach (var m in tile.MotorwaySigns) posts.Add(P(m.X, m.Y, m.Z));
 
-        Ground();
         // a turn lane's own surface beside its road
         foreach (var a in tile.AreaProps.Where(a => a.Type == AreaPropType.Pavement))
             for (int k = 0; k + 2 < a.Indices.Length; k += 3)
@@ -176,19 +199,6 @@ public static class LandsideReader
             double len = 0;
             for (int k = 1; k < s.PointCount; k++) len += Math.Sqrt(Math.Pow(s.Points[3 * k] - s.Points[3 * k - 3], 2) + Math.Pow(s.Points[3 * k + 2] - s.Points[3 * k - 1], 2));
             return Math.Max(len, 0.01);
-        }
-        // (read here, with the roads: whoever plans on a thread of the terminals' own must never wait for a leaf)
-        void Ground()
-        {
-            var cells = roads.Skip(before).Where(AccessSight.Matters).SelectMany(AccessSight.Along).ToHashSet();
-            if (cells.Count == 0 || heightsOf?.Invoke(key) is not { } t) return;
-            var leaf = new LeafSurface(CubeGeometry.Vertices(t.Key, t.Bits, t.Heights), t.Side);
-            foreach (var c in cells)
-            {
-                var (x, _, z) = anchor.ToLocal(plane.ToEcef(c.X * AccessSight.Cell, 0, -c.Y * AccessSight.Cell));
-                float up = leaf.At((float)(x + LeafStandIn.Offset), (float)(z + LeafStandIn.Offset));
-                if (!float.IsNaN(up)) net.Sight.Cells[c] = (float)plane.ToLocal(anchor.ToEcef(x, up, z)).Item2;
-            }
         }
         // the lanes outside a road's plain width, from station to station (#3386)
         void Beyond(RoadSegment s, float[] stations, Func<double, (float Left, float Right)> edges)

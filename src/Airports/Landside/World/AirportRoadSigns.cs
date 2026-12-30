@@ -16,7 +16,7 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
 {
     private const float PlanM = 9000, Near = 700, Drop = 850;
 
-    private sealed record Standing(AirportSite Site, RouteSign Sign, GlobalPos At, GlobalPos Ahead)
+    private sealed record Standing(AirportSite Site, RouteSign Sign, GlobalPos At, GlobalPos Ahead, GlobalPos? Driver)
     {
         public Node3D? Node;
         public int Version;
@@ -46,6 +46,13 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
     /// <summary>The signs of an airport and where they stand in this world: for pictures. Null while they are planned.</summary>
     public List<(RouteSign Sign, Vector3 At, Vector3 Ahead)>? Of(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully
         ? job.Result.Signs.ConvertAll(s => (s.Sign, _origin.ToWorld(s.At), (_origin.ToWorld(s.Ahead) - _origin.ToWorld(s.At)).Normalized())) : null;
+
+    /// <summary>Where a driver is <see cref="Back"/> metres before each of those signs, on the road they come along; null where that is not plain.</summary>
+    public List<Vector3?>? Drivers(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully
+        ? job.Result.Signs.ConvertAll(s => s.Driver is { } d ? _origin.ToWorld(d) : (Vector3?)null) : null;
+
+    /// <summary>How far before a sign a picture is taken from, metres.</summary>
+    public static float Back(RoadClass on) => on is RoadClass.Motorway or RoadClass.Expressway ? 38 : 16;
 
     /// <summary>The ways in that the signs of an airport lead along, null while they are planned: for checks.</summary>
     public List<List<GlobalPos>>? Ways(AirportSite site) => _sites.TryGetValue(site, out var job) && job.IsCompletedSuccessfully ? job.Result.Ways : null;
@@ -112,7 +119,7 @@ public partial class AirportRoadSigns : Node3D, IOriginContainer
             var routes = await PlanAsync(site, roadsOf, work => TerminalBuilding.Aside(work), s => GD.Print(s)).ConfigureAwait(false);
             if (routes == null) return new([], []);
             GlobalPos At(SitePoint p) { var g = site.ToGeo(p, site.Origin.H); return GlobalPos.FromEcef(g.ToEcef()); }
-            return new(routes.Signs.ConvertAll(s => new Standing(site, s, At(s.At), At(s.At + SitePoint.Dir(s.Drives) * 10))), routes.Routes.ConvertAll(r => r.ConvertAll(At)));
+            return new(routes.Signs.ConvertAll(s => new Standing(site, s, At(s.At), At(s.At + SitePoint.Dir(s.Drives) * 10), routes.Before(s, Back(s.On)) is { } d ? At(d) : null)), routes.Routes.ConvertAll(r => r.ConvertAll(At)));
         }
         catch (Exception e) { GD.PushError($"[roadsigns] {site.Code}: {e}"); return new([], []); }
     }
