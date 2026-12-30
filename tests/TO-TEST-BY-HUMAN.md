@@ -2919,3 +2919,7 @@ Needs airport data made after this change (`--airport-sites` over the region):
 ## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
 
 - [ ] In Bettmeralp (2648137,1137813), Cartoon style, look up at a few chalets' roofs and then down on one → no dark triangle sticks out at a corner, the eaves are as wide as before, and the tile or shingle courses run straight across each roof face and along the eave
+
+## A tower no longer hangs over Meyrin ([#3465](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3465), PR [#3517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3517))
+
+- [ ] In Meyrin, walk up to the 7-storey block at 2498195,1119076 and look at it from the street → it stands on the ground with its doors at street level, and nothing hangs in the sky above Servette
