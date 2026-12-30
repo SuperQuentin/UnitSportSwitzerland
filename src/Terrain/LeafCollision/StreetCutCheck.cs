@@ -34,6 +34,13 @@ public static class StreetCutCheck
         double allEdge = 0, allDoor = 0;
         long allLeaves = 0;
         var allHeld = new double[2, 3];
+        // the streets' works (#3527): what became of each metre of edge their rule found dropping, the downhill edges left
+        // unheld by what explains them, the ways a wall stands across, and the planning's time a leaf
+        var allWhy = new double[Enum.GetValues<MouthWorks.StreetWhy>().Length];
+        var allExplained = new double[allWhy.Length];
+        double allUnexplained = 0;
+        long allBlockedDoor = 0, allBlockedWay = 0, allBlockedPath = 0;
+        var planMs = new List<double>();
         foreach (var spec in (Arg("--spots") ?? DefaultSpots).Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var p = spec.Split(':');
@@ -100,6 +107,35 @@ public static class StreetCutCheck
                     return best;
                 }
                 bool Inside(int i) => footprints != null && footprints.Inside(drawn[i * 3] + shift, drawn[i * 3 + 2] + shift);
+                var streetSamples = new List<MouthWorks.StreetSample>();
+                if (stand.Roads is { } sr && stand.Buildings is { } sb)
+                {
+                    var context = LeafStand.StreetWalls(sb, stand.Id, stand.Doors, stand.Sites, stand.StreetLights, stand.StreetTrees, stand.Clutter);
+                    var mouthsOnly = MouthWorks.Plan(sr, stand.Grid);
+                    double best = double.MaxValue;
+                    MouthWorks? streets = null;
+                    for (int rep = 0; rep < 3; rep++)
+                    {
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        streets = MouthWorks.PlanStreets(sr, stand.Grid, context, mouthsOnly, rep == 0 ? streetSamples : null);
+                        best = Math.Min(best, watch.Elapsed.TotalMilliseconds);
+                    }
+                    planMs.Add(best);
+                    foreach (var smp in streetSamples) allWhy[(int)smp.Why] += 1f;   // a sample a metre
+                    if (streets != null) (allBlockedDoor, allBlockedWay, allBlockedPath) = Blocked(streets, stand, sr, allBlockedDoor, allBlockedWay, allBlockedPath);
+                }
+                MouthWorks.StreetWhy? ExplainedBy(Vector2 at)
+                {
+                    MouthWorks.StreetWhy? why = null;
+                    float bestD = 4f;
+                    foreach (var smp in streetSamples)
+                    {
+                        if (smp.Why == MouthWorks.StreetWhy.Walled) continue;
+                        float d = new Vector2(smp.At.X, smp.At.Z).DistanceSquaredTo(at);
+                        if (d < bestD) { bestD = d; why = smp.Why; }
+                    }
+                    return why;
+                }
                 for (int row = 1; row < side - 1; row++)
                     for (int col = 1; col < side - 1; col++)
                     {
@@ -134,6 +170,11 @@ public static class StreetCutCheck
                         if (HeldBy(at) is int by and >= 0) { held[kind, by] += stepM; continue; }
                         bool town = !VillageGround.IsVillage(map.At(at.X, at.Y));
                         count[kind, town ? 0 : 1, band] += stepM;
+                        if (kind == 1)
+                        {
+                            if (ExplainedBy(at) is { } why) allExplained[(int)why] += stepM;
+                            else allUnexplained += stepM;
+                        }
                         if (kind == 0) foreach (var d in doorsAt) if (d.DistanceSquaredTo(at) < 9f) { door += stepM; break; }
                         if (h < 1f) continue;
                         var (ee, nn, _) = SwissGeodesy.FromEcef(key.Anchor.ToEcef(drawn[i * 3], drawn[i * 3 + 1], drawn[i * 3 + 2]));
@@ -165,6 +206,53 @@ public static class StreetCutCheck
             + $"downhill town {Sum(1, 0, 0):F0} m (1 m and more {Sum(1, 0, 1):F0}), downhill village {Sum(1, 1, 0):F0} m (1 m and more {Sum(1, 1, 1):F0}); "
             + $"uphill within 3 m of a door {allDoor:F0} m; held already uphill/downhill: road walls {allHeld[0, 0]:F0}/{allHeld[1, 0]:F0} m, "
             + $"road railings {allHeld[0, 1]:F0}/{allHeld[1, 1]:F0} m, mouth works {allHeld[0, 2]:F0}/{allHeld[1, 2]:F0} m");
+        var names = Enum.GetNames<MouthWorks.StreetWhy>();
+        planMs.Sort();
+        double downAll = 0;
+        for (int b = 0; b < 2; b++) for (int c = 0; c < Bands.Length; c++) downAll += all[1, b, c];
+        double downHeld = allHeld[1, 0] + allHeld[1, 1] + allHeld[1, 2], downExplained = allExplained.Sum();
+        double total = downAll + downHeld;
+        GD.Print($"[streetcutcheck] STREETS the mouths' rule along the streets (m): {string.Join(", ", names.Select((n, k) => $"{n} {allWhy[k]:F0}"))}; "
+            + $"downhill steep edges {total:F0} m: held {downHeld:F0} ({100 * downHeld / Math.Max(1, total):F0} %), not held but explained "
+            + $"{downExplained:F0} ({string.Join(", ", names.Select((n, k) => $"{n} {allExplained[k]:F0}").Where((_, k) => allExplained[k] > 0))}), "
+            + $"neither {allUnexplained:F0} ({100 * allUnexplained / Math.Max(1, total):F0} %); blocked: doors {allBlockedDoor}, drives and stoops {allBlockedWay}, "
+            + $"paths and steps {allBlockedPath}; planning {(planMs.Count > 0 ? planMs.Average() : 0):F2} ms a leaf on average, "
+            + $"{(planMs.Count > 0 ? planMs[^1] : 0):F2} the worst");
         return 0;
+    }
+
+    /// <summary>
+    /// What the streets' walls stand across, judged apart from the rule's own test: a door within 1.5 m of a wall point, a wall
+    /// point on a garage's drive or a stoop, a footpath, track or flight of steps crossing a wall.
+    /// </summary>
+    private static (long Door, long Way, long Path) Blocked(MouthWorks streets, LeafStand stand, RoadTile roads, long door, long way, long path)
+    {
+        var doorsAt = stand.Doors?.Select(d => new Vector2(d.Position.X, d.Position.Z)).ToArray() ?? [];
+        var ways = BuildingMeshBuilder.LinkFaces(stand.Doors).Concat(BuildingMeshBuilder.StoopFaces(stand.Doors)).ToArray();
+        static bool InTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float d1 = (b - a).Cross(p - a), d2 = (c - b).Cross(p - b), d3 = (a - c).Cross(p - c);
+            return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+        }
+        static bool Cross(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        {
+            float d1 = (b - a).Cross(c - a), d2 = (b - a).Cross(d - a), d3 = (d - c).Cross(a - c), d4 = (d - c).Cross(b - c);
+            return d1 * d2 < 0 && d3 * d4 < 0;
+        }
+        var paths = roads.Segments.Where(s => s.PointCount >= 2 && (s.Class is RoadClass.Path or RoadClass.Track || (s.Flags & RoadFlags.Stairs) != 0)).ToList();
+        foreach (var wall in streets.Walls)
+            for (int k = 0; k < wall.Length; k++)
+            {
+                var p = wall[k].Inner;
+                if (doorsAt.Any(d => d.DistanceSquaredTo(p) < 2.25f)) door++;
+                for (int t = 0; t + 2 < ways.Length; t += 3)
+                    if (InTri(p, new(ways[t].X, ways[t].Z), new(ways[t + 1].X, ways[t + 1].Z), new(ways[t + 2].X, ways[t + 2].Z))) { way++; break; }
+                if (k == 0) continue;
+                var q = wall[k - 1].Inner;
+                foreach (var s in paths)
+                    for (int i = 0; i + 1 < s.PointCount; i++)
+                        if (Cross(q, p, new(s.Points[i * 3], s.Points[i * 3 + 2]), new(s.Points[i * 3 + 3], s.Points[i * 3 + 5]))) path++;
+            }
+        return (door, way, path);
     }
 }

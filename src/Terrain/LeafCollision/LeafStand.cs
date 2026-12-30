@@ -242,6 +242,8 @@ public sealed class LeafStand
         // the tunnel and underpass mouths' faces, and the walls and railings along the edges over their trenches (#3343): with the
         // ground, both ways round
         var mouths = roads != null ? MouthWorks.Plan(roads, grid) : null;
+        // and along every street in a settlement that drops beside its edge, the same wall and railing (#3527)
+        if (roads != null && buildings != null) mouths = MouthWorks.With(mouths, MouthWorks.PlanStreets(roads, grid, StreetWalls(buildings, id, doors, sites, lights, streetTrees, clutter), mouths));
         if (mouths != null) siteFaces.AddRange(BothWindings(mouths.Collision(grid).ToArray()));
         return new LeafStand
         {
@@ -294,4 +296,54 @@ public sealed class LeafStand
 
     /// <summary>The tile's frame in the leaf's anchor frame: a shift.</summary>
     public static Transform3D TileInAnchor => new(Basis.Identity, new Vector3(-(float)LeafStandIn.Offset, 0, -(float)LeafStandIn.Offset));
+
+    /// <summary>
+    /// What a street's wall needs to know of a leaf (#3527): a point is in a village or a town by the settlement vote, and the strip out
+    /// from an edge point is taken by a door (3 m), its drive or stoop, a building, a site (3 m round its area), or a lamp, tree or
+    /// piece of clutter on the wall's line (the wall ends there).
+    /// </summary>
+    internal static MouthWorks.StreetContext StreetWalls(BuildingTile buildings, TileId id, DoorSpot[]? doors, List<ConstructionSite>? sites,
+        List<StreetLight>? lights, List<StreetTree>? trees, List<ClutterItem>? clutter)
+    {
+        var map = SettlementMap.For(buildings, id);
+        var footprints = new FootprintGrid(buildings);
+        var doorsAt = doors?.Select(d => new Vector2(d.Position.X, d.Position.Z)).ToArray() ?? [];
+        var ways = BuildingMeshBuilder.LinkFaces(doors).Concat(BuildingMeshBuilder.StoopFaces(doors)).ToArray();
+        var objects = new List<Vector2>();
+        if (lights != null) objects.AddRange(lights.Select(l => new Vector2(l.Foot.X, l.Foot.Z)));
+        if (trees != null) objects.AddRange(trees.Select(t => new Vector2(t.X, t.Z)));
+        if (clutter != null) objects.AddRange(clutter.Select(c => new Vector2(c.Foot.X, c.Foot.Z)));
+        bool InWay(Vector2 p)
+        {
+            for (int t = 0; t + 2 < ways.Length; t += 3)
+            {
+                Vector2 a = new(ways[t].X, ways[t].Z), b = new(ways[t + 1].X, ways[t + 1].Z), c = new(ways[t + 2].X, ways[t + 2].Z);
+                float d1 = (b - a).Cross(p - a), d2 = (c - b).Cross(p - b), d3 = (a - c).Cross(p - c);
+                if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) return true;
+            }
+            return false;
+        }
+        bool BySite(Vector2 p)
+        {
+            if (sites == null) return false;
+            foreach (var s in sites)
+            {
+                var r = s.Area;
+                var rel = p - r.Center;
+                if (Math.Abs(rel.Dot(r.AxisU)) < r.Width / 2 + 3f && Math.Abs(rel.Dot(r.AxisV)) < r.Depth / 2 + 3f) return true;
+            }
+            return false;
+        }
+        return new MouthWorks.StreetContext(
+            p => map.At(p.X, p.Y) >= SettlementClass.Village,
+            (p, o) =>
+            {
+                foreach (var d in doorsAt) if (d.DistanceSquaredTo(p) < 9f) return true;
+                if (footprints.Inside(p.X + o.X * 0.3f, p.Y + o.Y * 0.3f) || footprints.Inside(p.X + o.X, p.Y + o.Y)) return true;
+                if (InWay(p + o * 0.3f) || InWay(p - o * 0.3f)) return true;
+                var line = p + o * 0.12f;
+                foreach (var q in objects) if (q.DistanceSquaredTo(line) < 0.36f) return true;
+                return BySite(p);
+            });
+    }
 }
