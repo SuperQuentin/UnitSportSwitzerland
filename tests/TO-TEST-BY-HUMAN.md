@@ -2931,3 +2931,7 @@ Needs airport data made after this change (`--airport-sites` over the region):
 
 - [ ] Walk past a lawn beside a sidewalk or square in Renens or Lausanne → the paving stays grey up to the grass, no green fringe on the paving, the line about a step wide; walk away from it → no shimmer
 - [ ] Cross a leaf's edge where paving meets grass (from above) → no colour step along the leaf's edge
+
+## A tower no longer hangs over Meyrin ([#3465](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3465), PR [#3517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3517))
+
+- [ ] In Meyrin, walk up to the 7-storey block at 2498195,1119076 and look at it from the street → it stands on the ground with its doors at street level, and nothing hangs in the sky above Servette
