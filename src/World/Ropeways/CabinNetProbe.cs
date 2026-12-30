@@ -111,6 +111,9 @@ public partial class CabinNetProbe : Core.ChatProbe
                 await Until(() => Arrives(carrier, up) < 20, wait);
                 Chat!.Send("/speed 1");
             }
+            // the cabin both rode up in still stands there with its doors open: B waits until A is done with the hurry, and that one has gone
+            if (_role == "A") Say($"soon {way}");
+            else if (!await Heard("A", $"soon {way}", p.Period + 60)) { Expect(false, $"A says that the cabin {way} is due"); return; }
         }
         // (at its own pace: a busy PC may hear of the end of the hurry seconds late, and its cabin has then come and gone)
         bool comes = await Until(() => Math.Abs(SimClock.Scale - 1) < 1e-6 && Host() is { DeckDoors: not 0 } && Math.Abs(Q() - from) < 0.5, shuttle ? p.Period + 30 : 90);
@@ -118,7 +121,7 @@ public partial class CabinNetProbe : Core.ChatProbe
         if (!comes || Host() is not { } host) return;
 
         // one after the other through the door, with no key
-        if (_role == "B" && !await Until(() => Copy()?.DeckOn == key, 15)) Expect(false, "A is in the cabin on B's screen");
+        if (_role == "B" && !await Until(() => Copy()?.DeckOn == key, 15)) { Expect(false, "A is in the cabin on B's screen"); return; }
         float side = host.Shape.DoorSide, w = host.Shape.HalfWidth;
         // (once the cabin has gone, a place nobody reaches: the walk ends by its time)
         Vector3 In(Vector3 at) => IsInstanceValid(host) ? host.ToGlobal(at) : Me!.GlobalPosition + Vector3.Right * 100;
