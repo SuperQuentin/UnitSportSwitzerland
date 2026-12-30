@@ -69,7 +69,7 @@ public sealed partial class Teleporter : Node
     }
 
     /// <summary>The same, given in LV95 notation (a typed coordinate, a Swiss source).</summary>
-    public bool TeleportTo(double lv95E, double lv95N, string? label = null)
+    public bool TeleportTo(double lv95E, double lv95N, string? label = null, (double E, double N)? face = null)
     {
         // a Swiss place picked on the Moon (#2039): the anchor goes back to the Earth first, as /goto does
         if (_origin.Body != BodyId.Earth)
@@ -85,8 +85,8 @@ public sealed partial class Teleporter : Node
         }
         // the phone out (#889): the jump waits until its screen covers the view
         string where = label ?? $"{lv95E:F0}/{lv95N:F0}";
-        if (Curtain?.Invoke(where, () => Jump(lv95E, lv95N, label)) == true) return true;
-        return Jump(lv95E, lv95N, label);
+        if (Curtain?.Invoke(where, () => Jump(lv95E, lv95N, label, face)) == true) return true;
+        return Jump(lv95E, lv95N, label, face);
     }
 
     /// <summary>
@@ -190,7 +190,15 @@ public sealed partial class Teleporter : Node
 
     internal static void RaiseArrived() => Arrived?.Invoke();
 
-    private bool Jump(double lv95E, double lv95N, string? label)
+    /// <summary>The turn of a body at an LV95 place that looks along an LV95 direction.</summary>
+    public static float YawAlong(WorldOrigin origin, double e, double n, (double E, double N) way)
+    {
+        var (east, north) = way;
+        var to = origin.ToWorld(e + east * 10, n + north * 10, 0) - origin.ToWorld(e, n, 0);
+        return Mathf.Atan2(-to.X, -to.Z);
+    }
+
+    private bool Jump(double lv95E, double lv95N, string? label, (double E, double N)? face)
     {
         var target = ActiveTarget();
         if (target is null) return false;
@@ -210,6 +218,7 @@ public sealed partial class Teleporter : Node
         // the origin goes first (#185), so the destination is placed near it rather than far from
         // the old one, and the tiles there are built in precise coordinates from the start
         OriginShifter.Instance?.ShiftTo(lv95E, lv95N);
+        if (face is { } way) target.Rotation = new Vector3(target is CharacterBody3D ? 0 : target.Rotation.X, YawAlong(_origin, lv95E, lv95N, way), 0);
 
         // (#2365) the same loading questions as a jump between bodies: without them it gave up after 15 s on the earth frame
         GetParent().AddChild(new SpawnPoint(target, _ground, _origin, lv95E, lv95N, arrival) { StillLoading = StillLoading, AwaitsGround = AwaitsGround });

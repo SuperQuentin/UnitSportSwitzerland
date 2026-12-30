@@ -2883,6 +2883,13 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
 - [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
 
+## Walk-in gondolas and cable cars ([#2341](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2341), PR [#3392](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3392))
+
+- [ ] Fun world, the gondola beside the snow hill: walk into a cabin as it passes, stand, look round, walk about, walk out at the top, ride another down → no key asked for; is there time enough to get in and out without hurrying?
+- [ ] The same in first person, with a pad and in VR → nothing shakes or slides under your feet, the view does not go through a wall
+- [ ] Walk at a cabin with its doors shut, at its back, and stand in its way → it pushes you aside, never into the ground or through its wall
+- [ ] Main story, "Ankunft", by the cable car at Betten → you find the way in by yourself without a prompt; the loudspeaker talks to you on the way up
+
 ## Driving on the apron without right ([#3264](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3264))
 
 - [ ] At Geneva, drive your own car onto the apron by day → after some seconds the security car comes with its lights, tells you off and drives before you to the way out; it feels firm, never in your way
