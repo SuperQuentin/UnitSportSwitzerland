@@ -15,7 +15,7 @@ namespace UnitSport.Airports.People;
 public readonly record struct LandingDoors(bool Gate, bool Stairs)
 {
     /// <summary>After the last who gets off is at the bridge's door: over the landing and through the other one. Shorter than boarding waits for them.</summary>
-    public const int Over = 30_000;
+    public const int Over = 45_000;
     /// <summary>After the gate has closed: from its reader through the door.</summary>
     public const int Through = 15_000;
 
