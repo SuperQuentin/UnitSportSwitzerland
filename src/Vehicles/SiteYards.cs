@@ -164,20 +164,6 @@ public static class SiteYards
     {
         for (int i = 0; i < tile.Buildings.Count; i++)
             if (map.Boxes[i] is { } box && box.DistanceTo(at) < radius) return true;
-        if (roads == null) return false;
-        foreach (var s in roads.Segments)
-        {
-            if (RoadFormat.IsAerial(s.Class)) continue;
-            float half = s.Width * 0.5f + radius;
-            for (int k = 0; k + 1 < s.PointCount; k++)
-            {
-                var a = new Vector2(s.Points[k * 3], s.Points[k * 3 + 2]);
-                var c = new Vector2(s.Points[k * 3 + 3], s.Points[k * 3 + 5]);
-                var ac = c - a;
-                float t = ac.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((at - a).Dot(ac) / ac.LengthSquared(), 0, 1);
-                if ((a + ac * t).DistanceTo(at) < half) return true;
-            }
-        }
-        return false;
+        return roads != null && Terrain.RoadSurfaces.Touches(roads, at.X, at.Y, radius);
     }
 }

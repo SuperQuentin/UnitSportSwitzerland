@@ -77,7 +77,7 @@ public class LeafStandInTests
     {
         var full = new BuildingTile
         {
-            Id = new TileId(2500, 1118), Buildings = [], Profile = RulesProfileId.Ontario, RegisterYears = true,
+            Id = new TileId(2500, 1118), Buildings = [], Profile = RulesProfileId.Ontario, RegisterYears = true, RegisterDwellings = true,
             Periods = new() { [7] = 8015 }, Settlement = new SettlementClass[LeafSettlement.Cells], Houses = [null],
         };
         var copy = full.With([new Building { Triangles = [] }]);

@@ -4,6 +4,7 @@ using Godot;
 using UnitSport.Core;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Leaves;
 
 namespace UnitSport.Player;
 
@@ -306,11 +307,19 @@ public sealed class RaceLine
         var origin = route.Frame ?? live.Frame;
         var centre = route.Centre.ToArray();
         var widths = route.Width.ToArray();
+        // on leaves (#3370) the ground's tiles are their stand-ins, by the leaf under a point; each placed in this frame, not in the
+        // live one its name is placed in (WorldOrigin.StandIns), which may move while this runs
+        var leaves = origin.IsAnchor ? source as StandInChunkSource : null;
+        var placed = new Dictionary<TileId, Transform3D>();
+        TileId TileAt(Vector3 w) => leaves == null ? origin.TileAt(w) : LeafStandIn.Id(CubeKey.FromEcef(origin.ToEcef(w), LeafFrames.LeafLevel));
         var tiles = new HashSet<TileId>();
         foreach (var p in centre)
             for (int dx = -12; dx <= 12; dx += 12)
                 for (int dz = -12; dz <= 12; dz += 12)
-                    tiles.Add(origin.TileAt(p + new Vector3(dx, 0, dz)));
+                    tiles.Add(TileAt(p + new Vector3(dx, 0, dz)));
+        if (leaves != null)
+            foreach (var t in tiles)
+                if (LeafStandIn.TryLeaf(t, out var leaf)) placed[t] = origin.SinceAnchor(leaf.Anchor.Origin).Transform * LeafStand.TileInAnchor;
 
         var grids = new Dictionary<TileId, ChunkGrid>();
         var covers = new Dictionary<TileId, byte[]>();
@@ -324,14 +333,15 @@ public sealed class RaceLine
         }
         Vector2 Xz(TileId t, float x, float y, float z)
         {
-            var w = origin.TileToWorld(t, new Vector3(x, y, z));
+            var at = new Vector3(x, y, z);
+            var w = placed.TryGetValue(t, out var stand) ? stand * at : origin.TileToWorld(t, at);
             return new Vector2(w.X, w.Z);
         }
 
         foreach (var t in tiles)
         {
             try { if (await source.LoadChunkAsync(t, ct) is { } g) grids[t] = g; } catch (System.Exception) { }
-            try { if (await source.LoadCoverAsync(t, ct) is { } c) covers[t] = c; } catch (System.Exception) { }
+            try { if (await (leaves?.LoadLeafCoverAsync(t, ct) ?? source.LoadCoverAsync(t, ct)) is { } c) covers[t] = c; } catch (System.Exception) { }
             try
             {
                 if (await source.LoadTreesAsync(t, ct) is { } trees)
@@ -427,6 +437,15 @@ public sealed class RaceLine
         bool Height(Vector3 world, out float h)
         {
             h = 0f;
+            if (leaves != null)
+            {
+                var id = TileAt(world);
+                if (!grids.TryGetValue(id, out var leafGrid)) return false;
+                var local = placed[id].AffineInverse() * world;
+                var (le, ln) = id.Global(local.X, local.Z);
+                h = (placed[id] * (local with { Y = (float)leafGrid.SampleHeight(le, ln) })).Y;
+                return true;
+            }
             var (e, nn) = origin.ToLv95(world);
             if (!grids.TryGetValue(TileId.FromLv95(e, nn), out var grid)) return false;
             h = (float)grid.SampleHeight(e, nn);
@@ -435,6 +454,15 @@ public sealed class RaceLine
 
         bool Wet(Vector3 world)
         {
+            if (leaves != null)
+            {
+                // a leaf's cover is by 2 m samples of its stand-in, as its water
+                var name = TileAt(world);
+                if (!covers.TryGetValue(name, out var samples)) return false;
+                var local = placed[name].AffineInverse() * world;
+                int c = Mathf.Clamp(Mathf.RoundToInt(local.X * 0.5f), 0, WaterTile.Size - 1), r = Mathf.Clamp(Mathf.RoundToInt(local.Z * 0.5f), 0, WaterTile.Size - 1);
+                return (CoverClass)samples[r * WaterTile.Size + c] is CoverClass.Water or CoverClass.Wetland or CoverClass.Glacier;
+            }
             var (e, nn) = origin.ToLv95(world);
             var id = TileId.FromLv95(e, nn);
             if (!covers.TryGetValue(id, out var raster)) return false;

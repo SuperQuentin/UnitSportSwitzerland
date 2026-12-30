@@ -519,7 +519,7 @@ public static partial class InteriorGenerator
     /// door than the main one loses it (it reads as locked, #498) unless that shuts off rooms; else its
     /// room takes back its rectangle, whose wall still has it.
     /// </summary>
-    /// <summary>The doors of their own (#1292) of the building being planned, by key: <see cref="MoveEntries"/> never locks them.</summary>
+    /// <summary>The doors of their own (#1292), and an estate's stairwell doors (#3145), of the building being planned, by key: <see cref="MoveEntries"/> never locks them.</summary>
     [ThreadStatic] internal static HashSet<string>? UnitDoors;
 
     private static void MoveEntries(InteriorLayout l)

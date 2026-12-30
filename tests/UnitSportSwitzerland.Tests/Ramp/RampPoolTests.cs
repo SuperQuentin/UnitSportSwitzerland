@@ -47,6 +47,20 @@ public class RampPoolTests(ITestOutputHelper log)
         return a with { Pool = a.Again(), Seconds = watch.Elapsed.TotalSeconds };
     })).Value;
 
+    /// <summary>An airport's roads with the day's rows on them, and where its security car waits (#3264).</summary>
+    internal static (ServiceRoads Roads, RampPose Post) Security(string icao)
+    {
+        var a = Of(icao);
+        var post = Assert.NotNull(a.Pool.Security);
+        var own = RampSlot.BoxAt(RampVehicle.SecurityCar, post);
+        var quiet = RampPool.Of(new ServiceRoads(a.Site), [], a.Day, a.Gives, a.Bridges.Standing(), new ApronBuses(new ServiceRoads(a.Site), a.Bridges.BusDoors));
+        Assert.Equal(post, quiet.Security);
+        Assert.Single(a.Pool.Boxes, b => b.Touches(own, 0));
+        var roads = new ServiceRoads(a.Site);
+        roads.Block([.. a.Pool.Boxes.Where(b => !b.Touches(own, 0))]);
+        return (roads, post);
+    }
+
     internal static List<RampBox> Rows(string icao) => [.. Of(icao).Pool.Places.Select(v => v.Box)];
 
     [Theory, InlineData("LSGG"), InlineData("LSZH"), InlineData("CYXU"), InlineData("LSXX")]
@@ -332,7 +346,8 @@ public class RampPoolTests(ITestOutputHelper log)
         // (Geneva's PC3 is a corner a bus gets into and not out of: four flights; of the test airport's four an arrival at 11 has none)
         Assert.True(could > 0 && have >= could * (icao == "LSXX" ? 0.75 : 0.85), $"{have} of {could}");
         Assert.True(near >= away.Count * 0.95, $"{near} of {away.Count}");
-        Assert.True(could >= visits.Count * 0.75, $"{out_.Count} of {visits.Count} at stands no bus gets to");
+        // (Geneva's PC2, which no lane leads to, has 10 of the 38 since all its bridges are built)
+        Assert.True(could >= visits.Count * 0.7, $"{out_.Count} of {visits.Count} at stands no bus gets to");
     }
 
     /// <summary>Every system that loads the airports has its own copy of them: one search for them all (#3107), none for whoever lays the streets only, another for a network that differs.</summary>
