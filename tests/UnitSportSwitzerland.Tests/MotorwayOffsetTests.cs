@@ -8,7 +8,8 @@ namespace UnitSport.Tests;
 
 /// <summary>
 /// The motorway offset (#117) undoes how swissTLM3D draws a motorway, its two carriageways 2.3 m apart. OpenStreetMap draws them
-/// where they lie, so its lines keep their place (#3212: London's 401 stood 6.7 m out, on its own on-ramp).
+/// where they lie, so its lines keep their place (#3212: London's 401 stood 6.7 m out, on its own on-ramp),
+/// or move by what the two pavings lack between them (Highbury Avenue, 9 m apart and 10.5 m wide each).
 /// </summary>
 public class MotorwayOffsetTests
 {
@@ -55,6 +56,46 @@ public class MotorwayOffsetTests
             Assert.True(Off(l) < 0.01, $"{l.Segment.Class} {l.Key} moved {Off(l):F2} m");
             Assert.False(l.IsShifted);
         }
+    }
+
+    /// <summary>10 m apart, two 10.5 m pavings lack 1.9 m for the 1.4 m median: 0.95 m each, and the paving is as far apart as Switzerland's.</summary>
+    [Fact]
+    public void OsmCarriagewaysTooCloseMoveByWhatIsMissing()
+    {
+        var (east, westA, westB, ramp) = Plan(10, i => $"w{i}");
+        foreach (var l in new[] { east, westA, westB })
+            Assert.All(l.Plan.Zip(l.Shifted, (a, b) => a.DistanceTo(b)), d => Assert.Equal(0.95, d, 2));
+        Assert.Equal(2 * CrossSectionPlanner.InnerEdgeFromAxis, westA.Shifted[0].Y - east.Shifted[^1].Y - 10.5, 2);
+        Assert.True(ramp.Shifted[^1].DistanceTo(westA.Shifted[^1]) < 0.01);
+    }
+
+    [Fact]
+    public void AnOsmCarriagewayWithNoPartnerStays()
+    {
+        var alone = Line(RoadClass.Motorway, "w1", 1, (100, 500), (900, 500));
+        var beside = Line(RoadClass.Ramp, "w2", 1, (900, 492), (100, 492));         // a ramp beside it the other way
+        var sameWay = Line(RoadClass.Motorway, "w3", 1, (100, 509), (900, 509));    // a parallel road the same way
+        CrossSectionPlanner.Plan([alone, beside, sameWay], null, new CrossSectionPlanner.Stats());
+        Assert.All(new[] { alone, beside, sameWay }, l => Assert.True(Off(l) < 0.01));
+    }
+
+    /// <summary>From 24 m to 9 m apart and on: the push follows the gap, never faster than 1 in 40, over the lines' nodes too.</summary>
+    [Fact]
+    public void ThePushGrowsGently()
+    {
+        var east = Line(RoadClass.Motorway, "w1", 1, (100, 512), (400, 512), (450, 504.5), (900, 504.5));
+        var westA = Line(RoadClass.Motorway, "w2", 1, (900, 495.5), (450, 495.5));
+        var westB = Line(RoadClass.Motorway, "w3", 1, (450, 495.5), (400, 488), (100, 488));
+        CrossSectionPlanner.Plan([east, westA, westB], null, new CrossSectionPlanner.Stats());
+        Assert.True(east.Shifted[0].DistanceTo(east.Plan[0]) < 0.01, "24 m apart: where OSM draws it");
+        Assert.Equal(1.45, east.Shifted[^1].DistanceTo(east.Plan[^1]), 2);
+        Assert.True(westA.Shifted[^1].DistanceTo(westB.Shifted[0]) < 0.001);
+        foreach (var l in new[] { east, westA, westB })
+            for (int i = 1; i < l.Plan.Length; i++)
+            {
+                double step = Math.Abs(l.Shifted[i].DistanceTo(l.Plan[i]) - l.Shifted[i - 1].DistanceTo(l.Plan[i - 1]));
+                Assert.True(step <= l.Plan[i].DistanceTo(l.Plan[i - 1]) / 40 + 0.05, $"{l.Key} at {i}: {step:F2} m");   // (a bend's mitre on top)
+            }
     }
 
     [Theory]

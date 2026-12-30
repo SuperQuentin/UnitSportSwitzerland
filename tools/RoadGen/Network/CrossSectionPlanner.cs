@@ -31,7 +31,8 @@ using UnitSport.Tools.RoadGen.Rewrite;
 /// shifted outward so its inner edge sits <see cref="InnerEdgeFromAxis"/> from the axis; ramps
 /// and roads attached to a shifted end are dragged along and taper back over
 /// <see cref="TaperM"/>; tunnels never move (their bore is carved into the terrain). A line that is an OSM way itself
-/// (<see cref="RawRoads.Key.IsOsmWay"/>, London) lies where its carriageway does and is never shifted (#3212).
+/// (<see cref="RawRoads.Key.IsOsmWay"/>, London) lies where its carriageway does and moves only by what its
+/// paving lacks to clear the other carriageway's (#3212, <see cref="Missing"/>).
 /// </para>
 /// </summary>
 public static class CrossSectionPlanner
@@ -558,8 +559,92 @@ public static class CrossSectionPlanner
     private static bool Shifts(Line l) =>
         ShiftCarriageways && l.OneWay != 0 && (l.Segment.Flags & RoadFlags.Divided) != 0
         && l.Segment.Class is RoadClass.Motorway or RoadClass.Expressway
-        && (l.Segment.Flags & RoadFlags.Tunnel) == 0
-        && l.Key is not { IsOsmWay: true };   // drawn where it lies, not TLM's 2.3 m apart (#3212)
+        && (l.Segment.Flags & RoadFlags.Tunnel) == 0;
+
+    /// <summary>How far to its left an OSM carriageway's other one is looked for (m), and how fast its push may grow along it (m per m).</summary>
+    private const double PartnerReachM = 40, MissingSlope = 1.0 / 40;
+
+    /// <summary>
+    /// How far each point of the OSM carriageways must move outward (#3212): half of what the two pavings and the median's
+    /// 2 x <see cref="InnerEdgeFromAxis"/> lack in the distance to the other carriageway, measured at right angles. Nothing at London's 401
+    /// (17 to 27 m apart), about 1.5 m on Highbury Avenue's 9 m. It grows and fades by <see cref="MissingSlope"/> at the most, over the
+    /// nodes too, and is nothing where the two carriageways meet. Lines that need none are not in the result.
+    /// </summary>
+    private static Dictionary<Line, double[]> Missing(List<Line> lines, Dictionary<(long, long), List<(Line Line, bool AtStart)>> ends)
+    {
+        var osm = lines.Where(l => l.Key is { IsOsmWay: true } && Shifts(l)).ToList();
+        var push = new Dictionary<Line, double[]>(ReferenceEqualityComparer.Instance);
+        if (osm.Count == 0) return push;
+        var boxes = osm.Select(l => (MinX: l.Plan.Min(p => p.X), MinY: l.Plan.Min(p => p.Y), MaxX: l.Plan.Max(p => p.X), MaxY: l.Plan.Max(p => p.Y))).ToList();
+        foreach (var line in osm)
+        {
+            var a = new double[line.Plan.Length];
+            for (int i = 0; i < a.Length; i++)
+            {
+                var p = line.Plan[i];
+                var left = Normal(line.Plan, i).Normalized() * -line.OneWay;
+                double near = PartnerReachM, width = 0;
+                for (int o = 0; o < osm.Count; o++)
+                {
+                    var b = boxes[o];
+                    if (ReferenceEquals(osm[o], line) || p.X < b.MinX - PartnerReachM || p.X > b.MaxX + PartnerReachM
+                        || p.Y < b.MinY - PartnerReachM || p.Y > b.MaxY + PartnerReachM) continue;
+                    var other = osm[o].Plan;
+                    for (int k = 0; k + 1 < other.Length; k++)
+                    {
+                        var d = other[k + 1] - other[k];
+                        if (d.LengthSquared < 1e-12) continue;
+                        var travel = new Vec2(left.Y, -left.X);
+                        if ((d.Normalized() * osm[o].OneWay).Dot(travel) > -0.9) continue;   // running the other way, within 25 deg
+                        double den = travel.Dot(d), u = travel.Dot(p - other[k]) / den;
+                        if (u < 0 || u > 1) continue;
+                        double off = (other[k] + d * u - p).Dot(left);
+                        if (off > -1e-6 && off < near) (near, width) = (off, osm[o].Width);
+                    }
+                }
+                if (width > 0) a[i] = Math.Max(0, (line.Width + width) * 0.25 + InnerEdgeFromAxis - near * 0.5);
+            }
+            push[line] = a;
+        }
+
+        // the ends where the two carriageways meet (one arrives, one leaves, both on the same side): no push there, growing over the taper
+        var meets = ends.Where(x => x.Value.Any(a => push.ContainsKey(a.Line) && x.Value.Any(b => push.ContainsKey(b.Line)
+            && !ReferenceEquals(a.Line, b.Line) && Leaves(a) != Leaves(b) && Outward(a.Line, a.AtStart).Dot(Outward(b.Line, b.AtStart)) > 0.9)))
+            .Select(x => x.Key).ToHashSet();
+        static bool Leaves((Line Line, bool AtStart) x) => x.AtStart == x.Line.OneWay > 0;
+        foreach (var line in osm)
+        {
+            var (plan, a) = (line.Plan, push[line]);
+            bool start = meets.Contains(Key(plan[0])), end = meets.Contains(Key(plan[^1]));
+            if (!start && !end) continue;
+            double taper = Math.Min(TaperM, line.Length), s = 0;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (i > 0) s += plan[i].DistanceTo(plan[i - 1]);
+                a[i] *= Math.Clamp(Math.Min(start ? s / taper : 1, end ? (line.Length - s) / taper : 1), 0, 1);
+            }
+        }
+
+        // gentle along the road: a push grows ahead of where it is needed, over the nodes the road runs on through
+        for (bool more = true; more;)
+        {
+            more = false;
+            foreach (var line in osm)
+            {
+                var (plan, a) = (line.Plan, push[line]);
+                void Raise(int i, double to) { if (to > a[i] + 1e-3) { a[i] = to; more = true; } }
+                foreach (int i in (int[])[0, a.Length - 1])
+                    if (!meets.Contains(Key(plan[i])))
+                        foreach (var (o, atStart) in ends[Key(plan[i])])
+                            if (push.TryGetValue(o, out var b)) Raise(i, atStart ? b[0] : b[^1]);
+                for (int i = 1; i < a.Length; i++) Raise(i, a[i - 1] - plan[i].DistanceTo(plan[i - 1]) * MissingSlope);
+                for (int i = a.Length - 2; i >= 0; i--) Raise(i, a[i + 1] - plan[i].DistanceTo(plan[i + 1]) * MissingSlope);
+            }
+        }
+        foreach (var line in osm)
+            if (push[line].Max() < 0.01) push.Remove(line);
+        return push;
+    }
 
     private static bool Pinned(Line l) => (l.Segment.Flags & RoadFlags.Tunnel) != 0;
 
@@ -567,9 +652,13 @@ public static class CrossSectionPlanner
     {
         // 1. each carriageway's own shift, tapered to nothing at a tunnel
         var own = new Dictionary<Line, Vec2[]>(ReferenceEqualityComparer.Instance);
+        var missing = Missing(lines, ends);
         foreach (var line in lines)
         {
             if (!Shifts(line)) continue;
+            // drawn where it lies, not TLM's 2.3 m apart (#3212): only what is missing
+            bool osm = line.Key is { IsOsmWay: true };
+            if (osm && !missing.ContainsKey(line)) continue;
             double amount = line.Width * 0.5 + InnerEdgeFromAxis - TlmHalfSeparation;
             var plan = line.Plan;
             var d = new Vec2[plan.Length];
@@ -584,7 +673,7 @@ public static class CrossSectionPlanner
                 if (pinStart) f = Math.Min(f, s / taper);
                 if (pinEnd) f = Math.Min(f, (line.Length - s) / taper);
                 // right of the drawing direction, flipped for traffic against it: always outward
-                d[i] = Normal(plan, i) * (amount * Math.Clamp(f, 0, 1) * line.OneWay);
+                d[i] = Normal(plan, i) * ((osm ? missing[line][i] : amount) * Math.Clamp(f, 0, 1) * line.OneWay);
             }
             own[line] = d;
         }
