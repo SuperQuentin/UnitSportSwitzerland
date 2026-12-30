@@ -35,8 +35,8 @@ public static class CapSeams
     {
         public int Caps, Vertices, Ends, Paint, Areas;
         public float Worst;
-        /// <summary>The overlaps' pass (#3408): caps moved onto a shared surface, their vertices moved, the largest change and the gaps left
-        /// over 0.6 m.</summary>
+        /// <summary>The overlaps' pass (#3408): caps moved onto a shared surface, their vertices moved, the largest change and the
+        /// pairs left alone, over 0.6 m apart somewhere.</summary>
         public int OverCaps, OverVertices, OverPaint, OverAreas, OverLeft;
         public float OverWorst;
         /// <summary>Adds another block's numbers (blocks run in parallel).</summary>
@@ -50,7 +50,7 @@ public static class CapSeams
             }
         }
         public string Format() => FormattableString.Invariant(
-            $"cap seams (#3244): {Vertices:N0} cap vertices put on {Ends:N0} piece ends in {Caps:N0} caps (largest change {Worst * 100:F1} cm), {Paint:N0} paint and {Areas:N0} area vertices with them; overlapping caps (#3408): {OverCaps:N0} caps on a shared surface, {OverVertices:N0} vertices moved (largest change {OverWorst * 100:F1} cm), {OverPaint:N0} paint and {OverAreas:N0} area vertices with them, {OverLeft:N0} vertices over {MaxStep:F1} m apart left alone");
+            $"cap seams (#3244): {Vertices:N0} cap vertices put on {Ends:N0} piece ends in {Caps:N0} caps (largest change {Worst * 100:F1} cm), {Paint:N0} paint and {Areas:N0} area vertices with them; overlapping caps (#3408): {OverCaps:N0} caps on a shared surface, {OverVertices:N0} vertices moved (largest change {OverWorst * 100:F1} cm), {OverPaint:N0} paint and {OverAreas:N0} area vertices with them, {OverLeft:N0} cap pairs over {MaxStep:F1} m apart left alone");
     }
 
     /// <summary>Whether a piece of this class is a street for cars, whose end holds a cap where two overlap (#3408): a track's,
@@ -220,9 +220,43 @@ public static class CapSeams
             pinned[g] = onEnd.TryGetValue(c, out var e) ? e : new bool[c.VertexCount];
             met[g] = new bool[c.VertexCount];
         }
+        // two caps standing over MaxStep apart anywhere are not one surface (a slope's two levels, Geneva: 60 cm): the pair is
+        // left out whole, as a step that large is at a piece end; a part of it pulled while the rest stays bent the caps (18 %)
+        var apart = new HashSet<(int, int)>();
+        foreach (var (a, b) in pairs)
+        {
+            var va = h[a]; var vb = h[b]; var ia = ground[a].Cap.Indices; var ib = ground[b].Cap.Indices;
+            for (int t = 0; t + 2 < ia.Length && !apart.Contains((Math.Min(a, b), Math.Max(a, b))); t += 3)
+                foreach (var (s0, s1, s2) in Samples)
+                {
+                    int i0 = ia[t], i1 = ia[t + 1], i2 = ia[t + 2];
+                    float x = s0 * va[i0 * 3] + s1 * va[i1 * 3] + s2 * va[i2 * 3];
+                    float z = s0 * va[i0 * 3 + 2] + s1 * va[i1 * 3 + 2] + s2 * va[i2 * 3 + 2];
+                    if (Locate(ib, vb, x, z) is not { } w) continue;
+                    float gap = w.A * vb[ib[w.T] * 3 + 1] + w.B * vb[ib[w.T + 1] * 3 + 1] + w.C * vb[ib[w.T + 2] * 3 + 1]
+                                - (s0 * va[i0 * 3 + 1] + s1 * va[i1 * 3 + 1] + s2 * va[i2 * 3 + 1]);
+                    if (MathF.Abs(gap) > MaxStep) { apart.Add((Math.Min(a, b), Math.Max(a, b))); break; }
+                }
+        }
+        stats.OverLeft += apart.Count;
+        pairs.RemoveAll(p => apart.Contains((Math.Min(p.A, p.B), Math.Max(p.A, p.B))));
+        if (pairs.Count == 0) return;
         var sum = new float[m][]; var weight = new float[m][];
         for (int g = 0; g < m; g++) { sum[g] = new float[ground[g].Cap.VertexCount]; weight[g] = new float[ground[g].Cap.VertexCount]; }
-        var left = new HashSet<(int, int)>();
+        // how far each vertex may move: MaxStep, and no more than PinGrade of its distance to the nearest vertex its cap holds on a
+        // car street's end, so the drive from that end does not tilt over that (Geneva: 18.8 % a metre from a held mouth)
+        var bound = new float[m][];
+        for (int g = 0; g < m; g++)
+        {
+            var v = h[g]; int n = ground[g].Cap.VertexCount; bound[g] = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float d2 = float.MaxValue;
+                for (int j = 0; j < n; j++)
+                    if (pinned[g][j]) d2 = MathF.Min(d2, (v[i * 3] - v[j * 3]) * (v[i * 3] - v[j * 3]) + (v[i * 3 + 2] - v[j * 3 + 2]) * (v[i * 3 + 2] - v[j * 3 + 2]));
+                bound[g][i] = d2 == float.MaxValue ? MaxStep : MathF.Min(MaxStep, PinGrade * MathF.Sqrt(d2));
+            }
+        }
         for (int round = 0; round < SolveRounds; round++)
         {
             for (int g = 0; g < m; g++) { Array.Clear(sum[g]); Array.Clear(weight[g]); }
@@ -242,12 +276,6 @@ public static class CapSeams
                         int k0 = ib[w.T], k1 = ib[w.T + 1], k2 = ib[w.T + 2];
                         float gap = w.A * vb[k0 * 3 + 1] + w.B * vb[k1 * 3 + 1] + w.C * vb[k2 * 3 + 1]
                                     - (s0 * va[i0 * 3 + 1] + s1 * va[i1 * 3 + 1] + s2 * va[i2 * 3 + 1]);
-                        if (MathF.Abs(gap) > MaxStep)
-                        {
-                            int corner = s0 == 1 ? i0 : s1 == 1 ? i1 : s2 == 1 ? i2 : -1;
-                            if (corner >= 0 && left.Add((a, corner))) stats.OverLeft++;
-                            continue;
-                        }
                         // each side's free corners take its part by their weights (least squares: its surface there moves by it)
                         float a0 = pinned[a][i0] ? 0 : s0, a1 = pinned[a][i1] ? 0 : s1, a2 = pinned[a][i2] ? 0 : s2;
                         float b0 = pinned[b][k0] ? 0 : w.A, b1 = pinned[b][k1] ? 0 : w.B, b2 = pinned[b][k2] ? 0 : w.C;
@@ -271,7 +299,12 @@ public static class CapSeams
             if (worst < SolvedWithin) break;
             for (int g = 0; g < m; g++)
                 for (int i = 0; i < weight[g].Length; i++)
-                    if (weight[g][i] > 0) h[g][i * 3 + 1] += sum[g][i] / weight[g][i];
+                    if (weight[g][i] > 0)
+                    {
+                        // never further from where the seams' pass left it than its bound, in all the rounds
+                        float y0 = before[ground[g].Cap][i * 3 + 1];
+                        h[g][i * 3 + 1] = Math.Clamp(h[g][i * 3 + 1] + sum[g][i] / weight[g][i], y0 - bound[g][i], y0 + bound[g][i]);
+                    }
         }
 
         // a corner's change, weighted by how much of the sample it carries; several samples' changes are averaged by those weights
@@ -313,6 +346,10 @@ public static class CapSeams
     /// (Dundas, Lane x Lane: 12 cm left between two corners that matched).</summary>
     private static readonly (float, float, float)[] Samples =
         [(1, 0, 0), (0, 1, 0), (0, 0, 1), (0.5f, 0.5f, 0), (0, 0.5f, 0.5f), (0.5f, 0, 0.5f), (1 / 3f, 1 / 3f, 1 / 3f)];
+
+    /// <summary>The most the overlaps' pass tilts a cap from a vertex it holds on a car street's end (rise over run): the extra
+    /// grade a driver may meet coming in from that street (#3408: 4 %).</summary>
+    public const float PinGrade = 0.04f;
 
     /// <summary>The most rounds of the overlaps' shared surface; it is solved when no gap left is over <see cref="SolvedWithin"/>.</summary>
     public const int SolveRounds = 32;

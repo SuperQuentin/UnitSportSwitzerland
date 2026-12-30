@@ -233,7 +233,7 @@ public class CapSeamsTests
     }
 
     [Fact]
-    public void A_piece_ending_over_two_caps_holds_both_at_its_height_and_a_bridge_or_a_step_over_0_6_m_is_left_alone()
+    public void A_piece_ending_over_two_caps_holds_both_at_its_height_and_a_bridge_or_a_pair_over_0_6_m_apart_is_left_alone()
     {
         // a piece ending on the small cap's west edge (x 8, z 2..8), running west at 0.80 m, inside the big cap: the small one's
         // two vertices stay on it, and the big one comes down to it there
@@ -254,6 +254,17 @@ public class CapSeamsTests
         var stats = new CapSeams.Stats();
         CapSeams.Close([], [small, Big()], [], [], null, stats);
         Assert.Equal(-0.10f, small.Vertices[0 * 3 + 1], 4);
-        Assert.Equal(2, stats.OverLeft);
+        Assert.Equal(1, stats.OverLeft);
+        // two caps 0.5 m apart on one side and 0.7 m on the other are not one surface either: neither moves
+        var tilted = new RoadJunction
+        {
+            Class = RoadClass.Road,
+            Vertices = [8, 0.40f, 2, 14, 0.40f, 2, 14, 0.40f, 8, 8, 0.20f, 8, 11, 0.35f, 5],
+            Indices = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4],
+        };
+        var big3 = Big();
+        CapSeams.Close([], [tilted, big3], [], [], null);
+        Assert.Equal(0.40f, tilted.Vertices[0 * 3 + 1], 4);
+        Assert.All(Enumerable.Range(0, big3.VertexCount), i => Assert.Equal(0.90f, big3.Vertices[i * 3 + 1], 4));
     }
 }
