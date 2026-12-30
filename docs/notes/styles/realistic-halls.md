@@ -18,6 +18,8 @@
     bridge's outside, the model viewer. `HallSurfaces.Bare` takes it off there. `--terminalcheck` walks a whole terminal's faces for both rules.
   - **The building's own floor** is `FloorLand` before security and `FloorAir` behind it: colour and kind (terrazzo of large or fine chips, granite, carpet) come from
     `HallFloor.Of(ICAO)`, from photos, as two uniforms of the section's material. PS1 and Cartoon keep the vertex colour.
+    They go in as `Vector4`: **Godot turns a `Color` given to `SetShaderParameter` from sRGB to linear, whatever the uniform says**; with linear numbers
+    that left a third of the light and a brown cast (measured beside the white wall: floor 0.10 for a colour of 0.36).
   - `Cladding` is the outside of a room standing in a hall (shop, food, toilets): lacquered panels, muted and darker than the plan's colour.
   - `Seat` is the lounges' leather, in the airport's own colour (`HallFloor.Seat`: Geneva blue, Zurich black, London grey).
   - `Wall` gets its panels, gaps and skirting in the shader, by the height over `floor_base`: a hall's own walls only, not furniture.

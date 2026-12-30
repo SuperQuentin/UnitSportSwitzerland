@@ -63,7 +63,7 @@ public sealed record HallFloor(Color Land, Color Air, Color Seat)
     public static HallFloor Of(string? icao) => icao switch
     {
         // beige with large brown and white chips at check-in; a paler, greyer one of fine chips at the gates
-        "LSGG" => new(new(0.406f, 0.361f, 0.301f, Terrazzo), new(0.345f, 0.318f, 0.268f, FineTerrazzo), new(0.008f, 0.105f, 0.36f)),
+        "LSGG" => new(new(0.406f, 0.361f, 0.301f, Terrazzo), new(0.345f, 0.318f, 0.268f, FineTerrazzo), new(0.014f, 0.060f, 0.22f)),
         // light grey slabs at check-in, near black ones under the lounges' steel roof
         "LSZH" => new(new(0.36f, 0.355f, 0.345f, Granite), new(0.135f, 0.137f, 0.143f, Granite), new(0.028f, 0.027f, 0.027f)),
         // a small terminal: carpet in stripes of olive and brown at the gates

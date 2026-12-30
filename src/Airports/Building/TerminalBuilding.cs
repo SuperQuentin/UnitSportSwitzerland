@@ -360,9 +360,11 @@ public partial class TerminalBuilding : Node3D
         {
             var lit = Lit(s.Data.Lights, _shape.Y(t.Level));
             lit.SetShaderParameter("interior_frame", new Projection(GlobalTransform.AffineInverse()));
-            lit.SetShaderParameter("floor_land", Floor.Land);
-            lit.SetShaderParameter("floor_air", Floor.Air);
-            lit.SetShaderParameter("seat_colour", Floor.Seat);
+            // (as plain numbers: Godot turns a Color given to a shader from sRGB to linear, and these are linear already)
+            static Vector4 Linear(Color c) => new(c.R, c.G, c.B, c.A);
+            lit.SetShaderParameter("floor_land", Linear(Floor.Land));
+            lit.SetShaderParameter("floor_air", Linear(Floor.Air));
+            lit.SetShaderParameter("seat_colour", Linear(Floor.Seat));
             s.Lit = lit;
             // the shell casts the building's shadow: nothing inside adds to it but passes to draw
             MeshInstance3D Piece(string name, InteriorMeshBuilder.MeshData mesh, Material look, Material? over)
