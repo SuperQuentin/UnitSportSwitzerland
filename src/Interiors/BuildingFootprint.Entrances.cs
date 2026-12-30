@@ -211,7 +211,7 @@ public static partial class BuildingFootprint
 
     /// <summary>What a door may not open onto, at its foot (tile-local, <see cref="DoorFoot"/> before the wall): a carriageway or
     /// another building; null where neither is.</summary>
-    internal static string? OpensOnto(BuildingTile tile, BuildingTypes map, int index, RoadTile? roads, Vector2 foot)
+    internal static string? OpensOnto(BuildingTile tile, BuildingTypeMap map, int index, RoadTile? roads, Vector2 foot)
     {
         if (VenueTerraces.Carriageway(roads, new Vector3(foot.X, 0, foot.Y)) < 0f) return "in a carriageway";
         for (int k = 0; k < tile.Buildings.Count; k++)
