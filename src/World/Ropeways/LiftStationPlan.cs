@@ -290,7 +290,9 @@ public sealed class LiftStationPlan
                 BoothPlaces =
                 [
                     MakeBooth(outer - away * 1.3f, past * (far + 1.4f), 0, on),
-                    MakeBooth(outer - away * 1.3f, on * (reachOn + 1.4f), 0, past),   // on the platform's other end
+                    MakeBooth(outer + away * 0.2f, on * (reachOn + 1.4f), 0, past),   // on the platform's other end, outside the portal's posts
+                    MakeBooth(outer + away * 0.2f, past * (far + 1.4f), 0, on),
+                    MakeBooth(outer - away * 1.3f, on * (reachOn + 1.4f), 0, past),   // where all that is taken: round a post
                 ];
                 boards.Add(Queue.Back(Queue.Length).Moved(0, 0, 2.7f) with { FaceRight = away });
                 boards.Add(new LiftSpot(outer, on * 1.1f, Floor + 2.7f, -away, 0));
@@ -315,9 +317,9 @@ public sealed class LiftStationPlan
                 float inX = top && !line.Shuttle ? left : right, outX = top && !line.Shuttle ? right : left;
                 if (line.Turn(top) == 2) (inX, outX) = (outX, inX);   // round behind the carriers from the other side
                 float queue = asked ?? 8;
-                // turned out to the side, at the platform's back corner
+                // turned out to the side, at the platform's back corner (a cable car's clear of the portal's post there)
                 Queue = line.Turn(top) == 1
-                    ? new LiftQueue(new LiftSpot(inX > -side / 2 ? Bounds.Right1 : Bounds.Right0, edge - past * 1.3f, 0, inX > -side / 2 ? -1 : 1, 0), queue, 2.1f, 3, 1.1f)
+                    ? new LiftQueue(new LiftSpot(inX > -side / 2 ? Bounds.Right1 : Bounds.Right0, edge - past * (line.Shuttle ? 2.05f : 1.3f), 0, inX > -side / 2 ? -1 : 1, 0), queue, 2.1f, 3, 1.1f)
                     : new LiftQueue(new LiftSpot(inX, edge, 0, 0, on), queue, 2.1f, 3, 1.1f);
                 WayOut = new LiftSpot(outX, edge + past * 1.5f, 0, 0, past);
                 BoothPlaces =
@@ -409,13 +411,18 @@ public sealed class LiftStationPlan
                 Queue = long_ with { Length = Math.Clamp(free - LiftHall.RoundIt, LiftHall.ShortQueue, Math.Max(LiftHall.ShortQueue, long_.Length)) };
                 boards[0] = Facing(Queue.Back(Queue.Length));
             }
+            // the first place it fits at that leaves a way in behind the carriers
+            LiftBooth? fits = null;
             foreach (var place in BoothPlaces)
             {
                 var a = place.Area;
                 if (a.Right0 < room.Right0 || a.Right1 > room.Right1 || a.Up0 < room.Up0 || a.Up1 > room.Up1 || Queue is { } q && q.Area.Overlaps(a)) continue;
                 Booth = place;
-                break;
+                Hall = new LiftHall(this, walls, line.Doors(top));
+                if (Hall.Doors.Count > 0 && Hall.Leads(this, Hall.Doors[0])) { fits = place; break; }
+                fits ??= place;
             }
+            if (fits != null) Booth = fits;
             Hall = new LiftHall(this, walls, line.Doors(top));
             // out through the door farthest from the queue
             if (Hall.Doors.Count > 0)
@@ -517,7 +524,8 @@ public sealed class LiftStationPlan
         if (Booth.Area.Contains(at.Right, at.Up)) return BoothFloor(ground);
         if (Hall is { } way && way.Doors.Any(d => d.Passage > 0 && LiftHall.Way(d).Contains(at.Right, at.Up))) return Floor;
         if (Hall is { } hall && hall.Area.Contains(at.Right, at.Up)) return hall.Strips(this).Exists(s => s.Contains(at.Right, at.Up)) ? 0 : Floor;
-        if (Graded && Bounds.Contains(at.Right, at.Up)) return Lane is { } lane && lane.Contains(at.Right, at.Up) ? 0 : Floor;
+        // (a platform between two tracks lies within the strip's rectangle)
+        if (Graded && Bounds.Contains(at.Right, at.Up)) return Lane is { } lane && !Line.Island && lane.Contains(at.Right, at.Up) ? 0 : Floor;
         foreach (var w in walks)
             if (w.Area.Contains(at.Right, at.Up)) return w.Height((at.Right - w.Start.Right) * w.Start.FaceRight + (at.Up - w.Start.Up) * w.Start.FaceUp);
         return ground(at.Right, at.Up);

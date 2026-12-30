@@ -15,22 +15,11 @@ public class LiftReachTests
     /// <summary>Half the room a player needs (0.7 m free), the highest step a capsule of 0.32 m climbs on 66° of floor (0.19 m; the strip counts 0.2 here and is 0.17), and the grid it is looked for on, m.</summary>
     private const float Body = 0.35f, StepUp = 0.21f, Cell = 0.1f, Around = 6f;
 
-    /// <summary>
-    /// Known, to be put right: the only way in crosses the track nearer to the door (the control cabin or the wall shuts the way behind
-    /// the cabins), so nobody gets in while a cabin stands there; and two control cabins with a post before their door.
-    /// </summary>
-    private static readonly HashSet<string> Known =
-    [
-        "cable_car top 2674715 1181722", "cable_car top 2671246 1194091", "cable_car top 2714239 1140934", "cable_car top 2723154 1124073",
-        "cable_car top 2693935 1112414", "cable_car top 2616181 1149015", "cable_car top 2607932 1170285", "cable_car bottom 2607931 1170290",
-    ];
-
     /// <summary>Never over the carriers' strip, where a cabin may stand.</summary>
     [Fact]
     public void A_player_gets_to_every_cabin_and_away()
     {
         var wrong = new List<string>();
-        var known = new HashSet<string>();
         int ends = 0;
         foreach (var l in KnownLifts.All.Where(l => l.Type is "gondola" or "cable_car" or "mixed_lift"))
         {
@@ -42,15 +31,11 @@ public class LiftReachTests
                 ends++;
                 var bad = Shut(LiftStationPlan.Of(line, top));
                 if (bad.Count == 0) continue;
-                string at = $"{l.Type} {(top ? "top" : "bottom")} {(top ? l.E1 : l.E0):0} {(top ? l.N1 : l.N0):0}";
-                if (Known.Contains(at)) known.Add(at);
-                else wrong.Add($"{l.Name ?? "(no name)"} {at} {(line.Hall(top) != null ? "hall" : "open")}: {string.Join("; ", bad)}");
+                wrong.Add($"{l.Name ?? "(no name)"} {l.Type} {(top ? "top" : "bottom")} {(top ? l.E1 : l.E0):0} {(top ? l.N1 : l.N0):0} {(line.Hall(top) != null ? "hall" : "open")}: {string.Join("; ", bad)}");
             }
         }
         Assert.True(ends > 800);
         Assert.True(wrong.Count == 0, $"{wrong.Count} of {ends} ends:\n{string.Join("\n", wrong)}");
-        // (one put right goes from the list)
-        Assert.True(known.Count == Known.Count, $"reached now: {string.Join(", ", Known.Except(known))}");
     }
 
     private static readonly (int, int)[] Ways = [(1, 0), (-1, 0), (0, 1), (0, -1)];
@@ -75,8 +60,7 @@ public class LiftReachTests
                 float r = area.Right0 + i * Cell, u = area.Up0 + k * Cell;
                 floor[i, k] = plan.Height(walks, new LiftSpot(r, u, 0, 0, 1), Ground);
                 // (a platform between two tracks is in the strip's rectangle, not in the strip)
-                bool island = plan.Hall == null && plan.Line.Shuttle && plan.Line.Island && plan.Bounds.Contains(r, u);
-                if (island) floor[i, k] = plan.Floor;
+                bool island = plan.Hall == null && plan.Line.Island && plan.Bounds.Contains(r, u);
                 shut[i, k] = !island && strips.Exists(s => s.Contains(r, u));
             }
         foreach (var p in parts)
