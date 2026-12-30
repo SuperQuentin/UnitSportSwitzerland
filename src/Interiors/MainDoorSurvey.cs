@@ -37,6 +37,8 @@ internal static class MainDoorSurvey
         int without = 0, planned = 0;
         var shut = new List<string>();
         var halves = new List<string>();
+        var covered = new SortedDictionary<int, int>();
+        var many = new List<string>();
         bool rooms = CmdArgs.Has("--rooms");
         var rows = new StringBuilder("tile\tbuilding\tegid\tkind\tentrances\toff_before\toff_after\tmoved\tturned\te\tn\te0\tn0\toute\toutn\tsteps0\tsteps\n");
         foreach (var key in ShopLeafPairs.KeysOver(ids))
@@ -80,6 +82,7 @@ internal static class MainDoorSurvey
                 float off0 = Add(was, old, "before"), off1 = Add(now, fresh, "after");
                 Halves(was, old, mesh0, false);
                 Halves(now, fresh, mesh1, true);
+                Covered();
                 Shops(old, fresh);
                 if (points.Length == 0 || b.Estate != EstateRule.Form.None) continue;
                 known++;
@@ -114,6 +117,17 @@ internal static class MainDoorSurvey
                 var (ae, an, _) = GlobalPos.OfTile(tile.Id, ahead.X, 0, ahead.Y).Lv95;
                 rows.AppendLine(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}\t{i}\t{b.Egid}\t{b.Kind}\t{points.Length}\t{off0:F1}\t{off1:F1}\t{move:F1}\t{turn:F2}\t{de:F1}\t{dn:F1}\t{oe:F1}\t{on:F1}\t{(ae - de) / 10:F2}\t{(an - dn) / 10:F2}\t{old.Door.Steps}\t{fresh.Door.Steps}"));
                 if (egids.Contains(b.Egid)) GD.Print(FormattableString.Invariant($"[maindoors] EGID {b.Egid} {b.Kind} {LeafTileName.FileStem(tile.Id)}_{i}: main door moves {move:F1} m to {de:F1},{dn:F1}, facing turned to {turn:F2}; off its entrance {off0:F1} -> {off1:F1} m, sill {old.Door.Position.Y:F2} -> {fresh.Door.Position.Y:F2}"));
+
+                // the windows gone under the patches of all this building's doors, and the ground floor's left
+                void Covered()
+                {
+                    if (mesh1 == null) return;
+                    int gone = fresh.Doors.Where(d => d.Width > 0 && d.Span <= 0 && d.Entrance == null && d.Level == 0).Sum(d => BuildingMeshBuilder.WindowsAt(tile, mesh1, d).Touched);
+                    covered[gone] = covered.GetValueOrDefault(gone) + 1;
+                    if (gone <= 2) return;
+                    int row = BuildingMeshBuilder.WindowGrids(b, tile.Houses is { } h && i < h.Length ? h[i] : null, BuildingPlace.Of(tile, i).Seed).Sum(g => Mathf.RoundToInt(g.Length * g.Scale / BuildingMeshBuilder.WindowSpacing));
+                    many.Add(FormattableString.Invariant($"{LeafTileName.FileStem(tile.Id)}_{i} EGID {b.Egid} {b.Kind} at {e:F0},{n:F0}: {gone} windows covered of {row} columns, doors {fresh.Doors.Count(d => d.Width > 0 && d.Span <= 0 && d.Level == 0)}"));
+                }
 
                 // the windows the main door's frame touches, and those that still show beside it; a shop's front hides its wall
                 void Halves(Count to, Footprint fp, BuildingMeshBuilder.MeshData? mesh, bool say)
@@ -182,6 +196,8 @@ internal static class MainDoorSurvey
         foreach (var (r, k) in why.OrderByDescending(p => p.Value)) GD.Print($"[maindoors]   still over 4 m off, {k}: {r}");
         foreach (string bad in now.Bad.Except(was.Bad).Order().Take(40)) GD.Print($"[maindoors]   new: {bad}");
         GD.Print($"[maindoors]   no longer: {was.Bad.Except(now.Bad).Count()}");
+        GD.Print($"[maindoors] windows covered per building: {string.Join(", ", covered.Select(c => $"{c.Key}: {c.Value}"))}");
+        foreach (string line in many.Take(60)) GD.Print($"[maindoors]   covered: {line}");
         foreach (string line in halves.Take(40)) GD.Print($"[maindoors]   cut: {line}");
         GD.Print($"[maindoors] buildings with fewer shop fronts {shops.Count}, left without any {without}");
         foreach (string line in shops.Take(60)) GD.Print($"[maindoors]   fewer: {line}");
