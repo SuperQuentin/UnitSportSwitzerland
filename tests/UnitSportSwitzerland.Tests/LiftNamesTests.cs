@@ -28,7 +28,7 @@ public class LiftNamesTests
     public void A_lift_is_called_what_it_is_once(string name, string kind, string called) =>
         Assert.Equal(called, LiftNames.Called(name, kind));
 
-    [Fact]
+    [Fact, Trait("Reads", "Repo")]
     public void Every_real_name_fits()
     {
         string root = AppContext.BaseDirectory;
