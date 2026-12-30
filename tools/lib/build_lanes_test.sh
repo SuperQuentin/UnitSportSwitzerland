@@ -63,6 +63,14 @@ got=$(way 1 dotnet build x); check "one that runs the RAM short is stopped and s
 got=$(GUARD_MIN_FREE_MB=0 way 9 guard_run 99 "$D/run.log" dotnet build x); check "twice at most, inside guard_run too ($got)" '[ "$got" = "3 start server start server start done server " ]'
 got=$(way 9 dotnet publish x); check "another command is never run twice; short of RAM, the compiler server goes after it ($got)" '[ "$got" = "3 start done server " ]'
 got=$(way 1 timeout 99 dotnet build x); check "one with a time limit in front gives way too ($got)" '[ "$got" = "3 start server start done " ]'
+# one with nothing to compile waits for less (#3422)
+B=.godot/mono/temp; mkdir -p src/a "$B/obj/Debug" "$B/bin/Debug"; echo x > src/a/x.cs; touch UnitSportSwitzerland.csproj; sleep 1.1
+echo dll | tee "$B/obj/Debug/UnitSportSwitzerland.dll" > "$B/bin/Debug/UnitSportSwitzerland.dll"
+less() { echo 0 > "$D/short"; echo 2000 > "$D/free"; : > "$D/log"; ( export BUILD_DONE_MB=1500 BUILD_RAM_WAIT=2 BUILD_WARM=0; guard_build "$@" ) 2>> "$D/err"; echo "$?"; }
+got="$(less dotnet build UnitSportSwitzerland.csproj -v q) $(less guard_run 99 "$D/run.log" dotnet build UnitSportSwitzerland.csproj) $(less dotnet build UnitSportSwitzerland.csproj -c Release) $(less dotnet build x)"
+check "a build with nothing to compile starts with less RAM, another kind of build does not ($got)" '[ "$got" = "3 3 75 75" ]'
+sleep 1.1; touch src/a/x.cs; got=$(less dotnet build UnitSportSwitzerland.csproj); touch "$B/obj/Debug/UnitSportSwitzerland.dll"; sleep 1.1; rm src/a/x.cs; got="$got $(less dotnet build UnitSportSwitzerland.csproj)"
+check "nor one with a source that changed or went ($got)" '[ "$got" = "75 75" ]'
 got=$(way 9 dotnet publish x -p:UseSharedCompilation=false); check "one that used no compiler server ends none ($got)" '[ "$got" = "3 start done " ]' ) 2>/dev/null &
 
 ( part warm

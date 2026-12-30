@@ -12,7 +12,7 @@ namespace UnitSportSwitzerland.Tests.Traffic;
 
 /// <summary>
 /// The parked aircraft beside the flights (#424): none is in the way of a stand with a jet bridge. Geneva's AN-124 was, on stand 19: no
-/// flight ever came to the five bridges of Terminal 1.
+/// flight ever came to the bridges of Terminal 1.
 /// </summary>
 public class ParkedAircraftTests(Xunit.Abstractions.ITestOutputHelper output)
 {
@@ -35,7 +35,7 @@ public class ParkedAircraftTests(Xunit.Abstractions.ITestOutputHelper output)
         return new AirportStand { Id = $"{site.Code}-{stand.Id}", Ref = stand.Ref, Use = use, E = e, N = n, Heading = stand.Heading + SwissGeodesy.GridConvergenceDeg(e, n) };
     }
 
-    /// <summary>With the real data of both: the flights of the recorded week use all five, and the AN-124 is still at the airport.</summary>
+    /// <summary>With the real data of both: the flights of the recorded week use all of them, and the AN-124 is still at the airport.</summary>
     [Fact]
     public void Geneva_flies_to_the_bridges_of_Terminal_1_with_its_AN124_there()
     {
@@ -62,12 +62,12 @@ public class ParkedAircraftTests(Xunit.Abstractions.ITestOutputHelper output)
         foreach (var s in stay.Where(s => s.Id != heavy.Id))
             Assert.False(AirportPlanner.Overlap(to.E, to.N, to.Heading, AirportPlanner.An124, s.E, s.N, s.Heading, AirportPlanner.SizeOf(s.Use)), s.Id);
 
-        var five = bridges.ByStand.Values.Where(b => b.Place.Terminal.Name == "Terminal 1").Select(b => b.Stand.Id).Order().ToList();
-        Assert.Equal(5, five.Count);
+        var at = bridges.ByStand.Values.Where(b => b.Place.Terminal.Name == "Terminal 1").Select(b => b.Stand.Id).Order().ToList();
+        Assert.Equal(9, at.Count);
         lib.SetSite(fac.Airport, fac.Zone, fac.Facilities);
         var book = lib.Book("LSGG", new FlightClock(FlightClockMode.Real, null, new DateOnly(2026, 12, 21), []))!;
         var week = book.Between(new DateTime(2026, 12, 21, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 28, 0, 0, 0, DateTimeKind.Utc));
-        foreach (string id in five)
+        foreach (string id in at)
         {
             int n = week.Count(f => f.Stand == id && f.Direction == FlightDirection.Arrival);
             output.WriteLine($"stand {id}: {n} arrivals in the recorded week");

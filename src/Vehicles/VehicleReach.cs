@@ -106,9 +106,9 @@ public static class VehicleReach
     /// <summary>
     /// Whether E from outside may take this vehicle (#384): always, but a walkable one (a bus, the
     /// steamer) only with <see cref="Core.GameSettings.BoardWalkableFromOutside"/> on; off, it is
-    /// walked aboard and driven from inside.
+    /// walked aboard and driven from inside. Never an airline's (#3344): one walks aboard, its crew flies it.
     /// </summary>
-    public static bool FromOutside(VehicleBody v) => Core.GameSettings.Current.BoardWalkableFromOutside || !v.Ride.DrivenFromInside;
+    public static bool FromOutside(VehicleBody v) => (Core.GameSettings.Current.BoardWalkableFromOutside || !v.Ride.DrivenFromInside) && !Airliner.IsAirports(v.Kind);
 
     /// <summary>The door of <paramref name="v"/> nearest <paramref name="point"/> if the player can reach it, or the whole machine when it has none.</summary>
     private static VehicleAim? At(FootPlayer player, VehicleBody v, Vector3 point)

@@ -157,6 +157,7 @@ verdict() {
   local code=$1 log=$2 res
   res=$(grep -a "RESULT" "$log" 2>/dev/null | tail -1)
   if [ "$code" = 124 ]; then echo TIMEOUT
+  elif [ "$code" = 75 ]; then echo NO-TURN   # its turn or the RAM never came: nothing was started
   elif [ -n "$res" ]; then
     if [[ $res == *FAIL* ]]; then echo FAIL
     elif [ "$code" = 0 ] || [ "$code" = 139 ]; then echo PASS

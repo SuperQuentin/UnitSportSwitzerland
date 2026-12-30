@@ -353,6 +353,7 @@ public static partial class TileRewriter
         var overheads = new List<SignalOverhead>();
         var gantryList = new List<SignGantry>();
         var records = new List<(int Arm, Vec2 At, double Stop)>();
+        var blockedBy = new Dictionary<int, string>();   // (#3395) what kept each approach's main pole off every spot it tried
         for (int k = 0; k < arms.Count; k++)
         {
             var ex = exterior[k];
@@ -400,6 +401,7 @@ public static partial class TileRewriter
                         ClearFoot(p, ex, a, P, q => { if (why(q) is { } b) blocks.Add(b); return false; });
                         string key = blocks.Count == 0 ? "no spot tried" : string.Join("+", blocks);
                         stats.MainPolesBlocked[key] = stats.MainPolesBlocked.GetValueOrDefault(key) + 1;
+                        blockedBy[k] = key;
                     }
                     continue;
                 }
@@ -635,6 +637,18 @@ public static partial class TileRewriter
         var record = new RoadSignal { X = centre[0], Y = centre[1], Z = centre[2], Stops = stops, Plan = plan, Poles = poles };
         record.Overheads.AddRange(overheads);
         record.Gantries.AddRange(gantryList);
+        // (#3395) never silently: an approach with a stop line and no car head facing it is named, with what kept its pole off
+        // (far side, #2223: the heads stand on the other arms' corners, FarSideHeads counts its own misses)
+        if (!farSide)
+            foreach (var (k, at, _) in records)
+            {
+                if (record.HasCarHead(k)) continue;
+                stats.ApproachesHeadless++;
+                string reason = blockedBy.TryGetValue(k, out var b) ? $"its main pole found no clear spot ({b}), nor any spot within {NearReach:F0} m"
+                    : exterior[k].Poles.Any(q => (q.Flags & SignalPoleFlags.Main) != 0) ? "its poles stand but none faces the drivers" : "no main pole planned";
+                Console.Error.WriteLine(FormattableString.Invariant(
+                    $"  [WARN] lights (#3395): node {jp.Node} at {jp.Centre.X:F1},{jp.Centre.Y:F1}: approach {k} (line at {at.X:F1},{at.Y:F1}, out at {arms[k].Heading * 180 / Math.PI:F0} deg) has no car head facing it: {reason}"));
+            }
         Get(signals, home).Add(record);
         short index = (short)(Get(signals, home).Count - 1);
         foreach (var (k, at, stop) in records)

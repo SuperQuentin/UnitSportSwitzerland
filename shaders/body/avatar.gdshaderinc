@@ -461,6 +461,10 @@ void fragment() {
         float glint = pow(max(dot(pn, normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 18.0);
         ALBEDO = base;
         EMISSION = vec3(0.10, 0.11, 0.14) * rim * 1.5 + vec3(0.62, 0.64, 0.70) * glint;
+    } else if (v_fx == 18) {
+        // a lamp in a vehicle's own mesh (Finish.Lamp): its colour as it is, by day and by night
+        ALBEDO = vec3(0.0);
+        EMISSION = base;
     } else if (v_fx >= 12 && v_fx <= 15) {
         vec3 p = v_pos;
         if (v_fx == 12) {
