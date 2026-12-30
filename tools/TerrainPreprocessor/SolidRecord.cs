@@ -139,6 +139,18 @@ public static class SolidRecord
         static int Year(GwrPoint p) => p.Year is > 1 ? p.Year.Value : OldBefore;
     }
 
+    /// <summary>
+    /// The dwellings under the solid's roof (#3305, <see cref="Building.Dwellings"/>): of every standing record of
+    /// <paramref name="near"/> there, whichever names the solid or speaks for it. A record beside the roof is a neighbour's.
+    /// </summary>
+    public static int DwellingsUnder(IReadOnlyList<double[]> rings, IReadOnlyList<GwrPoint> near)
+    {
+        int sum = 0;
+        foreach (var p in near)
+            if (p.Standing && p.Dwellings is > 0 and var d && RoofOver(rings, p.E, p.N) != null) sum += d;
+        return sum;
+    }
+
     private static BuildingKind Kind(GwrPoint p) => BuildingFormat.Classify(null, p.Gklas, p.Dwellings);
 
     /// <summary>A kind drawn without windows, or as a hall when it is large (no use named).</summary>

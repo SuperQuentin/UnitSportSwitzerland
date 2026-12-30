@@ -144,6 +144,6 @@ public static class BuildingAges
     public static Building Built(Building b, ushort year) => new()
     {
         Kind = b.Kind, Egid = b.Egid, YearBuilt = year, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles,
-        FloorLift = b.FloorLift, Shaft = b.Shaft,
+        FloorLift = b.FloorLift, Shaft = b.Shaft, Dwellings = b.Dwellings,
     };
 }

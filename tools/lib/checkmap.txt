@@ -767,7 +767,11 @@ src/Player/FootPlayer.Coaster quick --coastercheck --world fixture --chunks fixt
 src/World/Coasters       net    tools/coasternetcheck.sh
 src/Player/FootPlayer.Coaster net tools/coasternetcheck.sh
 src/World/Ropeways       net    tools/liftnetcheck.sh
+src/World/Ropeways       net    tools/liftnetcheck.sh drag
+# one player closes a lift from its control cabin: the rider arrives, the others and a late joiner see it stand (#3383)
+src/World/Ropeways       net    tools/liftruncheck.sh
 src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh
+src/Player/FootPlayer.Lift net   tools/liftnetcheck.sh drag
 src/Terrain/Fixture/FunCourse net tools/liftnetcheck.sh
 # the time of day (#452): two clients, B joining later with its own clock, agree on the server's hour
 src/World/DayNight       net    tools/clocknetcheck.sh
