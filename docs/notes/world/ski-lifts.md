@@ -165,7 +165,7 @@
   - **Built off the main thread**: one worker thread (`BuildScheduler`) works out the parts, the meshes and the cables, up to four pieces
     under way. It may not ask the terrain: `LiftGround` notes each height it lacks, the main thread answers, the station is worked out again
     until it asks nothing, so it is the one built on the true terrain (tested). The main thread makes nodes and shapes (shape owners, not a
-    node each) in small steps, at most 1.5 ms a frame, and puts one piece a frame in place; what it replaces stands until then. An origin shift
+    node each) in small steps, at most 1 ms a frame, and puts one piece a frame in place; what it replaces stands until then. An origin shift
     or a line let go drops what is under way. Before, a station took one frame of up to 57 to 85 ms.
   - **Order** (`LiftBuildQueue`): a station somebody is within 30 m of and that is not there yet goes before everything, also before what is under
     way; then each eye's nearest station and those within 100 m, then the rest by distance. When the lines are read again

@@ -20,7 +20,7 @@ public partial class LiftSolidProbe : Core.ChatProbe
     public static bool Requested => Core.CmdArgs.Has("--liftsolid");
 
     /// <summary>The most it may take at 60 and at 5 frames a second, s: some four times what it took (Dec 30 2026).</summary>
-    private static double Most => Fps > 0 && Fps < 20 ? 40 : 6;
+    private static double Most => Fps > 0 && Fps < 20 ? 12 : 6;
     private static int Fps => int.TryParse(Core.CmdArgs.Value("--liftsolidfps"), out int n) ? n : 0;
 
     public LiftSolidProbe(ItemController items) : base(items, "liftsolid") { }
