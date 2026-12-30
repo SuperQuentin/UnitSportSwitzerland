@@ -36,6 +36,8 @@ public static partial class TileRewriter
     public sealed class HalfStats
     {
         public int Pairs, PairsLit, Refused, Missed;
+        /// <summary>Pairs whose node ended in their core's merged junction, and pairs whose join was taken back (#3412 step 2).</summary>
+        public int Joined, TakenBack;
         /// <summary>
         /// What the dropped name rule (the same official street name on both halves) would have said: of the pairs, how many it
         /// confirms, contradicts or cannot judge (a name missing); of the near misses, how many it would have taken.
@@ -52,7 +54,7 @@ public static partial class TileRewriter
         {
             lock (this)
             {
-                Pairs += o.Pairs; PairsLit += o.PairsLit; Refused += o.Refused; Missed += o.Missed;
+                Pairs += o.Pairs; PairsLit += o.PairsLit; Refused += o.Refused; Missed += o.Missed; Joined += o.Joined; TakenBack += o.TakenBack;
                 NameSame += o.NameSame; NameDiffers += o.NameDiffers; NameUnknown += o.NameUnknown; MissNameSame += o.MissNameSame;
                 Under10 += o.Under10; Under20 += o.Under20; Under25 += o.Under25;
                 foreach (var (k, v) in o.ByClass) ByClass[k] = ByClass.GetValueOrDefault(k) + v;
@@ -63,8 +65,8 @@ public static partial class TileRewriter
         }
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"arriving halves outside their core (#3412, counted only): {Pairs:N0} ({PairsLit:N0} at lights; by class {Join(ByClass)}; " +
-            $"ending {Join(ByKind)}; {Under10:N0} under 10 m out, {Under20:N0} 10-20 m, {Under25:N0} 20-25 m; the name rule, not applied: " +
+            $"arriving halves outside their core (#3412): {Joined:N0} joined to it, {TakenBack:N0} taken back; found {Pairs:N0} ({PairsLit:N0} at lights; by class {Join(ByClass)}; " +
+            $"ending {Join(ByKind)}; {Under10:N0} under 10 m out, {Under20:N0} 10-20 m, {Under25:N0} 20-25 m; the name rule: " +
             $"{NameSame:N0} same name, {NameDiffers:N0} differing, {NameUnknown:N0} unnamed); {Refused:N0} near misses ({Join(RefusedWhy)}; " +
             $"{MissNameSame:N0} of them with the arm's name); {Missed:N0} arrivals within reach dropped before the pairing ({Join(MissedWhy)})");
 
