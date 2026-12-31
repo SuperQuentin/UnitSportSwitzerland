@@ -26,7 +26,7 @@ public enum BalloonRefusal
 
 /// <summary>What is known of the one a balloon would be tied to; the server fills it from what that body publishes.</summary>
 public readonly record struct BalloonFacts(bool Exists, bool Self, double Distance, bool Person, int Consent, bool InVehicle, bool Seated,
-    bool Aboard, bool Indoors, bool Downed, bool Swimming, bool Racing, bool InMatch, bool Busy, bool Up, double CooldownLeft);
+    bool Aboard, bool Indoors, bool Downed, bool Swimming, bool Racing, bool InMatch, bool Busy, bool Up, double CooldownLeft, float Speed = 0f);
 
 /// <summary>
 /// The sky balloon's rules (#3293), no engine in them: who may be tied to one, and the flight's curve. Docs:
@@ -37,6 +37,14 @@ public static class BalloonRules
     /// <summary>How near the player in front must be, and the server's allowance for what a body published a moment ago.</summary>
     public const float Reach = 2.5f;
     public const float ReachSlack = 1.5f;
+    /// <summary>
+    /// The one who uses it sees the other where they were: their own link there and back plus the drawing delay, while the
+    /// server measures with the newest state. So a moving target is allowed this long at its speed further, capped.
+    /// </summary>
+    public const float LagSeconds = 0.6f, LagCapM = 4f;
+
+    /// <summary>The furthest the server lets a balloon reach a target moving at <paramref name="speed"/> m/s.</summary>
+    public static double ServerReach(float speed) => Reach + ReachSlack + Math.Min(Math.Max(speed, 0f) * LagSeconds, LagCapM);
     /// <summary>Seconds before the same person can be tied again.</summary>
     public const double Cooldown = 60;
     /// <summary>Consent as a body publishes it: 0 not said yet, then these.</summary>
@@ -45,7 +53,7 @@ public static class BalloonRules
     public static BalloonRefusal Check(in BalloonFacts f)
     {
         if (!f.Exists) return BalloonRefusal.NoTarget;
-        if (!f.Self && !(f.Distance <= Reach + ReachSlack)) return BalloonRefusal.TooFar;
+        if (!f.Self && !(f.Distance <= ServerReach(f.Speed))) return BalloonRefusal.TooFar;
         if (!f.Person) return BalloonRefusal.NotAPerson;
         if (!f.Self && f.Consent != ConsentYes) return f.Consent == ConsentNo ? BalloonRefusal.NoConsent : BalloonRefusal.NotReady;
         if (f.InMatch) return BalloonRefusal.InMatch;

@@ -5,6 +5,10 @@
 - **Server decides** (`Balloons` at `World/Balloons`, offline the client): `ServeTie(requester, target)`, callable for
   and on bots; rules and cooldown (60 s per target) in the pure `BalloonRules` (`BalloonRulesTests`). A player's own
   machine is then ordered (`Order` -> `Took`): only it knows the roof overhead, the lift, the climb.
+- **Reach on the server** (`BalloonRules.ServerReach`): 4 m plus 0.6 s of the target's speed (at most 4 m more). The one
+  using it sees the other late (their link both ways plus the drawing delay), the server measures the newest state: a
+  target running at 5.8 m/s, seen 2.2 m off over 150 ms each way, stood 5.5 m off there and was refused `TooFar`. A
+  refusal is logged with distance and speed.
 - **Consent**: `GameSettings.BalloonOk` -> replicated `FootPlayer.BalloonConsent`, checked by the server, and again by
   the target's machine. Tying yourself always works.
 - **Flight** (`FootPlayer.Balloon.cs`): `Carrier` + `PoseHang`; 2 s filling, a yank, up to 40 m/s, 1000 m above the

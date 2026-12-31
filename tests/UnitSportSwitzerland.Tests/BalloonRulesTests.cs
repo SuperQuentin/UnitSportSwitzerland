@@ -39,6 +39,17 @@ public class BalloonRulesTests
         Assert.Equal(BalloonRefusal.None, BalloonRules.Check(Fine with { Self = true, Consent = BalloonRules.ConsentNo, Distance = 0 }));
 
     [Fact]
+    public void A_moving_one_seen_late_over_a_slow_link_is_still_in_reach()
+    {
+        float still = BalloonRules.Reach + BalloonRules.ReachSlack;
+        // running at 5 m/s, a 150 ms one-way link: there and back plus the drawing delay is some 2 m on
+        Assert.Equal(BalloonRefusal.None, BalloonRules.Check(Fine with { Distance = still + 2, Speed = 5 }));
+        Assert.Equal(BalloonRefusal.TooFar, BalloonRules.Check(Fine with { Distance = still + 2 }));
+        // a claimed huge speed does not reach across the map
+        Assert.Equal(BalloonRefusal.TooFar, BalloonRules.Check(Fine with { Distance = still + BalloonRules.LagCapM + 0.1, Speed = 1000 }));
+    }
+
+    [Fact]
     public void Each_refusal_says_why()
     {
         foreach (BalloonRefusal why in Enum.GetValues<BalloonRefusal>())

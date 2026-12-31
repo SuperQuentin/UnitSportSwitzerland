@@ -84,7 +84,8 @@ public partial class Balloons : Node
             Rounds.InRound(target) || Rounds.InRound(requester),
             to.FightPose != 0 || to.SchwingPose != 0 || to.AuraPose != 0 || to.PoseKind is FootPlayer.PoseHang or FootPlayer.PoseClimb or FootPlayer.PoseWallClimb && to.BalloonState == 0,
             to.BalloonState != 0 || _pending.ContainsKey(target),
-            _cooldowns.Left(target, GameClock.Now));
+            _cooldowns.Left(target, GameClock.Now),
+            self ? 0f : to.GlobalVelocity.Length());
     }
 
     /// <summary>
@@ -95,9 +96,11 @@ public partial class Balloons : Node
     {
         if (!Authority) return BalloonRefusal.NoAnswer;
         if (target == 0) target = requester;
-        var why = BalloonRules.Check(Facts(requester, target));
+        var facts = Facts(requester, target);
+        var why = BalloonRules.Check(facts);
         if (why != BalloonRefusal.None)
         {
+            GD.Print($"[balloon] {requester} on {target}: refused, {why} ({facts.Distance:F1} m, {facts.Speed:F1} m/s)");
             Reply(requester, why, requester == target);
             return why;
         }
