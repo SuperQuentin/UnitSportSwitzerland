@@ -42,13 +42,13 @@ public partial class TerrainScanner : Node3D
     public double BuildMs { get; private set; }
     public double WorstMs { get; private set; }
     public int Frames { get; private set; }
-    /// <summary>Of the first frame's cost, the list of points alone (ms).</summary>
-    public double StartMs { get; private set; }
     public double FirstMs { get; private set; }
     public double Age => GameClock.Now - _born;
 
     private IWorldGround _ground = null!;
-    private List<ScanPoint> _points = null!;
+    // worked out on a worker: null until the first build frame takes them
+    private List<ScanPoint>? _points;
+    private Task<List<ScanPoint>> _listed = null!;
     private int _next;
     private double _born, _e, _n;
     private Vector3 _east, _north;
@@ -58,7 +58,7 @@ public partial class TerrainScanner : Node3D
     private MultiMesh _multi = null!;
     // what was placed, in the node's frame: the check reads it (a headless MultiMesh keeps no instance data)
     private (Vector3 At, ScanClass Kind)[] _placed = null!;
-    private ShaderMaterial _marks = null!, _ring = null!;
+    private ShaderMaterial? _marks, _ring;
 
     private static Shader? _markShader, _ringShader;
     private static SfxBank? _bank;
@@ -137,10 +137,8 @@ public partial class TerrainScanner : Node3D
         _east = east / 100f;
         _north = north / 100f;
 
-        _points = TerrainScan.Points(_e, _n);
-        StartMs = clock.Elapsed.TotalMilliseconds;
-        // each point may get a second mark, on a deck over it
-        Assemble(_points.Count * 2);
+        double lvE = _e, lvN = _n;
+        _listed = Task.Run(() => TerrainScan.Points(lvE, lvN));
         Spent(clock);
         FirstMs = BuildMs;
     }
@@ -187,9 +185,9 @@ public partial class TerrainScanner : Node3D
             Drop();
             return;
         }
-        _marks.SetShaderParameter(AgeParam, (float)age);
-        _ring.SetShaderParameter(AgeParam, (float)age);
         if (!Built) Build();
+        _marks?.SetShaderParameter(AgeParam, (float)age);
+        _ring?.SetShaderParameter(AgeParam, (float)age);
     }
 
     private void Drop()
@@ -210,7 +208,14 @@ public partial class TerrainScanner : Node3D
 
     private void Build()
     {
+        if (!_listed.IsCompleted) return;
         var clock = Stopwatch.StartNew();
+        if (_points == null)
+        {
+            _points = _listed.Result;
+            // each point may get a second mark, on a deck over it
+            Assemble(_points.Count * 2);
+        }
         var frame = GlobalTransform;
         var back = frame.AffineInverse();
         _space = GetWorld3D().DirectSpaceState;
@@ -221,7 +226,7 @@ public partial class TerrainScanner : Node3D
         Spent(clock);
         if (Built)
             GD.Print(FormattableString.Invariant(
-                $"[scan] peer {Peer}: {Marks} marks (easy {Counts[0]}, steep {Counts[1]}, too steep {Counts[2]}, water {Counts[3]}, crevasse {Counts[4]}) in {BuildMs:F1} ms over {Frames} frames, worst {WorstMs:F2} ms (first frame {FirstMs:F2}, of it the points {StartMs:F2})"));
+                $"[scan] peer {Peer}: {Marks} marks (easy {Counts[0]}, steep {Counts[1]}, too steep {Counts[2]}, water {Counts[3]}, crevasse {Counts[4]}) in {BuildMs:F1} ms over {Frames} frames, worst {WorstMs:F2} ms (first frame {FirstMs:F2})"));
     }
 
     private void Place(in ScanPoint point, in Transform3D frame, in Transform3D back)

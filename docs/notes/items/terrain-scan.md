@@ -30,7 +30,7 @@ The limits are the walk's own constants, never copies: `Player/WalkRules` (read 
   cap), flat and earth worlds alike. So only where this client has collision (near its own player): a distant peer's pulse
   marks the ground only. `RoadSurfaces` (#3280) answers in plan, without a deck's height, so it is not used.
 - **First pulse:** `TerrainScanner.Warm` (world load) makes one scanner and its resources on the main thread (the node class
-  cost 3 to 13 ms, the materials 6 ms on first use) and JITs the pulse's methods on a worker. Before: worst frame 5 to
+  cost 3 to 13 ms, the materials 6 ms on first use) and JITs the pulse's methods on a worker; the lattice is listed on a worker too (1.4 to 2.4 ms on first use). Before: worst frame 5 to
   50 ms; after: about as a later pulse.
 - Same unshaded look in every style.
 
