@@ -25,8 +25,13 @@ The limits are the walk's own constants, never copies: `Player/WalkRules` (read 
   drawn, bridges included, with no mesh to build.
 - Built once, nearest first, at most 1 ms a frame (`[scan]` log line: total, frames, worst). Well ahead of the ring.
 - A child of `ItemEvents` (plain Node), so an origin shift carries it; heights are asked in the scanner's own frame.
-- **Marks are on the terrain grid** (roads are blended into it). A bridge deck has no cheap height query, so marks lie
-  under a bridge, on the ground there; only the ring runs over the deck. Buildings and trees hide the marks under them.
+- **Bridge decks** get their own marks over the ground's (which the deck hides from above): a ray down on the collision
+  (`TerrainScanner.Deck`; ground and road bodies, up-facing, 0.6 m over ground or water, two side probes so no pole or wall
+  cap), flat and earth worlds alike. So only where this client has collision (near its own player): a distant peer's pulse
+  marks the ground only. `RoadSurfaces` (#3280) answers in plan, without a deck's height, so it is not used.
+- **First pulse:** `TerrainScanner.Warm` (world load) makes one scanner and its resources on the main thread (the node class
+  cost 3 to 13 ms, the materials 6 ms on first use) and JITs the pulse's methods on a worker. Before: worst frame 5 to
+  50 ms; after: about as a later pulse.
 - Same unshaded look in every style.
 
 ## Network
@@ -38,4 +43,4 @@ than half the recharge are ignored; at most 4 on screen, one per peer.
 ## Checks
 
 `--scancheck --chunks fixture:scan --systems ui,terrain,physics,adventure` (quick), `tools/scannetcheck.sh` (net).
-`--scancheck shots` windowed on any ground: `test_output/scan_{ring,marks,above,close}.png`. Fixture: `Fixture/FixtureScan.cs`.
+`--scancheck shots` windowed on any ground: `test_output/scan_{ring,marks,above,close,bridge}.png` (bridge where a deck was marked). Fixture: `Fixture/FixtureScan.cs` (it has a bridge).

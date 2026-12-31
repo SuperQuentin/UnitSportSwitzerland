@@ -92,6 +92,9 @@ public sealed class FixtureCourse
     /// <summary>A road's own width (m), by its index in <see cref="Roads"/>; the others are their class's default.</summary>
     public Dictionary<int, float> RoadWidths { get; } = new();
 
+    /// <summary>The roads that are bridge decks (#3292), by their index in <see cref="Roads"/>.</summary>
+    public HashSet<int> Bridges { get; } = new();
+
     /// <summary>
     /// A venue standing in a block (#1396): its kind, a point inside the block, metres from the start. The source makes
     /// them the venue list (<c>Interiors.Venues.Override</c>), so the block is that bowling centre, cinema or café.

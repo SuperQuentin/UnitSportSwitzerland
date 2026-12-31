@@ -85,12 +85,23 @@ public partial class TerrainScanCheck : ChatProbe
         };
         var seen = new int[zones.Length];
         var right = new int[zones.Length];
-        int offGround = 0, strips = 0, stripsOnGlacier = 0;
+        int offGround = 0, strips = 0, stripsOnGlacier = 0, onDeck = 0, deckRight = 0, under = 0;
         for (int i = 0; i < scan.Marks; i++)
         {
             var (at, kind) = scan.Mark(i);
             var (e, n) = origin.ToLv95(at);
             double x = e - e0, y = n - n0;
+            float floor = me.Terrain!.TryGetWater(at, out float still, out _) && me.Terrain.TryGetHeight(at, out float bed) && still > bed
+                ? still : me.Terrain.TryGetHeight(at, out float h) ? h : at.Y;
+            // the fixture's bridge: its own marks on the deck, the ground's under it
+            bool overBridge = x > Terrain.Fixture.Scan.BridgeFrom - 1 && x < Terrain.Fixture.Scan.BridgeTo + 1 && Math.Abs(y - Terrain.Fixture.Scan.BridgeNorth) < 4;
+            if (overBridge && at.Y - floor > 1f)
+            {
+                onDeck++;
+                if (overBridge && kind == ScanClass.Easy && Math.Abs(at.Y - floor - Terrain.Fixture.Scan.BridgeUp) < 0.6) deckRight++;
+                continue;
+            }
+            if (overBridge && kind == ScanClass.Easy) under++;
             for (int z = 0; z < zones.Length; z++)
                 if (zones[z].In(x, y)) { seen[z]++; if (kind == zones[z].Kind) right[z]++; }
             if (kind == ScanClass.Crevasse)
@@ -98,15 +109,16 @@ public partial class TerrainScanCheck : ChatProbe
                 strips++;
                 if (Math.Abs(y) > Terrain.Fixture.Scan.GlacierFrom - 2 && Crevasses.At(e, n)) stripsOnGlacier++;
             }
-            float under = me.Terrain!.TryGetWater(at, out float still, out _) && me.Terrain.TryGetHeight(at, out float bed) && still > bed
-                ? still : me.Terrain.TryGetHeight(at, out float h) ? h : at.Y;
             // lifted along the normal: on a slope the height straight under it is off by the slope times the lift
-            if (Mathf.Abs(at.Y - under) > 0.2f) offGround++;
+            if (Mathf.Abs(at.Y - floor) > 0.2f) offGround++;
         }
         for (int z = 0; z < zones.Length; z++)
             Expect(seen[z] > 0 && right[z] == seen[z], $"{zones[z].Name}: marked {zones[z].Kind} ({right[z]}/{seen[z]})");
         Expect(strips > 0 && stripsOnGlacier == strips, $"hidden crevasse strips light up, on the glacier ({stripsOnGlacier}/{strips})");
         Expect(offGround <= scan.Marks / 100, $"the marks lie on the drawn ground ({offGround} of {scan.Marks} off it)");
+
+        Expect(onDeck > 20 && deckRight == onDeck && scan.Decks == onDeck, $"the bridge's deck is marked easy ({deckRight}/{onDeck} on it, {scan.Decks} counted)");
+        Expect(under > 20, $"and the ground under the bridge keeps its marks ({under})");
 
         // the recharge over: again, with the crevasses off
         Expect(await Until(() => _items.ScanWait <= 0, 10), "ready again after the recharge");
@@ -157,6 +169,23 @@ public partial class TerrainScanCheck : ChatProbe
         over.LookAt(me.GlobalPosition - back * 12f);
         await Seconds(0.3);
         GD.Print($"{Log} {Shot("close")}");
+        if (scan.Decks > 0 && TerrainScanner.Live.Contains(scan))
+        {
+            // the highest mark is on a deck or a slope: the deck's marks are those well over the ground
+            var sum = Vector3.Zero;
+            int n = 0;
+            for (int i = 0; i < scan.Marks; i++)
+            {
+                var (at, _) = scan.Mark(i);
+                if (me.Terrain!.TryGetHeight(at, out float h) && at.Y - h > 1f) { sum += at; n++; }
+            }
+            var deck = sum / Math.Max(1, n);
+            var away = (me.GlobalPosition - deck) with { Y = 0 };
+            over.GlobalPosition = deck + away.Normalized() * 14f + away.Normalized().Cross(Vector3.Up) * 12f + Vector3.Up * 8f;
+            over.LookAt(deck + Vector3.Down * 2f);
+            await Seconds(0.3);
+            GD.Print($"{Log} {Shot("bridge")}");
+        }
         GD.Print(FormattableString.Invariant($"{Log} build: {scan.Marks} marks (easy {scan.Counts[0]}, steep {scan.Counts[1]}, too steep {scan.Counts[2]}, water {scan.Counts[3]}, crevasse {scan.Counts[4]}), {scan.BuildMs:F1} ms over {scan.Frames} frames, worst {scan.WorstMs:F2} ms"));
     }
 }

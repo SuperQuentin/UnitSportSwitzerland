@@ -20,14 +20,23 @@ public static class Scan
     public const double FaceX = 10, FaceH = 25, SteepFrom = 4, SteepTo = 28, SteepDeg = 45, WallDeg = 62;
     public const double PondX = -25, PondR = 14, PondDepth = 3, GlacierFrom = 34;
 
-    public static FixtureCourse Create() => new()
+    /// <summary>A bridge deck over flat ground, west of the start: its two ends (m east), its line (m north) and its height over the flat.</summary>
+    public const double BridgeFrom = -46, BridgeTo = -10, BridgeNorth = -22, BridgeUp = 4;
+
+    public static FixtureCourse Create()
     {
-        Name = "scan",
-        Terrain = Ground,
-        Water = Water,
-        Cover = Cover,
-        Extent = (-160, -160, 160, 160),
-    };
+        var course = new FixtureCourse
+        {
+            Name = "scan",
+            Terrain = Ground,
+            Water = Water,
+            Cover = Cover,
+            Extent = (-160, -160, 160, 160),
+        };
+        course.Bridges.Add(course.Roads.Count);
+        return course.Road(RoadClass.Road, Enumerable.Range(0, (int)((BridgeTo - BridgeFrom) / 4) + 1)
+            .Select(i => (BridgeFrom + i * 4, BridgeNorth, Flat + BridgeUp)).ToList());
+    }
 
     public static double Ground(double x, double y)
     {
