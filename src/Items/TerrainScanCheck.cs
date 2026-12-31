@@ -176,8 +176,8 @@ public partial class TerrainScanCheck : ChatProbe
             int n = 0;
             for (int i = 0; i < scan.Marks; i++)
             {
-                var (at, _) = scan.Mark(i);
-                if (me.Terrain!.TryGetHeight(at, out float h) && at.Y - h > 1f) { sum += at; n++; }
+                var (at, kind) = scan.Mark(i);
+                if (kind != ScanClass.DeepWater && me.Terrain!.TryGetHeight(at, out float h) && at.Y - h > 1f) { sum += at; n++; }
             }
             var deck = sum / Math.Max(1, n);
             var away = (me.GlobalPosition - deck) with { Y = 0 };
