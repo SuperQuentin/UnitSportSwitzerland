@@ -8,7 +8,7 @@
 - Cells of 12 m around the camera, a `MultiMesh` each. The ground is read on the main thread, one cell a frame; a worker places the
   tufts and packs the buffer. Nothing is rebuilt or allocated while cells stand; the wind is in `shaders/real_grass`.
 - What grows where is one table, `GroundScatter.GrowthOf(cover, altitude)`: thickness, height, flowers, stones.
-- `Terrain/GroundMask` (half-metre grid a tile, from the road and building tiles) keeps it off roads, rails and houses; water, pits
+- `Terrain/GroundMask` (half-metre grid a tile, from the road, building and ski slope tiles) keeps it off roads, rails, houses and the slopes' snow (white all year, #3406); water, pits
   and slopes past ~50 degrees are left out by the ground's own answers.
 - Colour from `common/real_land`, as the ground under it. Shapes: `Terrain/GrassShapes` (model viewer, category Terrain).
 - Options: Settings > Video > Realistic graphics (`realistic-options`), "Grass thickness" and "Grass distance" (`GrassDensity`, `GrassReachM`; `--grass 0..1`). Realistic- has

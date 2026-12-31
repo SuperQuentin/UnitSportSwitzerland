@@ -19,6 +19,8 @@ public partial class InteriorManager
     public Interaction? Interacting(FootPlayer p, out Outranking outranks)
     {
         outranks = Outranking.ItemAndVehicle;
+        // a lift's control cabin (#3383), before boarding at its station
+        if (World.Ropeways.LiftControls.InteractionFor(p) is { } controls) return controls;
         // a ski lift's bottom station (#912), then a Battle Royale crate at your feet (#194), as E takes them first
         if (p.LiftStationInteraction() is { } lift) return lift;
         if (p.CoasterInteraction() is { } coaster) return coaster;   // its platform (#2585), as E takes it

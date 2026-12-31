@@ -14,7 +14,7 @@ namespace UnitSport.Terrain.Fixture;
 /// <item>west: the race track (an oval of <see cref="TrackWidth"/> m, pit cars on its north side) with a kart loop in its infield;</item>
 /// <item>all round: the grand circuit (<see cref="CircuitCorners"/>), about 9 km of chicanes, esses, a sweeper, crests and a dip, its grid on the south straight;</item>
 /// <item>north: a runway with small planes and a helicopter on its apron; the air rings (<see cref="Rings"/>) start over it;</item>
-/// <item>north-west: the snow hill, a groomed slope, a T-bar and a chairlift;</item>
+/// <item>north-west: the snow hill, a groomed slope, a T-bar, a chairlift and a gondola;</item>
 /// <item>north-east: the neon arena (<see cref="Arena"/>), its stage always playing;</item>
 /// <item>east: the PvP block (<see cref="PvpBox"/>), the only place weapons hurt;</item>
 /// <item>south-east: the stunt park (kickers, a gap jump, a half-pipe, a bowl);</item>
@@ -43,6 +43,14 @@ public static class FunCourse
     public const double LiftX = -545;
     /// <summary>The chairlift up the hill's west edge (#1609: <c>tools/liftnetcheck.sh</c> rides it): its bottom station, course metres.</summary>
     public const double ChairX = HillX0 + 15, ChairY0 = SlopeY0 - 15, ChairY1 = SlopeY1 + 25;
+
+    /// <summary>
+    /// The gondola from the flat beside the hill to its plateau (#2341: <c>tools/cabinnetcheck.sh</c> rides it): its ends, course
+    /// metres. The ground is level at both and its cabins' floors pass at the ground's height, so one walks in with no station.
+    /// </summary>
+    public static readonly (double X, double Y) GondolaFoot = (-440, 215), GondolaTop = (-590, 700);
+    /// <summary>A gondola's floor below its cable (<c>RopewayLine.Hang</c>), m.</summary>
+    public const double GondolaHang = 3.2;
 
     // ---- the lake ----
     public const double LakeX = -690, LakeY = -720, LakeR = 220, BeachM = 45;
@@ -128,6 +136,7 @@ public static class FunCourse
         // the T-bar up the slope's east edge, valley station at the foot, mountain station on the plateau
         c.Road(RoadClass.SkiLift, [(LiftX, SlopeY0 - 15, Ground(LiftX, SlopeY0 - 15)), (LiftX, SlopeY1 + 25, Ground(LiftX, SlopeY1 + 25))]);
         c.Road(RoadClass.Chairlift, Chairlift());
+        c.Road(RoadClass.Cableway, Gondola());
         // a jetty off the beach for the boats
         c.Jetties.Add([(LakeX + LakeR + 20, LakeY + 60, Level + 0.4), (LakeX + LakeR - 70, LakeY + 60, Level + 0.4)]);
         return c;
@@ -145,6 +154,19 @@ public static class FunCourse
         {
             double y = ChairY0 + (ChairY1 - ChairY0) * i / Steps;
             pts.Add((ChairX, y, Ground(ChairX, y) + (i == 0 || i == Steps ? 3 : 9)));
+        }
+        return pts;
+    }
+
+    /// <summary>The gondola's cable: a cabin's hang over the ground at its ends, 14 m between them, a point every 42 m.</summary>
+    private static List<(double X, double Y, double Z)> Gondola()
+    {
+        var pts = new List<(double X, double Y, double Z)>();
+        const int Steps = 12;
+        for (int i = 0; i <= Steps; i++)
+        {
+            double x = GondolaFoot.X + (GondolaTop.X - GondolaFoot.X) * i / Steps, y = GondolaFoot.Y + (GondolaTop.Y - GondolaFoot.Y) * i / Steps;
+            pts.Add((x, y, Ground(x, y) + (i == 0 || i == Steps ? GondolaHang : 14)));
         }
         return pts;
     }

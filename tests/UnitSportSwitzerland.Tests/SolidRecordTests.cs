@@ -109,4 +109,18 @@ public class SolidRecordTests
         SolidRecord.OldestUnder(Row, [newer with { Area = null }, dated with { Area = null }], Periods, out share);
         Assert.Equal(0.5, share, 3);
     }
+
+    [Fact]
+    public void The_dwellings_are_those_of_every_standing_record_under_the_roof()
+    {
+        // #3305: a block of 25 flats and a small house in one solid, filed under the garage; not the house beside it, nor one that is gone
+        List<double[]> row = [.. Box(0, 0, 60, 12, 400, 415)];
+        var garage = new GwrPoint(1, 30, 6, 1242, null, null, null, 60);
+        var flats = new GwrPoint(2, 10, 6, 1122, 1960, 5, 25, 300);
+        var house = new GwrPoint(3, 50, 6, 1110, 1900, 2, 1, 80);
+        var beside = new GwrPoint(4, 30, 13, 1110, 1900, 2, 4, 80);
+        var gone = new GwrPoint(5, 40, 6, 1110, 1800, 2, 3, 80, Standing: false);
+        Assert.Equal(26, SolidRecord.DwellingsUnder(row, [garage, flats, house, beside, gone]));
+        Assert.Equal(0, SolidRecord.DwellingsUnder(row, [garage, beside]));
+    }
 }

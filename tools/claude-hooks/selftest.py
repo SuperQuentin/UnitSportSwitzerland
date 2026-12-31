@@ -20,6 +20,9 @@ REFUSED = [
     "until [ -f x ]; do sleep 60; done",
     "bash -c 'sleep 45'",
     "python -c 'import time; time.sleep(120)'",
+    "cd x && dotnet test --no-build tests/UnitSportSwitzerland.Tests --filter A 2>&1 | tail -5",
+    "timeout 900 dotnet test",
+    "DOTNET_X=1 dotnet.exe test tests/MapCore.Tests",
 ]
 ALLOWED = [
     "sleep 5; tail log",
@@ -31,10 +34,32 @@ ALLOWED = [
     "git commit -m \"$(cat <<'EOF'\nfix: no more\nsleep 100\nEOF\n)\"",
     "grep -rn 'sleep 100' tools",
     "echo sleep 100",
+    "bash tools/unit.sh --filter A",
+    "bash tools/build.sh -- dotnet test tests/UnitSportSwitzerland.Tests",
+    "guard_run 600 a.log dotnet test --no-build",
+    "grep -rn 'dotnet test' docs",
+    "dotnet test --list-tests",
+    "A_ONLY=x TESTS_QUEUE=0 dotnet test --no-build",
 ]
 POWERSHELL = [("Start-Sleep 120", True), ("Start-Sleep -Seconds 60; Get-Content log", True), ("start-sleep -s 45", True),
               ("foreach ($i in 1..3) { Start-Sleep -Milliseconds 40000 }", True),
-              ("Start-Sleep -Milliseconds 500", False), ("git commit -m 'Start-Sleep 100'", False)]
+              ("Start-Sleep -Milliseconds 500", False), ("git commit -m 'Start-Sleep 100'", False),
+              ("dotnet test --no-build", True), ("bash tools/unit.sh", False)]
+LEAKS = [   # in the background too
+    "until [ -f x ]; do read -t 5 < <(tail -f /dev/null); done",
+    "for i in $(seq 1 110); do grep -q x log && break; read -t 5 < <(tail -f /dev/null) ; done; cat log",
+    "while :; do read -t 15 < <(tail -f /dev/null) || true; done",
+    "tail -f /dev/null &",
+    "bash -c 'tail -F /dev/null'",
+]
+NO_LEAKS = [
+    "tail --pid=$$ -f /dev/null",
+    "timeout 10 tail -f /dev/null",
+    "tail -n 5 log 2>/dev/null",
+    "tail -f log > /dev/null",
+    "git grep -n 'tail -f /dev/null'",
+    'git commit -m "no more tail -f /dev/null"',
+]
 
 failed = []
 
@@ -54,7 +79,9 @@ def refused(command, tool="Bash", **extra):
 
 cases = [(c, "Bash", {}, True) for c in REFUSED] + [(c, "Bash", {}, False) for c in ALLOWED]
 cases += [(c, "PowerShell", {}, want) for c, want in POWERSHELL]
-cases += [("sleep 178", "Bash", {"run_in_background": True}, False), (None, "Bash", {}, False)]
+cases += [("sleep 178", "Bash", {"run_in_background": True}, False), ("dotnet test", "Bash", {"run_in_background": True}, True), (None, "Bash", {}, False)]
+cases += [(c, "Bash", {"run_in_background": b}, True) for c in LEAKS for b in (False, True)]
+cases += [(c, "Bash", {}, False) for c in NO_LEAKS]
 with ThreadPoolExecutor(8) as pool:
     for (c, *_), ok in zip(cases, pool.map(lambda k: refused(k[0], k[1], **k[2]) == k[3], cases)):
         check(c, ok)

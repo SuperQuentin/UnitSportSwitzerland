@@ -55,6 +55,32 @@ public sealed partial class TerminalPlace
     /// <summary>How far to the left of the nose a gate's door is wanted when its bridge is not mapped, m.</summary>
     private const double BridgeSide = 14;
 
+    /// <summary>The nearest wall before the nose wheel a link still goes round the nose from; and how near beside the body a door has no room for the shortest bridge, m.</summary>
+    private const double TightNose = 9.5, TightSide = 10.6;
+
+    /// <summary>
+    /// Where the gate's door is wanted for a bridge nobody drew: off the aircraft's left, by its nose (#424). But where the building comes out between two
+    /// aircraft and the gate is in that stub, too near beside the body for the shortest bridge, it is wanted in the wall before the nose (#3346).
+    /// </summary>
+    private static SitePoint BridgeDoor(SiteStand s, SitePoint gate, SiteTerminal t)
+    {
+        SitePoint ahead = SitePoint.Dir(s.Heading), left = SitePoint.Dir(s.Heading - 90), d = gate - s.At;
+        double before = SiteGeometry.Dot(d, ahead), aside = SiteGeometry.Dot(d, left);
+        SitePoint usual = s.At + left * BridgeSide;
+        if (aside is < 2 or > TightSide || before > TightNose) return usual;
+        double wall = double.MaxValue;
+        var ring = t.Outline.Outer;
+        for (int i = 0; i < ring.Count; i++)
+        {
+            SitePoint a = ring[i] - s.At, b = ring[(i + 1) % ring.Count] - s.At;
+            double l0 = SiteGeometry.Dot(a, left), l1 = SiteGeometry.Dot(b, left);
+            if (l0 > 0 == l1 > 0) continue;
+            double f = SiteGeometry.Dot(a, ahead) + (SiteGeometry.Dot(b, ahead) - SiteGeometry.Dot(a, ahead)) * l0 / (l0 - l1);
+            if (f > TightNose && f < wall) wall = f;
+        }
+        return wall < 60 ? s.At + ahead * wall : usual;
+    }
+
     private static Vector2 In(EnuFrame frame, AirportSite site, SitePoint p)
     {
         var (x, _, z) = frame.ToLocal(site.ToGeo(p).ToEcef());
@@ -93,7 +119,7 @@ public sealed partial class TerminalPlace
                 var bridge = site.JetBridges.FirstOrDefault(b => b.Stand == s.Id);
                 // a bridge nobody drew leaves the building where it would reach the door: off the aircraft's left, by its nose (#424)
                 var door = !contact ? s.At : bridge == null ? gate?.At ?? s.At
-                    : bridge.Line.Count > 1 ? bridge.Root : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
+                    : bridge.Line.Count > 1 ? bridge.Root : gate != null ? BridgeDoor(s, gate.At, t) : s.At + SitePoint.Dir(s.Heading - 90) * BridgeSide;
                 served.Add(new TerminalStand(s.Id, P(door), Seats(s.Size), contact, buses.TryGetValue(s.Id, out string? bus) ? bus : GateName(site, s), Second: sector.Contains(s.Id), Walked: contact && bridge == null));
             }
             // the ground round its walls as every terminal's street leaves it, its neighbours' too
@@ -196,11 +222,12 @@ public sealed partial class TerminalPlace
     /// Whether nobody would ever be in a building the map calls a terminal (#3171): no street, no aircraft and no gate at it, no tower one goes up from
     /// inside, and on nobody's way. It stays the ordinary building it is, as one without room does; a furnished hall without a door would be seen through the glass only.
     /// </summary>
-    private static bool Idle(AirportSite site, SiteTerminal t, List<SiteTerminal> known) => KerbOf(site, t) == null && !OnTheWay(t, known)
+    private static bool Idle(AirportSite site, SiteTerminal t, List<SiteTerminal> known) => KerbOf(site, t) == null && !OnTheWay(site, t, known)
         && !site.Stands.Any(s => s.Terminal == t.Id && s.Use == ApronUse.Passenger) && !site.Gates.Any(g => g.Terminal == t.Id)
         && !site.Buildings.Any(b => TerminalTowers.In(t, b));
 
-    private static bool OnTheWay(SiteTerminal t, List<SiteTerminal> known) => Math.Abs(Area(t.Outline.Outer)) >= Hub && known.Count(o => o != t && Apart(o, t) < Touching) >= 2;
+    private static bool OnTheWay(AirportSite site, SiteTerminal t, List<SiteTerminal> known) =>
+        (Math.Abs(Area(t.Outline.Outer)) >= Hub || site.Buildings.Any(b => TerminalTowers.In(t, b))) && known.Count(o => o != t && Apart(o, t) < Touching) >= 2;
 
     /// <summary>
     /// The terminals people come to by road and on foot: those with a street and a check-in, no pier and no hut (#2999). Every one with a street
@@ -307,7 +334,8 @@ public sealed partial class TerminalPlace
 
     /// <summary>
     /// A dock without a stand of its own is on the way when it is this large, square metres, and lies between the others, at two of
-    /// them at least: a hall of shops. One by itself (a terminal of former times, open for a season) is an ordinary building (<see cref="Idle"/>).
+    /// them at least: a hall of shops. One by itself (a terminal of former times, open for a season) is an ordinary building (<see cref="Idle"/>), and so
+    /// is a small one; but one with a control tower in it is planned however small, and a hall nobody can come to is none (#3337).
     /// </summary>
     private const double Hub = 2500;
     /// <summary>Two buildings this near are one to who walks through them, metres.</summary>
@@ -344,7 +372,7 @@ public sealed partial class TerminalPlace
         float Load(string terminal) => its[terminal].Sum(s => (float)Seats(s.Size));
         var load = large.ToDictionary(m => m.Id, m => Load(m.Id), StringComparer.Ordinal);
         var docks = new List<(SiteTerminal Dock, SiteTerminal Main)>();
-        foreach (var (d, near) in known.Except(mains).Where(d => its.Contains(d.Id) || OnTheWay(d, known))
+        foreach (var (d, near) in known.Except(mains).Where(d => its.Contains(d.Id) || OnTheWay(site, d, known))
             .Select(d => (Dock: d, Near: large.OrderBy(m => Apart(m, d)).ThenBy(m => m.Id, StringComparer.Ordinal).First()))
             .OrderBy(d => Apart(d.Near, d.Dock) > TerminalNorms.FarDock).ThenByDescending(d => Load(d.Dock.Id)).ThenBy(d => d.Dock.Id, StringComparer.Ordinal))
         {

@@ -5,13 +5,15 @@ using UnitSport.Terrain.Format;
 
 namespace UnitSport.Farming;
 
-/// <summary>The two Swiss breeds the herds are drawn as.</summary>
+/// <summary>The breeds the herds are drawn as: two Swiss ones, and Ontario's (#3336, <see cref="HerdPlan.BreedAbroad"/>).</summary>
 public enum CowBreed : byte
 {
     /// <summary>Braunvieh: grey-brown all over, a pale muzzle, dark hooves.</summary>
     Brown = 0,
     /// <summary>Simmental: red-brown patches on white, a white head.</summary>
     Simmental = 1,
+    /// <summary>Holstein: black patches on white, a black head with a white blaze, polled, a yellow ear tag each side, no bell.</summary>
+    Holstein = 2,
 }
 
 /// <summary>
@@ -44,8 +46,22 @@ public static class HerdPlan
     public const float Spread = 28f;
     public const int MaxSpots = 32, MinSpots = 6;
 
-    /// <summary>The herds of one tile, in field order. An empty tile gives none.</summary>
-    public static List<Herd> For(FieldTile tile)
+    /// <summary>Centres tried for a herd before its field is left without it (roads and buildings cut the first ones off).</summary>
+    private const int Centres = 6;
+
+    /// <summary>
+    /// The herds of an LV95 tile (worker thread): on its farm fields when it has any, else on its open country, clear of its
+    /// roads and buildings either way (#3279). What the game and the Versteckis ground both plan with, so they agree.
+    /// </summary>
+    public static List<Herd> OnTile(TileId id, FieldTile? fields, byte[]? cover, BuildingTile? buildings, RoadTile? roads, ChunkGrid? grid)
+    {
+        if (fields != null) return For(fields, new HerdGround(roads, buildings, cover));
+        return cover == null ? [] : FromLand(id, cover, buildings, roads, grid, new HerdGround(roads, buildings, cover, countryOnly: true));
+    }
+
+    /// <summary>The herds of one tile's farm fields, in field order; with <paramref name="ground"/>, only where it is free. An empty tile gives none.</summary>
+    /// <param name="only">The breed of every herd here (<see cref="BreedAbroad"/>); null: the two Swiss ones, by the field.</param>
+    public static List<Herd> For(FieldTile tile, HerdGround? ground = null, CowBreed? only = null)
     {
         var herds = new List<Herd>();
         int fields = tile.Crops.Length;
@@ -63,21 +79,27 @@ public static class HerdPlan
         {
             if (cellsOf[f] is not { Count: >= MinCells } cells) continue;
             ushort own = (ushort)(f + 1);
-            var inner = cells.Where(c => Inside(owner, c, own)).ToList();
+            var inner = cells.Where(c => Inside(owner, c, own) && FreeCell(ground, c)).ToList();
             if (inner.Count < MinSpots) continue;
             int count = Math.Clamp(cells.Count / CellsPerHerd, 1, MaxHerds);
             uint fid = tile.FieldIds[f];
             for (int h = 0; h < count; h++)
             {
                 uint seed = Hash(fid, (uint)h, 0x48E7);
-                int centre = inner[(int)(seed % (uint)inner.Count)];
-                var (ce, cn) = FieldFormat.CellCentre(centre);
                 var near = new List<Vector2>();
-                foreach (int c in inner)
+                float ce = 0, cn = 0;
+                for (int k = 0; k < (ground == null ? 1 : Centres) && near.Count < MinSpots; k++)
                 {
-                    var (e, n) = FieldFormat.CellCentre(c);
-                    var d = new Vector2(e - ce, n - cn);
-                    if (d.LengthSquared() <= Spread * Spread) near.Add(d);
+                    int centre = inner[(int)((k == 0 ? seed : Hash(seed, (uint)k, 0x6C)) % (uint)inner.Count)];
+                    (ce, cn) = FieldFormat.CellCentre(centre);
+                    near.Clear();
+                    foreach (int c in inner)
+                    {
+                        var (e, n) = FieldFormat.CellCentre(c);
+                        var d = new Vector2(e - ce, n - cn);
+                        if (d.LengthSquared() <= Spread * Spread) near.Add(d);
+                    }
+                    if (ground != null) near = ground.Keep(ce, (float)ChunkFormat.TileSizeM - cn, near, MaxSpots);
                 }
                 if (near.Count < MinSpots) continue;
                 // thinned evenly when there are many, so the spots spread over the whole patch
@@ -93,12 +115,25 @@ public static class HerdPlan
                 var (he, hn) = tile.Id.Global(ce, ChunkFormat.TileSizeM - cn);   // cells count north from the south-west corner
                 if (herds.Any(o => o.Tile == tile.Id && Math.Abs(o.E - he) < Spread * 1.5 && Math.Abs(o.N - hn) < Spread * 1.5)) continue;
                 int cows = Math.Min(4 + (int)(Unit(seed, 1) * 7f), Math.Max(2, cells.Count / 40));
-                var breed = Unit(fid, 2) < 0.6f ? CowBreed.Brown : CowBreed.Simmental;
+                var breed = only ?? (Unit(fid, 2) < 0.6f ? CowBreed.Brown : CowBreed.Simmental);
                 herds.Add(new Herd(tile.Id, herds.Count, he, hn, spots, breed, cows, seed));
             }
         }
         return herds;
     }
+
+    private static bool FreeCell(HerdGround? ground, int cell)
+    {
+        if (ground == null) return true;
+        var (e, n) = FieldFormat.CellCentre(cell);
+        return ground.Free(e, (float)ChunkFormat.TileSizeM - n);
+    }
+
+    /// <summary>
+    /// The one breed of a place's herds outside Switzerland (#3336), by its leaf's rules profile, so every peer draws the same: Ontario's
+    /// dairy herds are nearly all Holstein. Null: the Swiss breeds.
+    /// </summary>
+    public static CowBreed? BreedAbroad(RulesProfileId profile) => RulesProfile.Of(profile).Street == StreetLook.Ontario ? CowBreed.Holstein : null;
 
     /// <summary>A pasture always; a meadow one time in four (by its id).</summary>
     public static bool Grazed(CropKind crop, uint fieldId) =>
@@ -129,7 +164,10 @@ public static class HerdPlan
     /// the server's and every client's agree, as they read the same tile files.
     /// </summary>
     /// <param name="cover">The tile's cover raster (<see cref="CoverFormat"/>: 1 m, rows south from the north edge).</param>
-    public static List<Herd> FromLand(TileId id, byte[] cover, BuildingTile? buildings, RoadTile? roads, ChunkGrid? grid)
+    /// <param name="ground">Where a herd may stand (#3279); null: the rules above alone.</param>
+    /// <param name="on">Whether a point lies on the leaf the tile stands for; a cell whose herd would stand off it has none (the next leaf's).</param>
+    public static List<Herd> FromLand(TileId id, byte[] cover, BuildingTile? buildings, RoadTile? roads, ChunkGrid? grid,
+        HerdGround? ground = null, Func<float, float, bool>? on = null, float share = LandShare)
     {
         var herds = new List<Herd>();
         const int Side = ChunkFormat.GridSize, Block = 10, Blocks = (Side + Block - 1) / Block;
@@ -168,13 +206,19 @@ public static class HerdPlan
             for (int cx = 0; cx < cells; cx++)
             {
                 uint cellSeed = Hash(tileSeed, (uint)(cz * cells + cx), 0x2B);
-                if (Unit(cellSeed, 1) >= LandShare) continue;
+                if (Unit(cellSeed, 1) >= share) continue;
                 // a 5 x 5 lattice 50 m apart inside the cell, tried in a hashed order
                 for (int tries = 0; tries < 25; tries++)
                 {
                     int pick = (int)((Hash(cellSeed, 3) + (uint)tries * 7u) % 25u);
                     int x = cx * LandCell + 25 + pick % 5 * 50, z = cz * LandCell + 25 + pick / 5 * 50;
-                    if (blocked[z / Block * Blocks + x / Block]) continue;
+                    // the first pick says whose cell it is, so a cell over a leaf's edge counts once among the leaves; the others only look elsewhere
+                    if (on != null && !on(x, z))
+                    {
+                        if (tries == 0) break;
+                        continue;
+                    }
+                    if (blocked[z / Block * Blocks + x / Block] || ground is { } g && !g.Country(x, z)) continue;
                     bool open = true;
                     for (int dz = -28; dz <= 28 && open; dz += 7)
                         for (int dx = -28; dx <= 28 && open; dx += 7)
@@ -190,6 +234,7 @@ public static class HerdPlan
                         for (int dx = -24; dx <= 24; dx += 6)
                             if (dx * dx + dz * dz <= 24 * 24 && Open(x + dx, z + dz) && !blocked[(z + dz) / Block * Blocks + (x + dx) / Block])
                                 spots.Add(new Vector2(dx, -dz));
+                    if (ground != null) spots = ground.Keep(x, z, spots, MaxSpots);
                     if (spots.Count < MinSpots) continue;
                     int cows = 3 + (int)(Unit(cellSeed, 4) * 6f);
                     var breed = Unit(cellSeed, 5) < 0.6f ? CowBreed.Brown : CowBreed.Simmental;
@@ -211,6 +256,15 @@ public static class HerdPlan
             spots[i] = new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
         }
         return new Herd(TileId.FromLv95(e, n), -1 - index, e, n, spots, breed, count, seed);
+    }
+
+    /// <summary>A cow's name on every peer: its tile, its herd's number there, its own.</summary>
+    /// <remarks>Never negative for an earth leaf (its face, x and y in 31 bits): only such a key crosses the wire.</remarks>
+    public static long Key(TileId tile, int herd, int cow)
+    {
+        long where = Terrain.Leaves.LeafTileName.TryLeaf(tile, out var leaf) ? ((long)leaf.Face << 28) | ((long)leaf.X << 14) | (long)leaf.Y
+            : ((long)(tile.E & 0xFFFF) << 16) | (long)(tile.N & 0xFFFF);
+        return (where << 32) | ((long)(herd & 0xFFFFFF) << 8) | (long)(cow & 0xFF);
     }
 
     // ---- hashing (no Godot, no shared stream) ---------------------------------------------------

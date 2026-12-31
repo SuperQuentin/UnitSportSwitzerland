@@ -8,7 +8,8 @@ namespace UnitSport.Farming;
 /// The procedural cow (#863), low-poly: a body with its legs, udder, tail and cowbell in one mesh,
 /// and the head in another, pivoting at the neck so a herd's MultiMesh can lower it into the grass
 /// or turn it to a passer-by (<see cref="Herds"/>). Two Swiss breeds: Braunvieh (grey-brown, a pale
-/// ring round the muzzle) and Simmental (red-brown patches on white, a white head). Node space,
+/// ring round the muzzle) and Simmental (red-brown patches on white, a white head); Ontario's Holstein (#3336: black
+/// on white, polled, ear tags, no bell). Node space,
 /// −Z forward, feet on y = 0; ~2.3 m long, 1.4 m at the withers. Vertex alpha 0 everywhere
 /// (the prop shader reads alpha as a lamp), but for nothing: a cow is not a light.
 /// </summary>
@@ -26,14 +27,19 @@ public static class CowMeshBuilder
     private static readonly Color Nose = M(0.16f, 0.13f, 0.12f), Brass = M(0.80f, 0.62f, 0.22f), Strap = M(0.30f, 0.16f, 0.08f);
     private static readonly Color BrownCoat = M(0.40f, 0.32f, 0.26f), BrownDark = M(0.30f, 0.24f, 0.20f), BrownMuzzle = M(0.82f, 0.77f, 0.66f);
     private static readonly Color White = M(0.90f, 0.88f, 0.82f), Red = M(0.56f, 0.26f, 0.12f);
+    private static readonly Color Black = M(0.07f, 0.07f, 0.08f), Tag = M(0.93f, 0.76f, 0.10f);
 
-    private static readonly ArrayMesh?[] Bodies = new ArrayMesh?[4], Heads = new ArrayMesh?[2];
+    private static readonly ArrayMesh?[] Bodies = new ArrayMesh?[2 * Breeds], Heads = new ArrayMesh?[Breeds];
+    private const int Breeds = 3;
+
+    /// <summary>Whether a breed's cows wear a bell, to see and to hear: the Swiss ones; Ontario's go without.</summary>
+    public static bool Belled(CowBreed breed) => breed != CowBreed.Holstein;
 
     /// <summary>A breed's body (legs, udder, tail, bell), shared by every herd of it.</summary>
-    public static ArrayMesh Body(CowBreed breed) => Bodies[(int)breed] ??= BuildBody(breed, true);
+    public static ArrayMesh Body(CowBreed breed) => Bodies[(int)breed] ??= BuildBody(breed, Belled(breed));
 
     /// <summary>A breed's body without its little cowbell and strap: the Désalpe's cows wear a Treichel of their own (#1269 part 7).</summary>
-    public static ArrayMesh BodyWithoutBell(CowBreed breed) => Bodies[2 + (int)breed] ??= BuildBody(breed, false);
+    public static ArrayMesh BodyWithoutBell(CowBreed breed) => Bodies[Breeds + (int)breed] ??= BuildBody(breed, false);
 
     /// <summary>A breed's head, its pivot at <see cref="Neck"/> (the mesh's origin).</summary>
     public static ArrayMesh Head(CowBreed breed) => Heads[(int)breed] ??= BuildHead(breed);
@@ -46,8 +52,9 @@ public static class CowMeshBuilder
     {
         // authored facing +Z, as every MeshScratch model is (Build turns it to face -Z)
         var s = new MeshScratch();
-        bool sim = breed == CowBreed.Simmental;
-        Color coat = sim ? White : BrownCoat, patch = sim ? Red : BrownCoat, leg = sim ? White : BrownCoat;
+        // a patched cow: white with red (Simmental) or black (Holstein)
+        bool holstein = breed == CowBreed.Holstein, sim = breed == CowBreed.Simmental || holstein;
+        Color coat = sim ? White : BrownCoat, patch = holstein ? Black : sim ? Red : BrownCoat, leg = sim ? White : BrownCoat;
         using (s.Smoothing(true))
         {
             // the barrel in three overlapping lumps: shoulders, belly, rump (a Simmental's red patches
@@ -58,8 +65,16 @@ public static class CowMeshBuilder
             Lump(s, new Vector3(0, 1.26f, 0.60f), new Vector3(0.46f, 0.30f, 0.50f), patch);
             Lump(s, new Vector3(0, 1.30f, -0.74f), new Vector3(0.66f, 0.26f, 0.34f), patch);
             if (sim) Lump(s, new Vector3(0, 0.70f, 0.1f), new Vector3(0.56f, 0.16f, 1.30f), White);   // the white belly
+            if (holstein)
+            {
+                // her patches differ from side to side, each standing 2-3 cm proud of the white barrel
+                Lump(s, new Vector3(0.27f, 1.08f, -0.02f), new Vector3(0.36f, 0.44f, 0.46f), Black);
+                Lump(s, new Vector3(-0.27f, 0.94f, -0.20f), new Vector3(0.36f, 0.38f, 0.34f), Black);
+                Lump(s, new Vector3(0.30f, 0.92f, 0.66f), new Vector3(0.24f, 0.30f, 0.30f), White);
+                Lump(s, new Vector3(-0.30f, 1.00f, -0.70f), new Vector3(0.24f, 0.34f, 0.28f), White);
+            }
             // the neck, rising forward to the head's joint, and the dewlap under it
-            Lump(s, new Vector3(0, 1.14f, 0.98f), new Vector3(0.44f, 0.56f, 0.52f), sim ? White : coat, new Basis(Vector3.Right, -0.45f));
+            Lump(s, new Vector3(0, 1.14f, 0.98f), new Vector3(0.44f, 0.56f, 0.52f), holstein ? Black : sim ? White : coat, new Basis(Vector3.Right, -0.45f));
             Lump(s, new Vector3(0, 0.84f, 0.98f), new Vector3(0.16f, 0.30f, 0.34f), sim ? White : coat);
             // udder
             Lump(s, new Vector3(0, 0.64f, -0.42f), new Vector3(0.36f, 0.24f, 0.36f), Udder);
@@ -85,9 +100,9 @@ public static class CowMeshBuilder
     private static ArrayMesh BuildHead(CowBreed breed)
     {
         var s = new MeshScratch();
-        bool sim = breed == CowBreed.Simmental;
-        Color face = sim ? White : BrownCoat, muzzle = sim ? M(0.92f, 0.78f, 0.72f) : BrownMuzzle;
-        Color ear = sim ? Red : BrownDark;
+        bool sim = breed == CowBreed.Simmental, holstein = breed == CowBreed.Holstein;
+        Color face = holstein ? Black : sim ? White : BrownCoat, muzzle = sim ? M(0.92f, 0.78f, 0.72f) : holstein ? M(0.80f, 0.72f, 0.68f) : BrownMuzzle;
+        Color ear = holstein ? Black : sim ? Red : BrownDark;
         using (s.Smoothing(true))
         {
             // built at the joint: the poll and broad forehead, the long face sloping down to the muzzle
@@ -101,14 +116,28 @@ public static class CowMeshBuilder
                 Lump(s, new Vector3(-0.14f, 0.08f, 0.27f), new Vector3(0.10f, 0.14f, 0.16f), Red);
                 Lump(s, new Vector3(0.14f, 0.08f, 0.27f), new Vector3(0.10f, 0.14f, 0.16f), Red);
             }
+            // a Holstein's white blaze down the forehead and the face
+            if (holstein)
+            {
+                Lump(s, new Vector3(0, 0.12f, 0.27f), new Vector3(0.13f, 0.22f, 0.20f), White);
+                Lump(s, new Vector3(0, 0.00f, 0.44f), new Vector3(0.13f, 0.22f, 0.36f), White, new Basis(Vector3.Right, -0.35f));
+            }
             // ears out to the side
             Lump(s, new Vector3(-0.29f, 0.10f, 0.14f), new Vector3(0.22f, 0.07f, 0.13f), ear, new Basis(Vector3.Forward, -0.3f));
             Lump(s, new Vector3(0.29f, 0.10f, 0.14f), new Vector3(0.22f, 0.07f, 0.13f), ear, new Basis(Vector3.Forward, 0.3f));
         }
         s.Box(new Vector3(0, -0.19f, 0.70f), new Vector3(0.20f, 0.11f, 0.02f), Nose);
-        // short horns curving up and out
-        s.Tube(new Vector3(-0.14f, 0.22f, 0.16f), new Vector3(-0.26f, 0.36f, 0.22f), 0.04f, 0.015f, Horn, 5);
-        s.Tube(new Vector3(0.14f, 0.22f, 0.16f), new Vector3(0.26f, 0.36f, 0.22f), 0.04f, 0.015f, Horn, 5);
+        // short horns curving up and out; a dairy Holstein is polled, a yellow tag hanging in each ear
+        if (holstein)
+        {
+            s.Box(new Vector3(-0.33f, 0.04f, 0.21f), new Vector3(0.07f, 0.09f, 0.012f), Tag);
+            s.Box(new Vector3(0.33f, 0.04f, 0.21f), new Vector3(0.07f, 0.09f, 0.012f), Tag);
+        }
+        else
+        {
+            s.Tube(new Vector3(-0.14f, 0.22f, 0.16f), new Vector3(-0.26f, 0.36f, 0.22f), 0.04f, 0.015f, Horn, 5);
+            s.Tube(new Vector3(0.14f, 0.22f, 0.16f), new Vector3(0.26f, 0.36f, 0.22f), 0.04f, 0.015f, Horn, 5);
+        }
         // eyes
         s.Box(new Vector3(-0.185f, 0.06f, 0.30f), new Vector3(0.03f, 0.06f, 0.06f), Nose);
         s.Box(new Vector3(0.185f, 0.06f, 0.30f), new Vector3(0.03f, 0.06f, 0.06f), Nose);
@@ -129,7 +158,7 @@ public static class CowMeshBuilder
         return root;
     }
 
-    /// <summary>Both breeds, standing and grazing, in the model viewer (--models).</summary>
+    /// <summary>Every breed, standing and grazing, in the model viewer (--models).</summary>
     [Showcase("Animals", "Cow")]
     private static IEnumerable<(string, Func<Node3D>)> Showcase() =>
     [
@@ -137,5 +166,7 @@ public static class CowMeshBuilder
         ("Braunvieh grazing", () => Cow(CowBreed.Brown, GrazePitch)),
         ("Simmental", () => Cow(CowBreed.Simmental)),
         ("Simmental grazing", () => Cow(CowBreed.Simmental, GrazePitch)),
+        ("Holstein", () => Cow(CowBreed.Holstein)),
+        ("Holstein grazing", () => Cow(CowBreed.Holstein, GrazePitch)),
     ];
 }

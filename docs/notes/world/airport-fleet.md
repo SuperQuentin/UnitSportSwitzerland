@@ -31,6 +31,13 @@
   range in `DiscoveryRules`. Doors are two pairs, the stairs' at 0 and 2: pairs between them that nobody boards by go in `Exits`, drawn shut (the
   A321's). With 2 and 3 abreast the aisle is off the middle (`FleetCabin.AisleX`). `FleetTests` measures seats, walls, aisle and doors.
   A wide one needs two aisles, which `FleetCabin` does not lay out.
+- **The cabin's look** (#3344, `FleetMeshBuilder.Cabin`, `Bins`): one rule for every walkable type, vertex colours in the body's one mesh. Backs 6 cm
+  apart with one dark board through a whole side behind them, a pale cover over the head's end, the back darker than the cushion; bins with a
+  lower edge, a door every second row and the rows' numbers in strokes (`SeatPlan.Name`'s row). **Paints stay under 0.8**: daylight
+  fills the cabin as it does the open, and more comes out plain white. The light is two strips in `Finish.Lamp`, the figures' material
+  showing a colour as it is, day and night; no light node.
+- **Nobody flies them** (#3344): the pilots' places are the crew's, on its way or parked (`FootPlayer.CrewsSeat`, `Airliner.IsAirports`); no hint
+  offers the wheel, E and F do not give it, and the server refuses it (`PassengerService.Drivable`).
 - **Nothing of the outside is in a cabin** (#3097): the fin, the tailplane, the wing's box and the belly's bulge are lofts of
   `FleetShape.Outside`, drawn by the mesh builder and measured by `FleetTests` against the cabin's room (`Cabin`, `InCabin`). The fin's
   root goes down into the tail behind the cabin's rear wall only; over the cabin it ends between ceiling and skin. A new walkable

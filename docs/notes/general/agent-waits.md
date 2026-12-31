@@ -11,7 +11,10 @@
   without one (in Git Bash, give the shell's `$!`, not a Windows PID).
 - `tools/claude-hooks/no_blind_wait.py` (a PreToolUse hook, registered in `.claude/settings.json`) refuses a
   foreground sleep of 30 s or more, a `$SECONDS`-only loop and `python -c` with such a `time.sleep`. Short sleeps
-  in a loop that waits for an event pass. Check: `python tools/claude-hooks/selftest.py`.
+  in a loop that waits for an event pass. It also refuses a bare `dotnet test`, in the background too (`tools/unit.sh`, `testing`). Check: `python tools/claude-hooks/selftest.py`.
+- **Never `read -t 5 < <(tail -f /dev/null)` as a `sleep`** (#3442): `read` gives up, the `tail` never ends, and each pass leaves
+  one more behind. 141 of them held 0.84 GB on Dec 29 2026. The hook refuses it, in the background too; `sleep 5` in a loop
+  that waits for an event is fine.
 - A loop that waits for something hours away (a queue place) polls every 5 s or slower, not 0.2 s: each `sleep` is a
   new process that Windows Defender scans. 77 process starts a second kept it at 4.2 of 16 threads (Dec 24 2026).
 
