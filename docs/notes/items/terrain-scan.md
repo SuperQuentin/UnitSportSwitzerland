@@ -16,6 +16,10 @@ The limits are the walk's own constants, never copies: `Player/WalkRules` (read 
 | blue waves | deep water | more than `SwimEnter` (1.35 m) of still water; the mark floats on the surface |
 | violet jagged bar | crevasse | a strip of `Crevasses.At`, only where `TogetherService.CrevasseCanOpen` (setting and server on, glacier cover, bridge not broken) |
 
+**Shallow water is walkable ground**, on purpose: up to `SwimEnter` (1.35 m over the bed, against the still level) a player wades,
+so the mark keeps its class (mostly a green dot) and floats on the surface. Green dots on a lake next to blue waves are the
+wading strip along the shore (measured in Geneva: 0.3 to 1.3 m).
+
 ## Drawing
 
 - One `MultiMesh` of flat quads (`shaders/scan_marks.gdshader`; shape and colour by `INSTANCE_CUSTOM.x`), tilted to the
