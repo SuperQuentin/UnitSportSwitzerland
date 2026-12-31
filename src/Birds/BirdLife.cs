@@ -130,6 +130,7 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
     {
         if (Instance == this) Instance = null;
         Core.RunSeeds.Reseeded -= OnReseeded;
+        if (!Headless) RenderingServer.FramePreDraw -= DrawTurn;
     }
 
     /// <summary>
@@ -157,6 +158,7 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         Name = "Birds";
         if (Headless) return;
         Core.RunSeeds.Reseeded += OnReseeded;
+        RenderingServer.FramePreDraw += DrawTurn;
         Movie.ReplayWatch.Container(this);   // recorded for the movie studio (#775)
         Instance = this;
         Journal = new BirdJournal();
@@ -258,6 +260,7 @@ public partial class BirdLife : Node3D, Core.IOriginContainer, Core.IOriginShift
         }
         PlayTune(dancer, dt);
         if (player != null) ZoomSolo(player, cam, soloist, dt);
+        else _zoom = default;
     }
 
     /// <summary>Takes a bird out without freeing its node (probes free their own).</summary>

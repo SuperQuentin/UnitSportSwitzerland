@@ -28,18 +28,23 @@
   hop lands. `--cootcheck` measures the drawn underside against the water (`Bird.Underside`).
   Swimmers cast no shadow (it fell on the lake bed and made them hover); the reared soloist splashes where it touches.
 - **The zoom** (`SoloZoom`, pure, `SoloZoomTests`; fed by `BirdLife.Zoom`): each client's own, nothing on the wire.
-  On foot, within 45 m, the soloist well inside the middle of the view and 2 s of solo left: `FootPlayer.SceneZoom`
-  eases the field of view to 0.6 over 1.5 s and back over 1 s. No aim drift, so `NetLook` is never touched. Any
+  On foot, within 45 m, the soloist within 25 degrees across and 15 up of the view's middle and 3 s of solo left:
+  `FootPlayer.SceneZoom` eases the field of view to 0.31 (68 to 21 degrees, 3.6 times the size) over 2 s and back
+  over 1.3 s. That frame is narrower than the gate, so the drawn view also turns to the ring's middle on the same
+  curve (`SoloZoom.Turn`, `BirdLife.DrawTurn`): `RenderingServer.CameraSetTransform` at `FramePreDraw`, never the
+  camera node, so `LookYaw`, `LookPitch`, `NetLook` and whatever reads the camera keep the player's own view (screen
+  labels placed by `UnprojectPosition` lag by that turn meanwhile). The first-person held item is culled for the
+  zoom (magnified it would cover the birds). Any
   press, stick or key past its dead zone, a turned view or a hit ends it for that solo; also no zoom with a menu
   up, a `FovOverride`, gun or throw aim, a range posture, riding, another camera (photo, movie, spectator), in VR,
   or with the setting off (Gameplay, "Zoom on scenes").
 - **Bolder while dancing**: flush at 5 m (16 m swimming). A flush or a kill of one dancer flushes the whole raft
   (`BreakDance`).
-- **Wire** (protocol 133): the snapshot's state byte bit 0x40 says dancing; such a bird's position, yaw and
+- **Wire** (protocol 140): the snapshot's state byte bit 0x40 says dancing; such a bird's position, yaw and
   velocity are the ring's centre, its base yaw and (start mod 1024 s, radius, index*256+count), sent every 2nd
   tick. Peers pose from `ClockSync.SimNow`, so all see one phase, a late arrival included.
 - **Tune** (`CootTune`, original 8 s chip loop, in the sound player by itself): one positional player, at the
   nearest dancing raft within 60 m, started at the dance's age, faded out after.
 - **Checks**: `--cootcheck[,dir] --world fixture --chunks fixture:lake` (offline; windowed with a folder saves
-  pictures close-ups of the solo and the player's view before and at full zoom; add `--clip-hq` and the engine flag `--fixed-fps 30` for a GIF of it in `test_output/clips/coot-solo.gif`); `tools/cootnetcheck.sh` (server + two clients on the lake fixture, server flag `--cootraft dx,dz`:
+  pictures close-ups of the solo and the player's view before and at full zoom; add `--clip-hq` and the engine flag `--fixed-fps 30` for GIFs in `test_output/clips/`: `coot-solo.gif` and the player's view zooming, `coot-zoom.gif`); `tools/cootnetcheck.sh` (server + two clients on the lake fixture, server flag `--cootraft dx,dz`:
   same dance on both, a client back mid-dance, a shot).

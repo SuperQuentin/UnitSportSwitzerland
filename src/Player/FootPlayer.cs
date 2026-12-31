@@ -748,6 +748,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>A factor on the on-foot field of view for something worth a closer look (a coot's solo, #3290); 1 for none.</summary>
     public float SceneZoom { get; set; } = 1f;
 
+    /// <summary>A probe's change of view, not saved as the player's choice.</summary>
+    internal bool ProbeThirdPerson { get => _thirdPerson; set => (_thirdPerson, _pivotY, _armBlend) = (value, float.NaN, 1f); }
+
     /// <summary>
     /// Look from the eye even in third person, with the body hidden — raising binoculars to your
     /// face over a shoulder camera would otherwise zoom into the back of your own head.
