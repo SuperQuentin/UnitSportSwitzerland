@@ -2,12 +2,12 @@
 # Likes on gadgets over loopback (#3291, src/Items/StrandNetProbe): a dedicated server on the flat fixture, A builds a
 # zipline and a trampoline, B (its own user://, so another identity) rides and thumbs them up; A leaves, B likes more, the
 # server restarts, A comes back and is told once. Screenshots with WINDOWED=1 (test_output/strand_*.png). No terrain needed.
-#   GODOT=<exe> [PORT=] [WINDOWED=1] tools/strandnetcheck.sh
+#   GODOT=<exe> [PORT=] [WINDOWED=1] [STYLE=ps1] tools/strandnetcheck.sh
 . "$(dirname "$0")/lib/twoclient.sh" strandnet
 PORT=${PORT:-7937}
 WORLD="--world fixture --chunks fixture:flat"
 SARGS=(--server --port $PORT $WORLD --systems network,build,adventure)
-CLIENT="--systems network,physics,ui,build,adventure --traffic 0"
+CLIENT="--systems network,physics,ui,build,adventure --traffic 0${STYLE:+ --style $STYLE}"
 for f in A B back again; do : > "$OUT/strandnet_$f.log"; done
 B_UD="$OUT/userdata_strandnet_B"; rm -rf "$B_UD"; mkdir -p "$B_UD"
 tc_server 600 120 "$OUT/strandnet_server1.log" "${SARGS[@]}"

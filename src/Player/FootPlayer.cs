@@ -2586,6 +2586,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseWait = 0f;
             // a new look (clothes, hat, style, a finger out to point) is the only thing that builds a mesh
             _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Grip: HeldGrip));
+            ShowThumbSign(ThumbsUpShown);
             switch (pose)
             {
                 case PoseTucked: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Tucked, arm, blend, wind); break;

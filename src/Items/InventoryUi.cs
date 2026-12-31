@@ -70,6 +70,8 @@ public partial class InventoryUi : CanvasLayer
     private const double HotbarHold = 3.0, HotbarFade = 0.6;
     private ItemId _lastHeld = (ItemId)(-1);
     private Label _toast = null!;
+    private float _toastWidth;
+    private const float ToastMax = 600, ToastMin = 200, ToastGap = 16;
     private float _toastTimer;
     private const float ToastBottom = -14 - SlotPx - 56;
     private PanelContainer _readoutPanel = null!;
@@ -268,6 +270,8 @@ public partial class InventoryUi : CanvasLayer
 
         _heldName = CentredLabel(UiTheme.FontBody + 1, -14 - SlotPx - 28, UiTheme.Text);
         _toast = CentredLabel(UiTheme.FontBody, ToastBottom, new Color(1f, 0.92f, 0.7f));
+        _toast.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _toast.GrowVertical = Control.GrowDirection.Begin;   // a wrapped one grows upward, off the hotbar
 
         _readoutPanel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false, Theme = UiTheme.Get() };
         _readoutPanel.AddThemeStyleboxOverride("panel", UiTheme.GlassPanel(0.78f, 10, 10));
@@ -683,6 +687,10 @@ public partial class InventoryUi : CanvasLayer
         _items.DropSlot(null, slot, all);
     }
 
+    /// <summary>Checks: the toast's box lies beside the chat's column, so it cannot cross it.</summary>
+    public bool ToastClearOfChat => _toast.GetGlobalRect().Position.X >= Core.ChatUi.ColumnRight;
+    public string ToastState => $"{_toast.GetGlobalRect()} visible={_toast.IsVisibleInTree()} alpha={_toast.Modulate.A:F2} '{_toast.Text}'";
+
     /// <summary>The cursor stack (or one of it) onto the ground in front of you; back in the pack if it cannot go.</summary>
     private void DropCarried(bool one)
     {
@@ -696,6 +704,8 @@ public partial class InventoryUi : CanvasLayer
     {
         _toast.Text = text;
         _toastTimer = seconds;
+        _toastWidth = Mathf.Min(ToastMax, _toast.GetThemeFont("font").GetMultilineStringSize(text, HorizontalAlignment.Left, -1,
+            _toast.GetThemeFontSize("font_size")).X + 16);
     }
 
     public void Flash() { _flash.Visible = true; _flash.Color = new Color(1, 1, 1, 0.85f); }
@@ -1208,7 +1218,17 @@ public partial class InventoryUi : CanvasLayer
         _toast.Visible = PlayerPresent;
         float bottom = Mathf.Min(ToastBottom, -Adventure.Story.StoryDialogue.Covers - 8);   // over an open story dialogue, never across it
         if (Interiors.InteriorManager.Instance?.Floating != null) bottom -= 30;   // over the prompt of what is in reach (#2935)
-        if (_toast.OffsetBottom != bottom) { _toast.OffsetTop = bottom - 24; _toast.OffsetBottom = bottom; }
+        // centred, shifted right and narrowed only as far as it takes to stay off the chat's column (bottom left)
+        float half = _root.Size.X / 2f;
+        float left = Mathf.Max(-_toastWidth / 2f, Core.ChatUi.ColumnRight + ToastGap - half);
+        float right = left + Mathf.Max(ToastMin, Mathf.Min(_toastWidth, half - ToastGap - left));
+        if (_toast.OffsetBottom != bottom || _toast.OffsetLeft != left || _toast.OffsetRight != right)
+        {
+            _toast.OffsetLeft = left;
+            _toast.OffsetRight = right;
+            _toast.OffsetTop = bottom - 24;
+            _toast.OffsetBottom = bottom;
+        }
         _toast.Modulate = new Color(1, 1, 1, Mathf.Clamp(_toastTimer / 0.5f, 0f, 1f));
         if (_flash.Color.A > 0)
         {

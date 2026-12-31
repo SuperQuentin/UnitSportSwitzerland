@@ -83,6 +83,22 @@ public partial class StrandNetProbe : Node
         await Shot("toast");
         Say("told");
 
+        // B holds its thumbs-up: seen from near, and from where one would decide to walk over
+        if (!await Heard("B", "holding", 90)) { Expect(false, "B never held its thumb up"); return; }
+        if (Windowed)
+        {
+            var spot = Placed.All[zip].WorldTransform(Placed.Origin).Origin + new Vector3(0, 0.2f, 3.5f);   // where B stands
+            await Seconds(10);   // its "holding" speech bubble lies over the head
+            foreach (int far in new[] { 2, 10, 20 })
+            {
+                me.GlobalPosition = spot + new Vector3(0.7f, 0, -0.7f) * far;
+                me.LookYaw = Mathf.Pi * 0.75f;
+                await Seconds(1.5);
+                await Shot($"thumb_{far}m{(CmdArgs.Value("--style") is { } style ? "_" + style : "")}");
+            }
+        }
+        Say("seen");
+
         if (!await Heard("B", "thumbed", 90)) { Expect(false, "B never finished its thumbs"); return; }
         Expect(await Until(() => Placed.LikesOn(zip) == 6 && Mine.Received == 6, 10), $"five thumbs-ups more: 6 on the zipline ({Placed.LikesOn(zip)}), {Mine.Received} received");
         if (Windowed)
@@ -132,6 +148,9 @@ public partial class StrandNetProbe : Node
             await Seconds(1.0);
             await Shot("label");
         }
+        _items.Inventory.SetHolstered(true);   // an empty hand, so the fist and thumb are drawn too
+        Say("holding");
+        await Heard("A", "seen", 60);
         me.DanceId = 0;
         Say("thumbed");
 
@@ -153,7 +172,7 @@ public partial class StrandNetProbe : Node
     {
         Expect(await Until(() => Placed.LikeToasts > 0, 20), "told at the join");
         Expect(Placed.LastLikeToast == "While you were away: 2 likes, most for your trampoline", $"the summary: '{Placed.LastLikeToast}'");
-        await Shot("away");
+        await ToastShots();
         Expect(await Until(() => Mine.Received == 8 && Mine.Away.Length > 0, 10), $"8 received in all ({Mine.Received})");
         Expect(Mine.BestGadget == "zipline" && Mine.BestLikes == 6, $"the most liked: {Mine.BestGadget} {Mine.BestLikes}");
         await Seconds(4);
@@ -169,10 +188,26 @@ public partial class StrandNetProbe : Node
 
     private bool Windowed => DisplayServer.GetName() != "headless";
 
-    private async Task Shot(string name)
+    /// <summary>The away summary at a small (4:3), a normal and a wide window, chat closed and open: it never lies across the chat (#3291).</summary>
+    private async Task ToastShots()
+    {
+        string said = Placed.LastLikeToast;
+        foreach (var (name, size) in new[] { ("small", new Vector2I(1024, 768)), ("normal", new Vector2I(1600, 900)), ("wide", new Vector2I(2100, 900)) })
+            foreach (bool typing in new[] { false, true })
+            {
+                if (typing) ChatUi.Instance?.OpenInput();
+                _items.Toast(said, 6f);
+                await Shot($"away_{name}{(typing ? "_chat" : "")}", size);
+                GD.Print($"[strandnet {_role}] toast {_items.Ui.ToastState}");
+                Expect(_items.Ui.ToastClearOfChat, $"the toast is clear of the chat ({name}, chat {(typing ? "open" : "closed")})");
+                if (typing) ChatUi.Instance?.CloseInput();
+            }
+    }
+
+    private async Task Shot(string name, Vector2I? size = null)
     {
         if (!Windowed) return;
-        GetWindow().Size = new Vector2I(1600, 900);   // a label is judged at a size people play at
+        GetWindow().Size = size ?? new Vector2I(1600, 900);   // a label is judged at a size people play at
         for (int i = 0; i < 20; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         string dir = ProjectSettings.GlobalizePath("res://test_output");
