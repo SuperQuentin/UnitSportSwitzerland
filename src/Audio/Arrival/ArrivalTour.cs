@@ -68,11 +68,13 @@ public partial class ArrivalCheck
             double openFrom = -1, openTo = -1;
             var origin = Me!.Global;
             if (rec) _sound = new List<Vector2>();
-            int unloaded = 0;
+            int unloaded = 0, steps = 0, generated = 0;
             double goalAlt = 0;
             for (double s = 0; s <= length + BeyondM; s += StepM)
             {
                 if (!Move(origin, e * s, n * s)) unloaded++;
+                steps++;
+                if (!Real()) generated++;
                 await Seconds(StepS);
                 if (s <= length) goalAlt = Me!.Global.Alt;
                 if (Opens(e, n))
@@ -85,7 +87,7 @@ public partial class ArrivalCheck
                 var at = Me!.Global;
                 PoiCatalogueHost.Current.Near(at, ArrivalPlaces.SearchM + 100, near);
                 GD.Print(FormattableString.Invariant(
-                    $"{Log} {label}: STARTED at {s:F0} of {length:F0} m, {at.HorizontalDistanceTo(goal):F0} m from the goal, alt {at.Alt:F0}, title \"{music.TitleText}\", climbed/covered before it reset; near: {Names(near, at)}"));
+                    $"{Log} {label}: STARTED at {s:F0} of {length:F0} m, {at.HorizontalDistanceTo(goal):F0} m from the goal, alt {at.Alt:F0}, title \"{music.TitleText}\", ground {(Real() ? "real" : "GENERATED")}, near: {Names(near, at)}"));
                 await Until(() => music.Sounding, 60);
                 await Seconds(2);
                 GD.Print($"{Log} shot {Shot(label)}");
@@ -93,6 +95,7 @@ public partial class ArrivalCheck
                 await Until(() => StampToast.Instance is not { Busy: true }, 20);
                 await Seconds(2);
                 GD.Print($"{Log} shot {Shot(label + "_title")}");
+                await Eyes(label, e, n);
                 if (!rec) continue;
                 int started = _sound!.Count;
                 if (radio) await RadioDuring(music, label);
@@ -104,10 +107,10 @@ public partial class ArrivalCheck
             var end = Me!.Global;
             PoiCatalogueHost.Current.Near(end, 400, near);
             GD.Print(FormattableString.Invariant(
-                $"{Log} {label}: {(fired ? "done" : "NOT STARTED")}, climbed {music.Trigger.Climbed:F0} m, covered {music.Trigger.Covered:F0} m, alt at the goal {goalAlt:F0}, view open between {openFrom:F0} and {openTo:F0} m of {length:F0}, unloaded steps {unloaded}; places within 400 m of the end: {Names(near, end)}"));
+                $"{Log} {label}: {(fired ? "done" : "NOT STARTED")}, climbed {music.Trigger.Climbed:F0} m, covered {music.Trigger.Covered:F0} m, alt at the goal {goalAlt:F0}, view open between {openFrom:F0} and {openTo:F0} m of {length:F0}, unloaded steps {unloaded}, on generated ground {generated} of {steps}; places within 400 m of the end: {Names(near, end)}"));
             music.Teleported();
         }
-        await Levels(music);
+        if (System.IO.File.ReadAllText(file).Contains(";rec")) await Levels(music);
         await Finish(0);
     }
 
@@ -121,6 +124,33 @@ public partial class ArrivalCheck
         if (_ground(at) is not { } ground) return false;
         me.GlobalPosition = new Vector3(at.X, ground + 0.4f, at.Z);
         return true;
+    }
+
+    /// <summary>Whether the leaf under the body is surveyed data, not the generated fill.</summary>
+    private bool Real()
+    {
+        var earth = GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Terrain.Earth.EarthWorld>().FirstOrDefault();
+        if (earth == null) return false;
+        var g = Me!.Global.Geodetic;
+        return earth.Leaves.IsReal(Terrain.Leaves.LeafFrames.LeafAt(g.LatDeg, g.LonDeg));
+    }
+
+    /// <summary>A picture from the body's eyes the way it goes: the chase camera may sit in a crown.</summary>
+    private async Task Eyes(string label, double e, double n)
+    {
+        var me = Me!;
+        var before = GetViewport().GetCamera3D();
+        var eyes = new Camera3D { Fov = 75, Far = 20000 };
+        AddSibling(eyes);
+        var eye = me.GlobalPosition + Vector3.Up * 1.6f;
+        eyes.LookAtFromPosition(eye, eye + me.Origin!.Frame.WorldOfEnu(me.Global, new Vector3((float)e, 0, (float)-n)));
+        me.Visible = false;
+        eyes.MakeCurrent();
+        await Seconds(1.5);
+        GD.Print($"{Log} shot {Shot(label + "_eyes")}");
+        me.Visible = true;
+        before?.MakeCurrent();
+        eyes.QueueFree();
     }
 
     private bool Opens(double e, double n)

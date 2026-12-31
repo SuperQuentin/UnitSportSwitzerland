@@ -217,7 +217,7 @@ public sealed class FixtureCourse
     /// <summary>A round hill on the flat, its top <see cref="SummitEast"/> m east of the spawn (#3295, <c>--arrivalcheck</c>).</summary>
     public const double SummitEast = 900, SummitRadius = 500, SummitHeight = 170;
 
-    private static FixtureCourse Summit() => new()
+    private static FixtureCourse Summit() => Grove(new()
     {
         Name = "summit",
         Terrain = (x, y) =>
@@ -226,7 +226,16 @@ public sealed class FixtureCourse
             return FlatHeight + (r < SummitRadius ? SummitHeight * 0.5 * (1 + Math.Cos(Math.PI * r / SummitRadius)) : 0);
         },
         Extent = (-200, -1000, 2000, 1000),
-    };
+    });
+
+    /// <summary>A grove just west of the summit's top: walking up from the east, the view ahead is closed (#3295).</summary>
+    private static FixtureCourse Grove(FixtureCourse c)
+    {
+        for (double x = SummitEast - 72; x <= SummitEast - 12; x += 5)
+            for (double y = -60; y <= 60; y += 5)
+                c.Trees.Add((x, y, c.Terrain!(x, y), 22f));
+        return c;
+    }
 
     /// <summary>
     /// A mountain forest (#2731): a footpath along a slope that falls to the south, conifers of all sizes about 6 m apart

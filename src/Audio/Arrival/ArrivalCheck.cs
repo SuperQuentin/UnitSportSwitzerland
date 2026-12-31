@@ -125,6 +125,16 @@ public partial class ArrivalCheck : ChatProbe
         Expect(await Until(() => !music.Sounding && music.Current == null, 8), "switched off in the settings: it fades out");
         GameSettings.Current.ArrivalMusic = true;
 
+        // up from the east, the grove west of the top closes the view; the body turned round has it open
+        music.Trigger.ForgetCooldown();
+        await Jump(top + 900);
+        await Seconds(2);
+        await WalkTo(top);
+        await Seconds(2.5);
+        Expect(music.Trigger.Effort && music.Started == 2, $"trees before the eyes: silent ({music.Started}, effort {music.Trigger.Effort})");
+        await WalkTo(top + 40);
+        Expect(await Until(() => music.Started == 3, 6), $"looking away from the trees: it starts ({music.Started})");
+
         await Render();
         await Finish(0);
     }

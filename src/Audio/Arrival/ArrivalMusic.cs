@@ -37,7 +37,7 @@ public partial class ArrivalMusic : Node
     private bool _stopping;
     private readonly Func<double, double, double?> _sampler;
     private readonly Func<double, double, bool> _wall;
-    /// <summary>How far ahead a trunk or a wall hides the view, m (trunks are solid to 45 m round the body).</summary>
+    /// <summary>How far ahead a tree or a wall hides the view, m.</summary>
     private const float SightM = 80f;
     private Vector3 _feet;
     private GlobalPos _at;
@@ -159,13 +159,14 @@ public partial class ArrivalMusic : Node
         GD.Print($"[arrival] {piece.Title}: {(_words.Name.Length > 0 ? _words.Name + ", " : "")}{_words.Height}");
     }
 
-    /// <summary>A level look from the eyes: the ground's shape says nothing of a forest or a street.</summary>
+    /// <summary>A level look from the eyes: the ground's shape says nothing of a forest or a street. Trees not read yet hide it.</summary>
     private bool Blocked(double east, double north)
     {
         var me = _sampled!;
         var eye = _feet + Vector3.Up * 1.6f;
         var way = me.Origin!.Frame.WorldOfEnu(_at, new Vector3((float)east, 0, (float)-north)).Normalized();
-        var ray = PhysicsRayQueryParameters3D.Create(eye, eye + way * SightM, 1u | World.TreeColliders.Layer,
+        if (World.TreeColliders.Instance is { } trees && trees.Screens(eye, way, SightM) != false) return true;
+        var ray = PhysicsRayQueryParameters3D.Create(eye, eye + way * SightM, 1u,
             new Godot.Collections.Array<Rid> { me.GetRid() });
         return me.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count > 0;
     }
