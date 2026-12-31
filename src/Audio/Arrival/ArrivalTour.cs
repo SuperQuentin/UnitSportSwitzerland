@@ -89,6 +89,10 @@ public partial class ArrivalCheck
                 await Until(() => music.Sounding, 60);
                 await Seconds(2);
                 GD.Print($"{Log} shot {Shot(label)}");
+                // the words wait for a stamp toast to leave; then a picture with them
+                await Until(() => StampToast.Instance is not { Busy: true }, 20);
+                await Seconds(2);
+                GD.Print($"{Log} shot {Shot(label + "_title")}");
                 if (!rec) continue;
                 int started = _sound!.Count;
                 if (radio) await RadioDuring(music, label);

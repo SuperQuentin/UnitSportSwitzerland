@@ -78,7 +78,7 @@ public partial class ArrivalCheck : ChatProbe
             await Seconds(2.5);
             GD.Print($"{Log} shot {Shot("title")}");
             // the longer title, with a place's name, to look at
-            music.ShowWords("Col du Grand-Saint-Bernard", "2 469 m");
+            music.ShowWords("Summit cross near Tsanton de Madzorin", "2 469 m");   // the longest real one met
             await Seconds(1.5);
             GD.Print($"{Log} shot {Shot("title_named")}");
         }
