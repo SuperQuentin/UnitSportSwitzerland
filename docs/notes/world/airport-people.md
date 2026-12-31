@@ -27,6 +27,7 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
 - **Rooms on another floor** (#3228): `Way` cannot walk back over stairs, so a gallery or the hall below had no visitor, without a word. `Aside` tries the
   flow, then one of up to 8 flows into such floors (`Comes` makes them, only where one can walk there). `Unvisited()` names the rooms left out;
   `AirportPlacesReachedTests` lets none pass but those only who lands goes by. Trolleys are put back at the stands on the street's floor.
+- **The toilets on the way of who lands** (#3177, `OutVisits`): one in eleven stops there, by the way they leave (cabin, border or doors); a building without that way draws no dice for it.
 - **The arrivals hall** (#3251): 16 parties in a hundred that land are met (`Meeter`). Who meets them comes from the street 3 to 10 min before the flight's first bag, stands at one of
   up to 20 places before the door out of customs (`Meetings`: facing it, 1.3 m off every way from there to the street, room for a party in front), three in ten with a name board (16 names, none twice at a time: `CrowdPerson.Board`);
   who comes first waits for the others, then all go out together. A party that was out sooner does not wait. 18 in a hundred of the others use a toilet, a shop or food their
@@ -71,7 +72,7 @@ press, nothing sent. Two parts: `src/Airports/People/` decides (engine-free, tie
   ride away by the cabin `CrowdFlight.Across` (15 min) before they would be called; in the dock (`CrowdPlaces.Away`) they come out of it. Arrivals the
   other way round, the belt is in the terminal. The two are not the same persons one by one, only the same flights.
   To the dock beyond the border they go through the passports first (`CrowdCabin.Abroad`), from it before the belt.
-- **A hall of shops between the docks** (#3007) has no flights, so nobody was in it: two parties in five of its terminal's departures (`TerminalPassage.Passing`,
+- **A hall of shops between the docks** (#3007) has no flights, so nobody was in it: two parties in five of its terminal's departures, fewer in a small one (`StrollPercent`, by its floor, #3337), (`TerminalPassage.Passing`,
   `CrowdFlight.Strolls`) come over by the cabin, visit, sit, and go back by `BackBy`. About 40 to 100 are there on a summer morning.
 
 ## Commands

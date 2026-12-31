@@ -16,7 +16,7 @@ public enum BorderRule
 {
     /// <summary>No border control: a domestic airport.</summary>
     None,
-    /// <summary>Schengen: a passenger from abroad shows a passport and is then in the common lounge, bags claimed further on.</summary>
+    /// <summary>Schengen: a passenger from abroad shows a passport and is then in the common lounge, bags claimed further on; or, where who lands has a floor of their own (#3177), before the belts.</summary>
     ControlThenLounge,
     /// <summary>Canada, the US: passport, bags and customs at the first airport; a connection starts again at security.</summary>
     ClaimFirst,

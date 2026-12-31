@@ -139,7 +139,7 @@ public static partial class TileRewriter
                     KeepsStreet = deck,
                     Arm = i, LinkId = arm.LinkId, EdgeLines = Meshing.PaintEmitter.OneWayEdgeLines(so.Segment), AtEnd = atEnd, Heading = junction.Arms[i].OutwardHeading, Normal = normal, Wants = wants,
                     Wanted = wantedSection, Mouth = wantedSection, Length = SegmentLength(so.Segment), StreetLength = SegmentLength(so.Segment), Exit = need?.Exit ?? -1,
-                    Major = info.Class <= RoadClass.Major, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
+                    Major = info.Class <= RoadClass.Major, Lane = info.Class == RoadClass.Lane, Axis = AxisOf(net.Links[arm.LinkId], atEnd), OldTrim = junction.Arms[i].Trim,
                     Reach = Math.Min(ReachOf(net, net.Links[arm.LinkId], atEnd, out bool inner), JoinHold(net, AxisOf(net.Links[arm.LinkId], atEnd), arm.LinkId, atEnd, capOf)),
                     // (none on a street inside the lights or to a junction under 30 m: their ends draw no crosswalk of their own)
                     CrossingHold = inner || Internal(net.Links[arm.LinkId], junction, signalNodes) ? double.MaxValue : CrossingHold(junction, i, net, crossings, atCrossings),
@@ -172,6 +172,18 @@ public static partial class TileRewriter
                     && jp.Arms.FirstOrDefault(x => x.Arm != a.Arm && (w.Home ? x.LinkId == w.Link && x.AtEnd == w.AtEnd
                         : walks[x.Arm] is { Home: false } v && v.Node == w.Node && v.Link != w.Link)) is { } partner)
                     a.LoopPartner = partner.Arm;
+            // (#3241) a divided road's two carriageways the merge left apart: a one-way arm arriving and one leaving, of one class (no
+            // ramp or link: a diamond's on- and off-ramp side by side keep their gore), both divided or of one name, a gore's angle apart
+            RoadSegment? SegOf(ArmPlan a) => net.Links[a.LinkId].Tag is Source { Segment: var seg } ? seg : null;
+            bool? Arriving(ArmPlan a) => SegOf(a) is { Attributes.OneWay: not 0 } seg && seg.Class is not (RoadClass.Ramp or RoadClass.Link)
+                ? seg.Attributes.OneWay > 0 == a.AtEnd : null;
+            static bool OneRoad(RoadSegment x, RoadSegment y) => x.Class == y.Class
+                && ((x.Flags & y.Flags & RoadFlags.Divided) != 0 || !string.IsNullOrEmpty(x.Attributes.Name) && x.Attributes.Name == y.Attributes.Name);
+            static double Apart(ArmPlan x, ArmPlan y) => Math.Abs(Math.IEEERemainder(x.Heading - y.Heading, 2 * Math.PI));
+            foreach (var a in jp.Arms.Where(a => Arriving(a) == true))
+                if (jp.Arms.Where(x => x.Twin < 0 && Arriving(x) == false && Apart(x, a) < CorePlanner.GoreAngle && OneRoad(SegOf(a)!, SegOf(x)!))
+                        .MinBy(x => Apart(x, a)) is { } twin)
+                    (a.Twin, twin.Twin) = (twin.Arm, a.Arm);
             // an exit leaving within 30 degrees of the approach's own way out: its twin carriageway, back the way it came
             static bool UTurn(double approachOut, double exitOut) => Math.Abs(Math.IEEERemainder(exitOut - approachOut, 2 * Math.PI)) < Math.PI / 6;
             foreach (var a in jp.Arms)
@@ -212,7 +224,8 @@ public static partial class TileRewriter
                 {
                     BikeBetween = between && riders, ThroughBike = added && (carriesOn || lights),
                     LeftTurnBikeLane = Carries(SignalMoves.Left), RightTurnBike = Carries(SignalMoves.Right),
-                    ArrowsAlong = lights && !bikesByRule,
+                    // (#3263) and a turn OSM's turn:lanes mark at any junction: its arrows need the flat transition too
+                    ArrowsAlong = (lights || a.Wants.FromData) && !bikesByRule,
                 };
                 if (a.KeepsStreet) a.Wants = a.Wants.OwnLanesOnly();
                 a.Wanted = a.Mouth = a.WantedSection();
@@ -322,8 +335,7 @@ public static partial class TileRewriter
                 // 6. the core between the mouths (step 2): connectors, kerb corners, the outline
                 jp.Core = reuse?.Core(jp, alone, () => GuardedCore(jp, alone, buildings.Contains)) ?? GuardedCore(jp, alone, buildings.Contains);
             // its surface on the arms' heights at the mouths
-            CorePlanner.Lift(jp.Core, m => net.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+            CorePlanner.Lift(jp.Core, m => MouthHeight(net, jp, m));
             }
             // where each mouth stands against today's trim; the second pass keeps the first's (it planned the transitions from
             // it) and records how far the final core moved it
@@ -368,8 +380,7 @@ public static partial class TileRewriter
             foreach (var jp in plans.Where(p => capped.Contains(p.Node)))
             {
                 CapWithoutTransitions(jp, capOf[jp.Node], () => GuardedCore(jp, null, buildings.Contains).Connectors);
-                CorePlanner.Lift(jp.Core!, m => net.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                    ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+                CorePlanner.Lift(jp.Core!, m => MouthHeight(net, jp, m));
             }
         var planOf = plans.SelectMany(p => p.Arms.Select(a => (a, p))).ToDictionary(x => x.a, x => x.p);
         // 8. each arm's exterior (phase 4): its stack of bars from the mouth out
@@ -421,7 +432,8 @@ public static partial class TileRewriter
                 t.Markings = TransitionPaint.Of(t, StreetPaint.Of(segmentOf[t.Arm.LinkId].Segment, segmentOf[t.Arm.LinkId].Tile)
                         .WithTracks(ArmAttributes(segmentOf[t.Arm.LinkId], t.Arm.LinkId, t.Arm.AtEnd ? LinkEnd.End : LinkEnd.Start, streetSide), t.Arm.AtEnd),
                     planOf[t.Arm].Lights,
-                    t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far));
+                    t.Far is { } f && planOf[f].Lights, StopOf(t.Arm), StopOf(t.Far),
+                    serviceAt: planOf[t.Arm].Arms.Any(a => a != t.Arm && segmentOf.TryGetValue(a.LinkId, out var so) && so.Segment.Class == RoadClass.Lane));
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -444,6 +456,101 @@ public static partial class TileRewriter
             }
         return plans;
     }
+
+    /// <summary>Mouths counted by <see cref="MouthHeight"/> that stood past their arm's own line and took the street beyond (#3298).</summary>
+    public static int MouthsPastTheirLink => MouthsMoved.Count;
+
+    /// <summary>
+    /// The network stage's lines on <see cref="MouthsMoved"/> (#3298): how many, by how much, the largest <paramref name="top"/>
+    /// with their place; none when no mouth changed. With <paramref name="tsv"/>, every one of them in that file (E, N, delta in m).
+    /// </summary>
+    public static IEnumerable<string> MouthHeightReport(int top = 10, string? tsv = null)
+    {
+        if (MouthsMoved.IsEmpty) yield break;
+        var d = MouthsMoved.Select(kv => (kv.Key, Abs: Math.Abs(kv.Value), kv.Value)).OrderByDescending(x => x.Abs).ToList();
+        yield return FormattableString.Invariant(
+            $"    mouth heights (#3298): {d.Count:N0} mouths read another height than their own line's, from the street beyond; changed under 3 cm {d.Count(x => x.Abs < 0.03)}, 3-10 cm {d.Count(x => x.Abs is >= 0.03 and < 0.10)}, 10-20 cm {d.Count(x => x.Abs is >= 0.10 and < 0.20)}, 20-40 cm {d.Count(x => x.Abs is >= 0.20 and < 0.40)}, 40 cm or more {d.Count(x => x.Abs >= 0.40)}");
+        foreach (var x in d.Take(top))
+            yield return FormattableString.Invariant($"      {x.Value * 100:+0;-0} cm at LV95 {x.Key.E / 10.0:F1},{x.Key.N / 10.0:F1}");
+        if (tsv != null)
+            File.WriteAllLines(tsv, d.Select(x => FormattableString.Invariant($"{x.Key.E / 10.0:F1}\t{x.Key.N / 10.0:F1}\t{x.Value:F3}")));
+    }
+
+    /// <summary>
+    /// Each mouth whose height changed (#3298), by where it stands (LV95, decimetres): its height now (the street beyond, or the
+    /// height shared with the mouth across a short street) less the one its own line gave it before, m. Printed by the network stage, the largest ten with their place.
+    /// </summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<(long E, long N), double> MouthsMoved = new();
+
+    /// <summary>
+    /// A core mouth's height (#3298): the street's original line where the mouth stands. A mouth can stand past its arm's own
+    /// link (a link of a few metres to a node that only continues the street, the mouth 18 m out): the height then comes from
+    /// the link beyond that the mouth stands on, followed through such nodes, not the arm's line clamped at its end. Two
+    /// junctions whose mouths meet on one short street so take one height there (Sarnia Rd x Castlegrove: 52 cm apart).
+    /// </summary>
+    private static double MouthHeight(RoadNetwork net, JunctionPlan jp, CoreMouth m)
+    {
+        var arm = jp.Arms.First(a => a.Arm == m.Arm);
+        var link = net.Links[arm.LinkId];
+        if (link.Tag is not Source own) return 0;
+        var mid = (m.Left + m.Right) * 0.5;
+        Source best = own;
+        double bestOff = Off(own, mid);
+        string stop = "";
+        if (bestOff > PastOwnLine)
+        {
+            // the street on from the arm's far end, through nodes that only continue it, as far as the mouth can reach
+            var at = link; int node = link.StartNode == jp.Node ? link.EndNode : link.StartNode;
+            for (double walked = Length(link); walked < m.Station + PastOwnLine && node >= 0; )
+            {
+                var n = net.Nodes[node];
+                if (n.Degree != 2 || n.Layer != link.Layer) { stop = $"node {node} degree {n.Degree} layer {n.Layer}"; break; }   // a real junction (or a level change) ends the street
+                var nextId = n.Approaches[0].LinkId == at.Id ? n.Approaches[1].LinkId : n.Approaches[0].LinkId;
+                if (nextId == at.Id) { stop = $"node {node} loops"; break; }
+                at = net.Links[nextId];
+                // the same carriageway on: one-way or not as the arm. Not its class: through a node that only continues it the
+                // asphalt is one, and a class can change there with the lane count (Sarnia Rd: Major on, Road beyond); the
+                // rewrite has no street names for OSM rows
+                if (at.Tag is not Source s || (s.Segment.Attributes.OneWay != 0) != (own.Segment.Attributes.OneWay != 0))
+                {
+                    stop = at.Tag is Source t ? $"link {at.Id} one-way {t.Segment.Attributes.OneWay} against {own.Segment.Attributes.OneWay}" : $"link {at.Id} has no source";
+                    break;
+                }
+                // only a line the mouth stands on: not one beside it (Dundas St x Edmonton St, a knot of short links: one 2 m off)
+                if (Off(s, mid) is var off && off <= PastOwnLine && off < bestOff - PastOwnLine) { best = s; bestOff = off; }
+                walked += Length(at);
+                node = at.StartNode == node ? at.EndNode : at.StartNode;
+            }
+        }
+        double h = best.SampleHeight(mid);
+        if (!ReferenceEquals(best, own))
+            MouthsMoved[((long)Math.Round(mid.X * 10), (long)Math.Round(mid.Y * 10))] = h - own.SampleHeight(mid);
+        if (DebugJunction is { } dj && Math.Abs(dj.E - jp.Centre.X) < 30 && Math.Abs(dj.N - jp.Centre.Y) < 30)
+            Console.WriteLine(FormattableString.Invariant(
+                $"  mouth height (#3298) node {jp.Node} arm {m.Arm} link {link.Id} ({link.StartNode}->{link.EndNode}, {Length(link):F1} m): mouth {m.Station:F1} m out at {mid.X:F1},{mid.Y:F1}, its own line {Off(own, mid):F1} m off (h {own.SampleHeight(mid):F2}){(ReferenceEquals(best, own) ? "" : $", the street beyond {bestOff:F1} m off")}{(stop.Length > 0 ? $", walk stopped: {stop}" : "")} -> h {h:F2}"));
+        return h;
+
+        static double Length(RoadLink l)
+        {
+            double sum = 0;
+            for (int k = 1; k < l.Centreline.Count; k++) sum += l.Centreline[k].DistanceTo(l.Centreline[k - 1]);
+            return sum;
+        }
+        static double Off(Source s, Vec2 p)
+        {
+            double off = s.Plan.Length == 1 ? s.Plan[0].DistanceTo(p) : double.MaxValue;
+            for (int k = 1; k < s.Plan.Length; k++)
+            {
+                var ab = s.Plan[k] - s.Plan[k - 1];
+                double t = ab.LengthSquared < 1e-12 ? 0 : Math.Clamp((p - s.Plan[k - 1]).Dot(ab) / ab.LengthSquared, 0, 1);
+                off = Math.Min(off, (s.Plan[k - 1] + ab * t).DistanceTo(p));
+            }
+            return off;
+        }
+    }
+
+    /// <summary>How far a mouth may stand off its arm's own line before the street beyond is asked (#3298), m.</summary>
+    private const double PastOwnLine = 1.0;
 
     /// <summary>
     /// A junction whose transition cannot be written (#2934): today's cap written by the planner, every arm on its street's own
@@ -586,9 +693,9 @@ public static partial class TileRewriter
     public static bool TakenApart(JunctionPlan jp, double plainArea) => jp.Merged is { Ring: null } && PlainSlab(jp, plainArea);
 
     /// <summary>Gores in written cores where the profile guards against slabs, and of them those between a loop's two legs (#3201).</summary>
-    public static int GoresWritten, LoopGoresWritten;
+    public static int GoresWritten, LoopGoresWritten, LaneGoresWritten, TwinGoresWritten;
     /// <summary>Cores failing their checks when written (a ring as laid, any other plain or as today's cap): a count (#3019).</summary>
-    public static int FailingWritten;
+    public static int FailingWritten, FailingNotSimple, FailingTangentAndOutside, FailingTangentOnly, FailingOutsideOnly;
 
     /// <summary>
     /// Transitions written over less street than they were planned for, by more than <see cref="Layout.TransitionPlanner.MouthTolerance"/>

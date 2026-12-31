@@ -3,8 +3,15 @@ using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Landside;
 
-/// <summary>What the leaves hold of roads round an airport, on the site's plane: the roads, their junctions, and where signs and poles stand.</summary>
-public sealed record AccessNetwork(List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts);
+/// <summary>A piece of a carriageway beyond its road's plain width: an exit's lane, a turn lane (#3386).</summary>
+public sealed record AccessPaving(int Layer, SitePoint[] Ring);
+
+/// <summary>What the leaves hold of roads round an airport, on the site's plane: the roads, their junctions, where signs and poles stand, and what else is paved.</summary>
+public sealed record AccessNetwork(List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts, List<AccessPaving> Paving)
+{
+    /// <summary>What may hide a sign; nothing where it was not read.</summary>
+    public AccessSight Sight { get; init; } = new([], []);
+}
 
 /// <summary>
 /// An airport's road signs from the roads round it (#2633): which kerb "airport" means, how far out the roads are read, and which of them are
@@ -27,26 +34,29 @@ public static class RoadSignPlan
         if (kerbs.Count == 0) return null;
         var kerb = kerbs[0];
         var middle = AccessWalks.Along(kerb.Line, SiteGeometry.Length(kerb.Line) / 2).At;
-        var (all, junctions, posts) = await near(middle).ConfigureAwait(false);
+        var known = await near(middle).ConfigureAwait(false);
+        var (all, junctions, posts, paving) = known;
         var roads = all.Where(r => !AccessRoutes.Walled(r, site.Terminals)).ToList();
-        var routes = await aside(() => new AccessRoutes(roads, junctions, kerb, posts, RouteGoal.Of(site, kerb))).ConfigureAwait(false);
+        var routes = await aside(() => new AccessRoutes(roads, junctions, kerb, posts, RouteGoal.Of(site, kerb), paving, site.Name, known.Sight)).ConfigureAwait(false);
         foreach (var other in kerbs.Skip(1))
         {
             if (routes.Routes.Count > 0) break;
-            var next = await aside(() => new AccessRoutes(roads, junctions, other, posts, RouteGoal.Of(site, other))).ConfigureAwait(false);
+            var next = await aside(() => new AccessRoutes(roads, junctions, other, posts, RouteGoal.Of(site, other), paving, site.Name, known.Sight)).ConfigureAwait(false);
             if (next.Routes.Count > 0) (kerb, routes) = (other, next);
         }
         // (nothing but a way through a building: signed all the same)
         if (routes.Routes.Count == 0 && all.Count > roads.Count)
         {
-            var next = await aside(() => new AccessRoutes(all, junctions, kerb, posts, RouteGoal.Of(site, kerb))).ConfigureAwait(false);
+            var next = await aside(() => new AccessRoutes(all, junctions, kerb, posts, RouteGoal.Of(site, kerb), paving, site.Name, known.Sight)).ConfigureAwait(false);
             if (next.Routes.Count > 0) (roads, routes) = (all, next);
         }
         if (!routes.Signs.Any(s => s.Motorway))
         {
-            var (r, j, p) = await further(middle, all).ConfigureAwait(false);
+            var beyond = await further(middle, all).ConfigureAwait(false);
+            var (r, j, p, more) = beyond;
             if (r.Any(x => x.Class is RoadClass.Motorway or RoadClass.Expressway))
-                routes = await aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p], RouteGoal.Of(site, kerb))).ConfigureAwait(false);
+                routes = await aside(() => new AccessRoutes([.. roads, .. r], [.. junctions, .. j], kerb, [.. posts, .. p], RouteGoal.Of(site, kerb), [.. paving, .. more], site.Name,
+                    known.Sight.And(beyond.Sight))).ConfigureAwait(false);
         }
         var lost = Enumerable.Range(0, routes.Routes.Count).Where(i => routes.DriveBySigns(i) > 0).ToList();
         say($"{routes.Signs.Count} signs on {routes.Routes.Count} ways in ({roads.Count} roads), {routes.Signs.Count(s => s.Motorway)} on motorways, {lost.Count} ways lost by the signs alone");

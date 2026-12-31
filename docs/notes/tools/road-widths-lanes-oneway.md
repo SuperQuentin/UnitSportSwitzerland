@@ -70,6 +70,12 @@
 - **Runtime**: `LaneEdge.RightLane` = `RoadCrossSection.RightLaneOffset` (0 on v1/v2 widths);
   traffic on a one-way edge drives that lane. `--trafficcheck` fails if a car is ever on an edge
   against its direction; the `[traffic]` line prints a one-way fingerprint to compare peers.
+- **An OSM way moves only by what is missing** (#3212): a line keyed `w<way id>` (`RawRoads.Key.IsOsmWay`, the cube build's OSM roads, London)
+  is drawn where its carriageway lies: on lidar profiles across the 401 it stands on the middle of its half of the road's platform. With the
+  fixed push it stood 6.7 m out, on the platform's edge and on its own on-ramp's last 64 m. Each carriageway now moves by half of what the two
+  pavings and a 1.4 m median lack in the measured distance to the other one (`CrossSectionPlanner.Missing`): 0 on the 401 (17-27 m apart), up to
+  1.5 m on Highbury Avenue (9 m apart, 10.5 m wide each), 0 with no other carriageway, growing by 1 in 40 at the most. Designs and the test
+  region have their uuids in braces and are drawn as TLM draws: the fixed shift stays (`MotorwayOffsetTests`).
 - **Known gaps**: the tree road mask (`CoverStage`) is built from the raw (unshifted) lines, so
   trees may stand on the outer part of a shifted motorway until cover reads the final tiles;
   the shader markings still put the lane line at the ribbon's centre (the paint layer, #116,

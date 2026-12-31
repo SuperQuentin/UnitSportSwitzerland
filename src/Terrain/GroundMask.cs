@@ -8,8 +8,8 @@ namespace UnitSport.Terrain;
 
 /// <summary>
 /// Where a tile's ground is covered by what is built on it (#2732): its roads and rails to their edge (a street to its
-/// pavement's), and its buildings' plan, on a grid of half metres in the tile's own frame. What grows on the ground
-/// (<see cref="GroundScatter"/>) stays off it. Made once a tile on a worker, from the same tiles the roads are drawn from.
+/// pavement's), its buildings' plan, and the snow of its ski slopes (#3406), on a grid of half metres in the tile's own frame. What grows on the ground
+/// (<see cref="GroundScatter"/>) stays off it. Made once a tile on a worker, from the same tiles the roads and slopes are drawn from.
 /// </summary>
 public sealed class GroundMask
 {
@@ -18,22 +18,23 @@ public sealed class GroundMask
 
     private readonly BitArray _covered = new(Size * Size);
 
-    /// <summary>Whether a tile-local point is on something built. False outside the tile.</summary>
+    /// <summary>Whether a tile-local point is on something built, or under a slope's snow. False outside the tile.</summary>
     public bool Covers(Vector3 local)
     {
         int x = Mathf.FloorToInt(local.X * PerM), z = Mathf.FloorToInt(local.Z * PerM);
         return (uint)x < Size && (uint)z < Size && _covered[z * Size + x];
     }
 
-    /// <summary>A tile's mask, null where it has nothing built.</summary>
+    /// <summary>A tile's mask, null where it has none of these.</summary>
     public static Task<GroundMask?> Load(IChunkSource? source, TileId tile) => source == null ? Task.FromResult<GroundMask?>(null) : Task.Run<GroundMask?>(async () =>
     {
         var roads = await source.LoadRoadsAsync(tile).ConfigureAwait(false);
         var buildings = await source.LoadBuildingsAsync(tile).ConfigureAwait(false);
-        return roads == null && buildings == null ? null : Of(roads, buildings);
+        var pistes = await source.LoadPistesAsync(tile).ConfigureAwait(false);
+        return roads == null && buildings == null && pistes == null ? null : Of(roads, buildings, pistes);
     });
 
-    public static GroundMask Of(RoadTile? roads, BuildingTile? buildings)
+    public static GroundMask Of(RoadTile? roads, BuildingTile? buildings, PisteTile? pistes = null)
     {
         var mask = new GroundMask();
         if (roads != null)
@@ -48,7 +49,22 @@ public sealed class GroundMask
             foreach (var b in buildings.Buildings)
                 for (int i = 0; i + 8 < b.Triangles.Length; i += 9)
                     mask.Triangle(new(b.Triangles[i], b.Triangles[i + 2]), new(b.Triangles[i + 3], b.Triangles[i + 5]), new(b.Triangles[i + 6], b.Triangles[i + 8]));
+        if (pistes != null) mask.Snow(pistes);
         return mask;
+    }
+
+    /// <summary>The slopes' snow, all year (world/ski-snow), from a metre inside its edge, as trees are left out: blades still stand along it.</summary>
+    private void Snow(PisteTile pistes)
+    {
+        for (int z = 0; z < Size; z++)
+        {
+            int row = (z + 1) / PerM * PisteFormat.Size;   // the vertex nearest the half metre's middle: vertices stand a metre apart
+            for (int x = 0; x < Size; x++)
+            {
+                int i = row + (x + 1) / PerM;
+                if (pistes.Slot[i] != 0 && PisteFormat.MaskOf(pistes.Aux[i]) > 0.3f) _covered[z * Size + x] = true;
+            }
+        }
     }
 
     private static int Clamp(float v) => (int)Math.Clamp(Math.Floor(v * PerM), 0, Size - 1);

@@ -100,7 +100,7 @@ public static class OntarioFurniture
     {
         RoadPointProp? last = null;
         List<Part>? wires = null;
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (PieceOf(p) is not { } piece) continue;
             var (foot, front, right) = Frame(p);
@@ -169,7 +169,7 @@ public static class OntarioFurniture
     /// <summary>The tile's placed furniture's collision: a column per piece (no wires).</summary>
     public static void CollisionFaces(RoadTile tile, List<Vector3> faces)
     {
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (PieceOf(p) is not { } piece || (p.Flags & PropFlags.Solid) == 0) continue;
             var (foot, front, right) = Frame(p);
@@ -320,7 +320,7 @@ public static class OntarioFurniture
     {
         var lights = new List<StreetLight>();
         if (tile == null) return lights;
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (PieceOf(p) is not { } piece || piece is not (OntarioPiece.WoodPoleLight or OntarioPiece.LightSingle or OntarioPiece.LightTwin)) continue;
             var (foot, front, right) = Frame(p);

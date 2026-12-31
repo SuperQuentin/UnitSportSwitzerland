@@ -52,7 +52,7 @@ if has game; then
     local name=$1; shift
     case " ${GAMES:-$name} " in *" $name "*) ;; *) return 0;; esac
     guard_wait_ram 4 "${QUEUE_WAIT:-3600}" || return 1
-    guard_lock "${QUEUE_WAIT:-3600}" $(( ${GAME_SECONDS:-240} + 300 )) || return 1
+    guard_lock "${QUEUE_WAIT:-}" $(( ${GAME_SECONDS:-240} + 300 )) || return 1
     guard_run $(( ${GAME_SECONDS:-240} + 240 )) "$OUT/$name.log" "$GODOT" --headless --path . -- --frame flat --chunks "$REGION" --at "${AT:-2941500,1321000}" \
       --traffic 80 --generated off --seconds "${GAME_SECONDS:-240}" --date 2027-07-15 "$@"
     local code=$?

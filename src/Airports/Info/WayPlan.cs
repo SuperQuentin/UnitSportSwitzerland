@@ -36,7 +36,7 @@ public sealed class WayPlan
     /// <summary>What could not be signed, in words.</summary>
     public List<string> Notes { get; } = [];
     private readonly List<TerminalWalk.Way?> _ways = [];
-    private readonly TerminalWalk.Way? _toilets;
+    private readonly TerminalWalk.Way? _toilets, _toiletsLanding;
     // which of the gates' targets are another building's
     private readonly HashSet<int> _away = [];
     private readonly Queue<(int Sign, int Target)> _todo = [];
@@ -50,9 +50,11 @@ public sealed class WayPlan
         // where only a lift goes, the signs lead to the lift
         if (!AllReached()) Walk = new TerminalWalk(plan, lifts: true, rides: false);
         Sight = new BoardSight(plan, Walk);
-        foreach (var t in Targets) _ways.Add(Walk.Toward(t.Marks.Select(m => (m.Level, m.At))));
-        var wc = plan.Zones.Where(z => z.Kind == ZoneKind.Toilets).SelectMany(z => plan.Doors.Where(d => d.To == z.Id && d.Kind == DoorKind.Room)).Select(d => (d.Level, d.At - d.Out * 0.8f)).ToList();
-        if (wc.Count > 0) _toilets = Walk.Toward(wc);
+        foreach (var t in Targets) _ways.Add(Walk.Toward(t.Marks.Select(m => (m.Level, m.At)), lands: t.Kind is WayKind.Exit or WayKind.Reclaim));
+        // (those on the way of who lands are for them alone: nobody else gets back up)
+        var wc = plan.Zones.Where(z => z.Kind == ZoneKind.Toilets).SelectMany(z => plan.Doors.Where(d => d.To == z.Id && d.Kind == DoorKind.Room)).ToList();
+        _toilets = Wc(wc.Where(d => !OnWayOut(d.From)));
+        _toiletsLanding = wc.Exists(d => OnWayOut(d.From)) ? Wc(wc) : _toilets;
 
         foreach (var (level, at, side) in Starts())
             foreach (var t in Targets)
@@ -67,6 +69,10 @@ public sealed class WayPlan
         }
         _ways.Clear();
     }
+
+    private bool OnWayOut(int zone) => zone >= 0 && Plan.Zones[zone].Kind == ZoneKind.WayOut;
+
+    private TerminalWalk.Way? Wc(IEnumerable<TerminalDoor> doors) => doors.Select(d => (d.Level, d.At - d.Out * 0.8f)).ToList() is { Count: > 0 } at ? Walk.Toward(at) : null;
 
     /// <summary>
     /// Signs hung back to back (<see cref="Pair"/>), as far as nobody loses the way by it: a pair near a place where someone
@@ -459,8 +465,12 @@ public sealed class WayPlan
         int level = up ? l.LowerLevel : l.UpperLevel;
         float room = Math.Max(2.4f, l.Width), clear = Plan.ClearAt(up ? l.LowerZone : l.UpperZone, at), y = Under;
         // it has to be there: as much higher as frees a board behind it
+        bool free = false;
         for (float over = Under; over + 2 * RowHeight <= clear; over += 0.2f)
-            if (!Hides(level, at, -into, room, over)) { y = over; break; }
+            if (!Hides(level, at, -into, room, over)) { y = over; free = true; break; }
+        // under a low ceiling with one line, which leaves room above the board for no second
+        for (float over = Under; !free && over + RowHeight <= clear; over += 0.2f)
+            if (!Hides(level, at, -into, room, over, 1)) { y = over; free = true; }
         return new WaySign { Id = Signs.Count, Level = level, At = at, Faces = -into, Y = y, Room = room, Clear = clear, Link = link, Up = up };
     }
 
@@ -528,7 +538,8 @@ public sealed class WayPlan
         var rows = new List<WayRow>();
         var gates = Targets.Where(t => t.Kind == WayKind.Gate).ToList();
         WayArrow? wc = null;
-        if (s.Link < 0 && _toilets != null && _toilets.From(s.Level, s.At) < 60) wc = ArrowOn(s, _toilets.Path(s.Level, s.At, Read));
+        var toilets = OnWayOut(Walk.ZoneOf(s.Level, s.At)) ? _toiletsLanding : _toilets;
+        if (s.Link < 0 && toilets != null && toilets.From(s.Level, s.At) < 60) wc = ArrowOn(s, toilets.Path(s.Level, s.At, Read));
         foreach (var group in s.Names.GroupBy(n => (Targets[n.Key].Kind, Sector: Other(s, n.Key), n.Value)).OrderBy(g => g.Key.Kind).ThenBy(g => g.Key.Value).ThenBy(g => g.Key.Sector, StringComparer.Ordinal))
         {
             float far = group.Max(n => _ways[n.Key]!.From(s.Level, s.At));

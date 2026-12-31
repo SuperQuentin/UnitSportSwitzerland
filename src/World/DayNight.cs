@@ -385,6 +385,14 @@ public partial class DayNight : Node
             _shopsOpen = open;
             RenderingServer.GlobalShaderParameterSet(GShopsOpen, (float)open);
         }
+        // the night windows' hour and day (#3284, NightWindows): the local hour by the minute, 1 on a Saturday or Sunday
+        var clock = new Vector2(Mathf.Floor((float)WorldClock.LocalHour * 60f) / 60f,
+            SunPath.Today().DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? 1f : 0f);
+        if (clock != _clock)
+        {
+            _clock = clock;
+            RenderingServer.GlobalShaderParameterSet(GClock, clock);
+        }
 
         // the visual style's sky, ambient and haze follow the palette, which is flat through most
         // of the day and night: only write them when it moved (#221). Whatever swaps an environment
@@ -497,8 +505,9 @@ public partial class DayNight : Node
     // set every frame: a string would convert to a new StringName each call (#221)
     private static readonly StringName GLights = "world_lights", GLamps = "world_lamps", GMistColor = "world_mist_color",
         GMistDensity = "world_mist_density", GMistTop = "world_mist_top", GNight = "world_night", GSky = "world_sky",
-        GSnow = "world_snow", GSunDir = "world_sun_dir", GTint = "world_tint", GShopsOpen = "world_shops_open";
+        GSnow = "world_snow", GSunDir = "world_sun_dir", GTint = "world_tint", GShopsOpen = "world_shops_open", GClock = "world_clock";
     private int _shopsOpen = -1;
+    private Vector2 _clock = new(-1f, -1f);
     private (Color, Color, float, float, bool, int, Vector3)? _applied;
 
     /// <summary>The style's ambient light kept on an airless body (#2024): the ground's own scattered light, no sky's.</summary>

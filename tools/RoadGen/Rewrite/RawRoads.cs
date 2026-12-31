@@ -14,7 +14,14 @@ public static class RawRoads
 {
     public const string DirName = "roads_raw";
 
-    public readonly record struct Key(string Uuid, int Part, double FromM);
+    public readonly record struct Key(string Uuid, int Part, double FromM)
+    {
+        /// <summary>
+        /// The line is an OpenStreetMap way itself (<c>w&lt;way id&gt;</c>, the preprocessor's OsmRoads), drawn where the road lies. A TLM
+        /// line's and a design's (the test region's too) uuid is in braces; BD TOPO's lines have a name of their own.
+        /// </summary>
+        public bool IsOsmWay => Uuid is ['w', >= '0' and <= '9', ..];
+    }
 
     public static string DirFor(string tempDir) => Path.Combine(tempDir, DirName);
 

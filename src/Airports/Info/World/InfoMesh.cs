@@ -54,16 +54,42 @@ public sealed class InfoMesh
         for (int i = 1; i + 1 < p.Length; i++) { _solid.I.Add(k); _solid.I.Add(k + i + 1); _solid.I.Add(k + i); }
     }
 
-    /// <summary>A box whose front is the face, <paramref name="deep"/> behind it, in a case of another colour.</summary>
-    public void Box(Face f, float w, float h, float deep, Color col, Color? cased = null)
+    /// <summary>
+    /// A box whose front is the face, <paramref name="deep"/> behind it, in a case of another colour. Its back is the case's too, or in
+    /// <paramref name="back"/>'s colour within a frame of the case, <paramref name="frame"/> wide (0: none).
+    /// </summary>
+    public void Box(Face f, float w, float h, float deep, Color col, Color? cased = null, Color? back = null, float frame = 0)
     {
         Rect(f, 0, 0, w, h, 0, col);
         var dark = cased ?? col * 0.7f;
-        Quad(f.At(w, 0, -deep), f.At(0, 0, -deep), f.At(0, h, -deep), f.At(w, h, -deep), dark);
+        var b = Back(f, w, deep);
+        float e = back == null ? 0 : frame;
+        // (frame and panel lie side by side in one plane: nothing one could flicker through)
+        Rect(b, e, e, w - e, h - e, 0, back ?? dark);
+        if (e > 0)
+        {
+            Rect(b, 0, 0, w, e, 0, dark);
+            Rect(b, 0, h - e, w, h, 0, dark);
+            Rect(b, 0, e, e, h - e, 0, dark);
+            Rect(b, w - e, e, w, h - e, 0, dark);
+        }
         Quad(f.At(0, 0, -deep), f.At(0, 0), f.At(0, h), f.At(0, h, -deep), dark);
         Quad(f.At(w, 0), f.At(w, 0, -deep), f.At(w, h, -deep), f.At(w, h), dark);
         Quad(f.At(0, 0, -deep), f.At(w, 0, -deep), f.At(w, 0), f.At(0, 0), dark);
         Quad(f.At(0, h), f.At(w, h), f.At(w, h, -deep), f.At(0, h, -deep), dark);
+    }
+
+    /// <summary>The other side of a panel <paramref name="w"/> wide and <paramref name="deep"/> thick, to write on.</summary>
+    public static Face Back(Face f, float w, float deep) => new(f.At(w, 0, -deep), -f.Right, f.Up);
+
+    /// <summary>For the check: how many glyphs look this way, and how much of the solid shapes.</summary>
+    public (int Glyphs, float Solid) Facing(Vector3 way)
+    {
+        float solid = 0;
+        for (int i = 0; i < _solid.I.Count; i += 3)
+            if (_solid.Normals[_solid.I[i]].Dot(way) > 0.99f)
+                solid += (_solid.V[_solid.I[i + 1]] - _solid.V[_solid.I[i]]).Cross(_solid.V[_solid.I[i + 2]] - _solid.V[_solid.I[i]]).Length() / 2;
+        return (_words.Normals.Count(n => n.Dot(way) > 0.99f) / 4, solid);
     }
 
     // ── words ──

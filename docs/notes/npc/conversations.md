@@ -139,7 +139,7 @@ Chat; the pad's D-pad and A; touch and VR through the same panel's buttons (row 
   the goodbye, five with made-up news (all three answers to the remark), four visited twice (two after the checked line was said, one under
   another name), through the shipped path (`WarmedModel` over `TwoStepNpcModel` over `local`). Writes `test_output/npc-talk/<round>.txt`,
   `.json`, `-metrics.json` (rejected turns with reasons, turns by reason, requests that held a checked line, reply and wait percentiles),
-  `-raw.jsonl` (every request and reply). **Two cards at once**: one `dotnet test --no-build` per card, each with its own `_ONLY` and `_ROUND`
+  `-raw.jsonl` (every request and reply). **Two cards at once**: one `TESTS_QUEUE=0 dotnet test --no-build` per card, each with its own `_ONLY` and `_ROUND`
   and `GGML_VK_VISIBLE_DEVICES=0` or `1` (the llama-server inherits it; without it both can pick the same card). Each takes its own free port.
 
   Last run of the four-turn harness before the flow above (Dec 23 2026, E4B on one RTX 2080 Ti, patience 6 s): 2 of 181 asks rejected, 0 of 56

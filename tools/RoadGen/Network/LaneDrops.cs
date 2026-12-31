@@ -11,7 +11,10 @@ namespace UnitSport.Tools.RoadGen.Network;
 /// over a 1:<see cref="TaperPerMetre"/> taper to the node (opens from it, a gain), and its lane block eases sideways
 /// 1:<see cref="ShiftPerMetre"/> so the lanes that go on meet the narrower piece's exactly there; the narrower piece is
 /// left alone. Its edge lines follow the lanes' edges and the closing lane's line ends where the taper starts; the game's traffic
-/// follows the lanes and leaves a closing one through a gap before it ends.
+/// follows the lanes and leaves a closing one through a gap before it ends. The wider piece's paved margins (left of the lanes,
+/// right of them) ease to the narrower piece's own, the right one over the taper, so the pavement meets the narrower piece's
+/// edge for edge (#3505: OSM draws a 1-lane and a 2-lane ramp both 8.5 m wide, so the closing lane's pavement stayed as shoulder
+/// there, and the edge stepped a whole lane where the margin did not grow).
 /// </summary>
 public static class LaneDrops
 {
@@ -107,7 +110,7 @@ public static class LaneDrops
                 run.Add(p);
                 room += RampPlanner.Widening.PlanLength(p);
             }
-            var ev = new Event(drop, on, taper, shift, ease, room);
+            var ev = new Event(drop, on, taper, shift, ease, room, ols, Math.Max(0, oh - olr));
             double d = 0;   // the node's distance from each piece's travel start (a drop) or end (a gain)
             foreach (var p in run)
             {
@@ -157,9 +160,10 @@ public static class LaneDrops
     /// One lane change as a piece of its run sees it: a drop <see cref="D"/> m past the piece's travel start (the node downstream),
     /// a gain <see cref="D"/> m before it (the node upstream); <see cref="Keep"/> lanes go on, the rest close (open) over
     /// <see cref="Taper"/>, the lane block moving <see cref="Shift"/> m right of travel over <see cref="Ease"/> to meet the narrower
-    /// road's; <see cref="Room"/> the run's length.
+    /// road's; <see cref="Room"/> the run's length. At the node the paved margins are the narrower road's,
+    /// <see cref="LeftMargin"/> (reached over the ease) and <see cref="RightMargin"/> (over the taper).
     /// </summary>
-    private readonly record struct Event(bool Drop, int Keep, double Taper, double Shift, double Ease, double Room)
+    private readonly record struct Event(bool Drop, int Keep, double Taper, double Shift, double Ease, double Room, double LeftMargin, double RightMargin)
     {
         public double D { get; init; }
         private double Scale => Ease > Room * 0.9 ? Room * 0.9 / Ease : 1;
@@ -168,7 +172,9 @@ public static class LaneDrops
         /// <summary>The node's distance from station <paramref name="s"/> of the piece: ahead for a drop, behind for a gain.</summary>
         public double FromNode(double s) => Drop ? D - s : D + s;
         public double Open(double s) => T <= 0 ? 1 : Math.Clamp(FromNode(s) / T, 0, 1);
-        public double Moved(double s) => E <= 0 ? 0 : Shift * Math.Clamp(1 - FromNode(s) / E, 0, 1);
+        /// <summary>How far along its ease the change is at station <paramref name="s"/>: 0 at the ease's far end, 1 at the node.</summary>
+        public double Eased(double s) => E <= 0 ? 0 : Math.Clamp(1 - FromNode(s) / E, 0, 1);
+        public double Moved(double s) => Shift * Eased(s);
         /// <summary>The piece's stations where this change bends (its taper's and ease's far ends).</summary>
         public IEnumerable<double> Breaks() => Drop ? [D - T, D - E] : [T - D, E - D];
     }
@@ -192,7 +198,10 @@ public static class LaneDrops
             foreach (var e in events) if (j >= e.Keep) open = Math.Min(open, e.Open(s));
             return lane * open;
         }
-        double Left(double s) => -half + events.Sum(e => e.Moved(s));
+        // the paved margins easing to the narrower road's (#3505); the lane block's left edge moves only by the shift
+        double LeftM(double s) => ls + events.Sum(e => (e.LeftMargin - ls) * e.Eased(s));
+        double RightM(double s) => rs + events.Sum(e => (e.RightMargin - rs) * (1 - e.Open(s)));
+        double Left(double s) => -half + ls + events.Sum(e => e.Moved(s)) - LeftM(s);
         var travel = new List<double> { 0, length };
         travel.AddRange(events.SelectMany(e => e.Breaks()).Where(x => x > 0.3 && x < length - 0.3));
         travel.Sort();
@@ -200,16 +209,15 @@ public static class LaneDrops
         bool forward = w.Attributes.OneWay > 0;
         int m = travel.Count;
         var order = Enumerable.Range(0, m).Select(i => forward ? i : m - 1 - i).ToArray();
-        float[] Const(double v) => Enumerable.Repeat(RoadTransition.Cm(v), m).ToArray();
         float[] Along(Func<double, double> g) => order.Select(i => RoadTransition.Cm(g(travel[i]))).ToArray();
         sbyte dir = (sbyte)(forward ? 1 : -1);
-        var carriage = new List<RoadTransitionStrip> { new() { Kind = StripKind.Hatch, Id = 1, Travel = 0, Widths = Const(ls) } };
+        var carriage = new List<RoadTransitionStrip> { new() { Kind = StripKind.Hatch, Id = 1, Travel = 0, Widths = Along(LeftM) } };
         for (int j = 0; j < n; j++)
         {
             int jj = j;
             carriage.Add(new() { Kind = StripKind.CarLane, Id = 10 + j, Travel = dir, Widths = Along(s => LaneW(jj, s)) });
         }
-        carriage.Add(new() { Kind = StripKind.Hatch, Id = 2, Travel = 0, Widths = Const(rs) });
+        carriage.Add(new() { Kind = StripKind.Hatch, Id = 2, Travel = 0, Widths = Along(RightM) });
         if (!forward) carriage.Reverse();
         var left = RampPlanner.Widening.Bands(w.Attributes.Left, m, 100);
         var right = RampPlanner.Widening.Bands(w.Attributes.Right, m, 200);
@@ -217,7 +225,7 @@ public static class LaneDrops
         var strips = new List<RoadTransitionStrip>(left);
         strips.AddRange(carriage);
         strips.AddRange(right);
-        double Total(double s) => ls + rs + Enumerable.Range(0, n).Sum(j => LaneW(j, s));
+        double Total(double s) => LeftM(s) + RightM(s) + Enumerable.Range(0, n).Sum(j => LaneW(j, s));
         var centre = order.Select(i => RoadTransition.Cm(forward ? Left(travel[i]) : -(Left(travel[i]) + Total(travel[i])))).ToArray();
         var drawing = order.Select(i => (float)(forward ? travel[i] : length - travel[i])).ToArray();
         var copy = new RoadSegment
