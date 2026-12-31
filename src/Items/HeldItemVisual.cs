@@ -414,7 +414,8 @@ void fragment() {{
 
         var id = (ItemId)_player.HeldItemId;
         // holstered swimming (#301), and limp after a crash: the hand it hung from is not drawn (#380)
-        bool onFoot = _player.Ride == RideKind.OnFoot && !_player.RidingAlong && !_player.IsSwimming && !_player.IsClimbing && !_player.Ragdolled && !_player.HandsOnShow && !_player.InBox;   // under a box (#3294) nothing is in the hand
+        bool onFoot = _player.Ride == RideKind.OnFoot && !_player.RidingAlong && !_player.IsSwimming && !_player.IsClimbing && !_player.Ragdolled && !_player.HandsOnShow
+            && !_player.LiftSeated && !_player.InBox;   // on a chairlift the hands are on the bar (#3383), under a box nothing is in them (#3294)
         if (id != _shown || HeldData != _shownData)
         {
             if (id != _shown)

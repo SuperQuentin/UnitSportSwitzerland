@@ -312,8 +312,8 @@ public partial class SiteProbe : Node3D
             if (mine.Count != 1) continue;
 
             var slots = new List<Vehicles.VehicleSlot>();
-            Vehicles.DormantSlots.ForSite(tile.Id, mine, ProbeCars, ProbeHeavies, ProbeTrailers,
-                (int)Player.RideKind.Trailer, slots);
+            Vehicles.DormantSlots.ForSite(tile.Id, mine, ProbeCars, Vehicles.YardFleet.Heavies, Vehicles.YardFleet.Trailers,
+                (int)Player.RideKind.Trailer, Vehicles.YardFleet.Accepts, slots);
             Check(slots.Count > 0, $"{site} yard has a fleet ({slots.Count})");
 
             var box = BuildingTypes.For(tile).Boxes[index]!.Value;
@@ -439,14 +439,6 @@ public partial class SiteProbe : Node3D
     private static readonly int[] ProbeCars = Player.CarCatalog.All
         .Where(c => c.Body.Shape is Avatar.BodyShape.Hatchback or Avatar.BodyShape.Sedan)
         .Select(c => (int)c.Kind).ToArray();
-
-    private static readonly int[] ProbeHeavies = Player.HeavyCatalog.All
-        .Where(h => h.Takes != Player.Coupling.None || h.Label.Contains("rigid"))
-        .Select(h => (int)h.Kind).ToArray();
-
-    private static readonly int[] ProbeTrailers = Enumerable.Range(0, Player.TrailerCatalog.All.Count)
-        .SelectMany(i => new[] { Player.TrailerCatalog.Code(i, 0f), Player.TrailerCatalog.Code(i, 1f) })
-        .ToArray();
 
     /// <summary>
     /// Ordinary buildings still plan and still validate. Sites are planned on a new branch of

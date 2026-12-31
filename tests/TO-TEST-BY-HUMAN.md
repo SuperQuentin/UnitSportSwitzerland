@@ -15,6 +15,18 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] Parcel post on a real region: the board at a station while boxed shows half fares and you arrive still boxed
 - [ ] Two under one box: E beside a standing box, walk around, leave with E or Jump
 
+## Swiss restaurants, cafés and bars on the new map ([#3236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3236))
+
+On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) and at Carouge (`--at 2499830,1115690`):
+- [ ] Walk in at five restaurants or bars by their street door → the room behind the sign is theirs, furnished, kitchen and toilets reachable
+- [ ] The building at Rue Grenus (`--at 2500090,1118061`, seven venues in one house) → each sign's door leads to its own room
+- [ ] Sit on a terrace by day, then in the evening → chairs and tables stand on the pavement, not in walls, cars or the road; lights and signs read well
+- [ ] A second player sees you go in, sit and play at the bar's table
+
+## Your own drawn house on the new map ([#3269](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3269))
+
+- [ ] Walk into your own drawn house on the Earth map (its approved drawing, or `assets/custom_interiors/<egid>.json`) → your rooms, the right way round, and the street door where you expect it
+
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
 With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
@@ -2698,6 +2710,7 @@ Two players on a server:
 At Zurich, once a map with its airport is at hand:
 - [ ] Follow only the signs from the street past Terminal 2's security to a gate E by the cabin, and the row of cabins at Dock A → no moment where you do not know where to go, every board is read whole
 - [ ] The people in the cabin half way, and in the Airside Center's shops → how much it shows that those in the cabin are other people from there on; some go back to the cabin
+- [ ] Terminal 1's fifth cabin, to the small hall with four shops ([#3338](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3338)) → it takes you there and back; on a summer morning a handful of passengers are in it, neither empty nor crowded
 - [ ] The ramp on its sloping apron (Geneva's south too) → wheels on the ground, nothing floating
 
 At London (YXU), once a map with its airport is at hand:
@@ -2841,7 +2854,7 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 
 ## Terminals: gates a storey over the apron ([#3177](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3177), PR [#3185](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3185))
 
-At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine contact gates):
+At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva's have one since #3346):
 - [ ] Go through the gate and down the covered stairs to the apron, then back up → the door opens by itself, no step snags, the stairs feel wide enough, and the way to the aircraft is clear
 - [ ] The same in a headset → the stairs are comfortable going down, nothing clips the view
 - [ ] Look from the gate's window at the apron → it reads as one floor up, and the bridge beside it leaves almost level
@@ -2855,6 +2868,7 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 
 - [ ] Board an A321, an A220 and an Embraer 195 by the bridge and by stairs, find the seat on the pass, sit, look out of the window: does each feel its size, is the A220's aisle beside the middle right?
 - [ ] At Zurich with many aircraft about: does the frame rate stay as before while walking along the gates?
+- [ ] Walk down a cabin at noon and at night, with a pass in hand ([#3344](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3344)): are the seats and the row numbers easy to read, is the light strip pleasant, not glaring?
 
 ## Airports: what the passenger is told and shown ([#3231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3231))
 
@@ -2876,3 +2890,68 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?
 - [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
 - [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
+
+## Walk-in gondolas and cable cars ([#2341](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2341), PR [#3392](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3392))
+
+- [ ] Fun world, the gondola beside the snow hill: walk into a cabin as it passes, stand, look round, walk about, walk out at the top, ride another down → no key asked for; is there time enough to get in and out without hurrying?
+- [ ] The same in first person, with a pad and in VR → nothing shakes or slides under your feet, the view does not go through a wall
+- [ ] Walk at a cabin with its doors shut, at its back, and stand in its way → it pushes you aside, never into the ground or through its wall
+- [ ] Main story, "Ankunft", by the cable car at Betten → you find the way in by yourself without a prompt; the loudspeaker talks to you on the way up
+
+## Driving on the apron without right ([#3264](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3264))
+
+- [ ] At Geneva, drive your own car onto the apron by day → after some seconds the security car comes with its lights, tells you off and drives before you to the way out; it feels firm, never in your way
+- [ ] Do not follow, then drive in again → it gives up the first time, knows you the second time and waits longer
+- [ ] In the follow-me car drive about the apron, then onto a runway → nobody minds until the runway, there the tower calls you
+- [ ] In VR, sit in a car while it speaks → the bubble over the car and the message can be read from the seat
+
+## Lifts: control cabin, gates, boards, sounds ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3387](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3387))
+
+- [ ] At a gondola or chairlift, step into the control cabin and open the panel with the keyboard, a pad and in VR → the buttons are quick to reach, and the lift slows, stops and closes smoothly
+- [ ] The panel now stands at the left ([#3487](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3487)): use it in VR and with a gamepad → it reads well from the cabin, the lift stays in view beside it, and no button is out of reach
+- [ ] Walk up to the pass gates, on foot and on skis → they open in time, with a beep, and nothing feels in the way
+- [ ] Read the boards from where one decides to queue → clear at a glance, open or closed
+- [ ] Listen at a station, under a pylon and beside a cable car as it leaves → each sounds like the real thing and none is too loud
+- [ ] Settings > World: lift opening hours and wind on, then `/weather wind 90` → the lifts empty, stop and say why
+
+## Every mapped jet bridge ([#3346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3346), PR [#3347](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3347))
+
+Needs airport data made after this change (`--airport-sites` over the region):
+- [ ] At Geneva, look along Terminal 1 and round both satellites → every aircraft at a bridge stands where a real one would, the bridge meets its front left door, and no wing is near the next aircraft or bridge
+- [ ] Board a flight from a satellite → the walk through its long bridge is not steep, and one steps into the cabin without a snag
+
+## Chairlifts and drag lifts that pick you up ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3390](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3390))
+
+- [ ] With a real gamepad on foot: stand on a chairlift's loading line and press nothing, then ask with the interact button at the gates → both get you a seat; at the top you are set down and can walk on at once
+- [ ] In VR, on skis: ask by gripping at the gates, ride a chair, then a T-bar → the seat comes under you without a jolt, the bar and the station pass at a comfortable distance, sliding off at the top does not make you sick
+- [ ] With a friend, one on skis and one on foot, on one T-bar → you stand side by side, and your hands on the stem do not cross
+- [ ] On a snowboard: a chair and a drag lift → the board hangs across the chair, and stays under both feet on the snow
+
+## One cover for a bank ([#3166](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3166), PR [#3175](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3175))
+
+- [ ] Walk the sloping streets of Renens and Lausanne and along Onex's banks → a bank beside a street is grass, not stripes or triangles of paving and grass; every door still has paving before it
+- [ ] At a car park on a slope → its way in from the road is still paved
+
+## People at the ski lifts ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3489](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3489))
+
+- [ ] Stand 5 to 25 m from the queue of a busy four-seat chairlift and watch it move up, at 60 and at 30 frames a second → the walk is smooth, no figure stutters or slides, also as you walk towards it
+- [ ] Queue among them, on foot and in VR → they step aside, nobody stands in you, and there is a free seat before long
+
+## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
+
+- [ ] In Bettmeralp (2648137,1137813), Cartoon style, look up at a few chalets' roofs and then down on one → no dark triangle sticks out at a corner, the eaves are as wide as before, and the tile or shingle courses run straight across each roof face and along the eave
+
+## The lawn edge ([#3454](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3454), PR [#3455](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3455))
+
+- [ ] Walk past a lawn beside a sidewalk or square in Renens or Lausanne → the paving stays grey up to the grass, no green fringe on the paving, the line about a step wide; walk away from it → no shimmer
+- [ ] Cross a leaf's edge where paving meets grass (from above) → no colour step along the leaf's edge
+
+## A tower no longer hangs over Meyrin ([#3465](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3465), PR [#3517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3517))
+
+- [ ] In Meyrin, walk up to the 7-storey block at 2498195,1119076 and look at it from the street → it stands on the ground with its doors at street level, and nothing hangs in the sky above Servette
+
+## Overlapping junction caps on one surface ([#3408](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3408), PR [#3409](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3409))
+
+On London's leaves built with this PR (`--frame earth`), with a car, at speed:
+- [ ] Drive through Dundas at 43.002662,-81.182953 and the junction at 42.999312,-81.239938, both ways → no step, bump or seam where two junctions' surfaces meet; paint and crosswalks lie on the road
+- [ ] The motorway junction at 42.942601,-81.133112 at full speed → no hump or tilt you feel through the wheel

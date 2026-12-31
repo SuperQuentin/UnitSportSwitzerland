@@ -286,6 +286,7 @@ public partial class TrafficNet : Node
             var buf = new byte[TrafficWire.Size(TrafficWire.Block.Motions, n)];
             TrafficWire.WriteMotions(buf, stamp, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_motions).Slice(from, n));
             RpcId(peer, MethodName.Unreliable, buf);
+            UnreliableOut[peer] = UnreliableOut.GetValueOrDefault(peer) + 1;
         }
     }
 
@@ -295,8 +296,14 @@ public partial class TrafficNet : Node
     private void Reliable(byte[] packet) { BytesIn += packet.Length; View?.Receive(packet); }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Unreliable, TransferChannel = 6)]
-    private void Unreliable(byte[] packet) { BytesIn += packet.Length; View?.Receive(packet); }
+    private void Unreliable(byte[] packet) { BytesIn += packet.Length; UnreliableIn++; View?.Receive(packet); }
 
     /// <summary>The client: the traffic payload received so far (bytes, without the RPC and ENet headers).</summary>
     public long BytesIn { get; private set; }
+
+    /// <summary>The client: the unreliable motion packets received so far (#2717: the net check holds them against the server's count to show a lost one).</summary>
+    public int UnreliableIn { get; private set; }
+
+    /// <summary>The server: the unreliable motion packets sent to each peer so far.</summary>
+    public readonly Dictionary<long, int> UnreliableOut = new();
 }

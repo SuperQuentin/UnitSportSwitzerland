@@ -113,6 +113,44 @@ public class BuildingYearsTests
         Assert.Null(LeafBuildings.Decode(LeafBuildings.Encode(old)).Periods);
     }
 
+    /// <summary>
+    /// #3305: the dwellings are a block by solid after the periods, with or without them. A file without the flag knows none, an
+    /// older reader sees the same bytes up to the block, and the years' refresh and a tile's copy keep them.
+    /// </summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void The_dwellings_follow_the_records_by_solid(bool periods)
+    {
+        var plain = Tile();
+        if (periods) BuildingYears.Apply(plain, Age);
+        Assert.False(Read(Bytes(plain)).RegisterDwellings);
+
+        ushort Of(int i) => (ushort)(i == 0 ? 70 : i == 1 ? 0 : 300 + i);
+        var tile = plain.With([.. plain.Buildings.Select((b, i) => new Building
+        {
+            Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, Dwellings = Of(i),
+        })]);
+        tile.RegisterDwellings = true;
+        var (was, now) = (Bytes(plain), Bytes(tile));
+        Assert.Equal(was.Length + 2 * tile.Buildings.Count, now.Length);
+        Assert.Equal(was[20] | BuildingFormat.DwellingsFlag, now[20]);
+        var prefix = now[..was.Length];
+        prefix[20] = was[20];
+        Assert.Equal(was, prefix);
+
+        foreach (var back in (BuildingTile[])[Read(now), LeafBuildings.Decode(LeafBuildings.Encode(tile))])
+        {
+            Assert.True(back.RegisterDwellings);
+            Assert.Equal(plain.Periods, back.Periods);
+            Assert.Equal(tile.Buildings.Select((_, i) => Of(i)), back.Buildings.Select(b => b.Dwellings));
+            Assert.Equal(tile.Buildings.Select(b => b.Egid), back.Buildings.Select(b => b.Egid));
+        }
+
+        var refreshed = Read(now);
+        BuildingYears.Apply(refreshed, Age);
+        Assert.True(refreshed.RegisterDwellings);
+        Assert.Equal(tile.Buildings.Select(b => b.Dwellings), refreshed.Buildings.Select(b => b.Dwellings));
+    }
+
     private static Building Box(uint egid, ushort year, byte floors, float h, float w, float d)
     {
         var t = new List<float>();
@@ -148,8 +186,8 @@ public class BuildingYearsTests
         };
     }
 
-    private static RegionalLook[] Looks(BuildingTile tile, string canton = "GE") => tile.Buildings.Select((b, i) =>
-        RegionalLooks.Pick(canton, 450f, SettlementClass.Village, b, true, 2u, out _, false, tile, i)).ToArray();
+    private static RegionalLook[] Looks(BuildingTile tile, string canton = "GE", SettlementClass place = SettlementClass.Village) => tile.Buildings.Select((b, i) =>
+        RegionalLooks.Pick(canton, 450f, place, b, true, 2u, out _, false, tile, i)).ToArray();
 
     /// <summary>
     /// Gy's (GE) 18 houses of the street-level shot, once taken for its old core: swisstopo's maps of 1938 and 1965 show open
@@ -186,7 +224,14 @@ public class BuildingYearsTests
         RegionalLook First(params House[] h) => Looks(Village(true, h))[0];
         var late = new House(1, 0, 8015, false, 300, 300);
         Assert.Equal(RegionalLook.None, First(late));
-        Assert.Equal(RegionalLook.None, First(late with { Period = 8012 }));       // 1919-45 is after OldBefore, as an exact year is
+        // 1919-45 (#3184): a village went on building old until the war; a town did not, and an exact year of then is a year
+        Assert.Equal(RegionalLook.OldVillage, First(late with { Period = 8012 }));
+        Assert.Equal(RegionalLook.ValaisStone, Looks(Village(true, late with { Period = 8012 }), "VS", SettlementClass.MountainVillage)[0]);
+        Assert.NotEqual(RegionalLook.None, Looks(Village(true, late with { Period = 8012 }), "GE", SettlementClass.Hamlet)[0]);
+        Assert.NotEqual(RegionalLook.None, Looks(Village(true, late with { Period = 0 }), "GE", SettlementClass.Suburb)[0]);
+        Assert.Equal(RegionalLook.None, Looks(Village(true, late with { Period = 8012 }), "GE", SettlementClass.Suburb)[0]);
+        Assert.Equal(RegionalLook.None, First(late with { Year = 1932, Period = 8012 }));
+        Assert.Equal(RegionalLook.None, First(late with { Period = 8013 }));
         Assert.Equal(RegionalLook.OldVillage, First(late with { Period = 8011 }));
         Assert.Equal(RegionalLook.OldVillage, First(late with { Period = 0 }));
         // an exact year wins over the period, both ways

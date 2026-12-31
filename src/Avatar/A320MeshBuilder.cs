@@ -29,7 +29,7 @@ public static partial class A320MeshBuilder
     private static readonly Color Dark = new(0.10f, 0.11f, 0.13f);
     private static readonly Color Grey = new(0.46f, 0.48f, 0.52f);
     private static readonly Color Cream = new(0.88f, 0.87f, 0.83f);
-    private static readonly Color Carpet = new(0.30f, 0.32f, 0.38f);
+    private static readonly Color Carpet = new Color(0.30f, 0.32f, 0.38f).InCabin();
     private static readonly Color Upholstery = new(0.30f, 0.37f, 0.50f);
     private static readonly Color UpholsteryDark = new(0.20f, 0.22f, 0.27f);
     private static readonly Color PanelGrey = new(0.22f, 0.23f, 0.26f);
@@ -199,9 +199,9 @@ public static partial class A320MeshBuilder
     }
 
     private static Color RowColour(int k, Color tail) => k < 2 ? Belly : k == StripeRow ? tail : White;
-    private static readonly Color WallPaint = new(0.80f, 0.70f, 0.52f);
-    private static readonly Color CeilingPaint = new(1.0f, 0.90f, 0.62f);
-    private static readonly Color BinPaint = new(0.86f, 0.80f, 0.66f);
+    private static readonly Color WallPaint = new Color(0.80f, 0.70f, 0.52f).InCabin();
+    private static readonly Color CeilingPaint = new Color(1.0f, 0.90f, 0.62f).InCabin();
+    private static readonly Color BinPaint = new Color(0.86f, 0.80f, 0.66f).InCabin();
     private static readonly Color DeckLining = new(0.20f, 0.21f, 0.24f);
     private static readonly Color Frame = new(0.12f, 0.13f, 0.15f);
 
@@ -370,17 +370,17 @@ public static partial class A320MeshBuilder
             for (int i = 0; i < 6; i++)
             {
                 float x = SeatX[i];
-                m.Box(new Vector3(x, FloorY + SeatHeight - 0.06f, zf - 0.225f), new Vector3(SeatWidth - 0.02f, 0.12f, 0.45f), Upholstery);
+                m.Box(new Vector3(x, FloorY + SeatHeight - 0.06f, zf - 0.225f), new Vector3(SeatWidth - 0.02f, 0.12f, 0.45f), Upholstery.InCabin());
                 m.Box(new Vector3(x, FloorY + (SeatHeight - 0.05f + SeatBackHeight) * 0.5f, zf - 0.5f), new Vector3(SeatWidth - 0.02f, SeatBackHeight - SeatHeight + 0.05f, 0.09f),
-                    Upholstery, new Basis(Vector3.Right, -0.12f));
+                    Upholstery.InCabin(), new Basis(Vector3.Right, -0.12f));
             }
             foreach (int half in new[] { 0, 3 })
             {
                 float xc = (SeatX[half] + SeatX[half + 2]) * 0.5f;
                 float w = SeatX[half] - SeatX[half + 2] + SeatWidth;
-                m.Box(new Vector3(xc, FloorY + 0.17f, zf - 0.225f), new Vector3(w * 0.8f, 0.3f, 0.08f), UpholsteryDark);
+                m.Box(new Vector3(xc, FloorY + 0.17f, zf - 0.225f), new Vector3(w * 0.8f, 0.3f, 0.08f), UpholsteryDark.InCabin());
                 foreach (float edge in new[] { SeatX[half] + SeatWidth * 0.5f - 0.02f, SeatX[half + 2] - SeatWidth * 0.5f + 0.02f })
-                    m.Box(new Vector3(edge, FloorY + SeatHeight + 0.1f, zf - 0.23f), new Vector3(0.04f, 0.05f, 0.4f), UpholsteryDark);
+                    m.Box(new Vector3(edge, FloorY + SeatHeight + 0.1f, zf - 0.23f), new Vector3(0.04f, 0.05f, 0.4f), UpholsteryDark.InCabin());
             }
         }
 
