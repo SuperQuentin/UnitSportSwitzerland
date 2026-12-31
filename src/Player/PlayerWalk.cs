@@ -641,7 +641,9 @@ public sealed class PlayerWalk(FootPlayer body)
 
     /// <summary>
     /// Tests whether a standing capsule fits where the crouched one is. The radius is shaved
-    /// slightly so resting against a wall mid-slide does not read as "blocked".
+    /// slightly so resting against a wall mid-slide does not read as "blocked", and the capsule
+    /// is lifted off the floor: a body rests a hair inside it, which read as "no room" and left
+    /// a player stuck under a box on flat ground (#3294).
     /// </summary>
     internal bool HasHeadroom()
     {
@@ -650,7 +652,7 @@ public sealed class PlayerWalk(FootPlayer body)
         var query = new PhysicsShapeQueryParameters3D
         {
             Shape = _body.StandProbe,
-            Transform = new Transform3D(Basis.Identity, _body.GlobalPosition + Vector3.Up * (FootPlayer.StandHeight * 0.5f)),
+            Transform = new Transform3D(Basis.Identity, _body.GlobalPosition + Vector3.Up * (FootPlayer.StandHeight * 0.5f + 0.06f)),
             CollisionMask = _body.CollisionMask,
             Exclude = new Godot.Collections.Array<Rid> { _body.GetRid() },
         };

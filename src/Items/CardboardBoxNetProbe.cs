@@ -99,7 +99,7 @@ public partial class CardboardBoxNetProbe : ChatProbe
         Expect(before == 0, $"a still box raises nothing ({before})");
         await ShotOf("B_still");
         var start = a.GlobalPosition;
-        double t0 = GameClock.Now;
+        double t0 = RealClock.Now;   // A moves in real time; B's game clock runs slow when B cannot keep up
         Say("sees");
 
         Expect(await Until(() => MyVisual(me) is { Alerts: > 0 }, 10), $"B gets a \"!\" when the box moves in its view ({me.GlobalPosition.DistanceTo(a.GlobalPosition):F1} m, facing {(-me.GlobalBasis.Z).Dot((a.GlobalPosition - me.GlobalPosition).Normalized()):F2})");
@@ -108,7 +108,7 @@ public partial class CardboardBoxNetProbe : ChatProbe
         await Seconds(2.0);
         Face(me, a);
         Expect(a.BoxMoving, "A's copy walks under the box");
-        float speed = MathX.FlatLength(a.GlobalPosition - start) / (float)(GameClock.Now - t0);
+        float speed = MathX.FlatLength(a.GlobalPosition - start) / (float)(RealClock.Now - t0);
         Expect(speed > 0.2f && speed <= CardboardBoxRules.WalkSpeed + 0.2f, $"slowly ({speed:F2} m/s)");
         Expect(a.GetNodeOrNull<Label3D>("NameTag") is { Visible: true }, "a moving box has its name");
         await ShotOf("B_walking");

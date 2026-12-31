@@ -104,6 +104,14 @@ public partial class CardboardBoxCheck : Node
         _items.UseSlot(me, 0);
         Expect(await Until(() => !me.InBox, 2), "Use comes out");
 
+        // a body resting a hair inside the floor, as the solver leaves it: that floor is no ceiling
+        _items.UseSlot(me, 0);
+        await Until(() => me.InBox, 2);
+        me.GlobalPosition += Vector3.Down * 0.002f;
+        _items.UseSlot(me, 0);
+        Expect(!me.InBox, "stands up with its feet a hair inside the floor");
+        await Seconds(0.3);
+
         _items.UseSlot(me, 0);
         await Until(() => me.InBox, 2);
         _items.Inventory.Select(1);
