@@ -235,6 +235,10 @@ void real_ground(inout vec3 col, inout vec3 n, vec3 pos, vec2 p, float dist, flo
     float forest = rest * smoothstep(0.05, 0.10, gr) * (1.0 - smoothstep(0.315, 0.345, shade));
     rest -= forest;
     float turf = rest * (1.0 - smoothstep(0.0, 0.11, gr + (n2 - 0.5) * 0.05));
+    // on its way from paving to grass the colour is about as green as an alpine turf, and drew a brown strip along every street and
+    // car park. A turf, heath or stubble is redder with it (rb - gr: 0.09 and more, such a blend 0.02 at most): below the alps
+    // what is not is grass
+    turf *= mix(smoothstep(0.025, 0.07, rb - gr), 1.0, smoothstep(1800.0, 2050.0, pos.y));
     float grass = rest - turf;
     float yard = stone * smoothstep(0.09, 0.115, rb);
     stone -= yard;

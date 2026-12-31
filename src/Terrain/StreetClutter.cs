@@ -23,17 +23,17 @@ public enum ClutterKind : byte
     PosterColumn = 6,
     /// <summary>A flat advertising pillar (a stele with a poster each side).</summary>
     AdPillar = 7,
-    /// <summary>A grey utility cabinet (power, telephone, traffic lights).</summary>
+    /// <summary>A utility cabinet (power, telephone, traffic lights): grey; in Ontario half of them the power company's green.</summary>
     Cabinet = 8,
-    /// <summary>A yellow Swiss Post letterbox on a post.</summary>
+    /// <summary>A letterbox: Swiss Post's yellow one on a post, in Ontario Canada Post's red one standing on the ground.</summary>
     PostBox = 9,
 }
 
 /// <summary>
 /// One piece of clutter: where its foot stands (tile-local, on the sidewalk's top), the way it faces (horizontal, unit: towards
-/// the street) and its variant (colour, parked bikes).
+/// the street), its variant (colour, parked bikes) and whose streets it is drawn for (the leaf's rules profile, #3336).
 /// </summary>
-public readonly record struct ClutterItem(ClutterKind Kind, Vector3 Foot, Vector3 Front, int Variant);
+public readonly record struct ClutterItem(ClutterKind Kind, Vector3 Foot, Vector3 Front, int Variant, StreetLook Look = StreetLook.Swiss);
 
 /// <summary>
 /// Sidewalk clutter (#2297): where it goes, from S1's kerb slots by settlement class (<see cref="Place"/>), and how each piece
@@ -105,6 +105,13 @@ public static class StreetClutter
         ClutterKind.Cabinet, ClutterKind.PostBox, ClutterKind.CityBin, ClutterKind.Robidog,
     ];
 
+    /// <summary>
+    /// Whether a kind is placed on these streets at all: Ontario has no dog-waste box of Robidog's, no poster column, no
+    /// advertising pillar, and no bollards at its crosswalks (those mapped in OSM come with the road's own props), #3336.
+    /// </summary>
+    public static bool StandsIn(ClutterKind k, StreetLook look) => look == StreetLook.Swiss
+        || k is not (ClutterKind.Robidog or ClutterKind.PosterColumn or ClutterKind.AdPillar or ClutterKind.Bollard);
+
     /// <summary>The circle a piece keeps to itself (m): its half length along the kerb and a little.</summary>
     public static float Radius(ClutterKind k) => k switch
     {
@@ -120,6 +127,12 @@ public static class StreetClutter
 
     /// <summary>The kinds a walker or a car stops at (collision faces); the small ones on a post are passed through.</summary>
     public static bool Solid(ClutterKind k) => k is not (ClutterKind.Robidog or ClutterKind.PostBox);
+
+    /// <summary><see cref="Solid(ClutterKind)"/>, and Canada Post's box, which stands on the ground.</summary>
+    public static bool Solid(in ClutterItem it) => Solid(it.Kind) || RedBox(it.Kind, it.Look);
+
+    /// <summary>Whether a post box is Canada Post's: broader than the Swiss one, with a foot of its own.</summary>
+    private static bool RedBox(ClutterKind k, StreetLook look) => k == ClutterKind.PostBox && look == StreetLook.Ontario;
 
     /// <summary>Only on a sidewalk (a city's kinds); the others also on a village road's verge.</summary>
     private static bool NeedsSidewalk(ClutterKind k) => k is ClutterKind.BikeRack or ClutterKind.Planter or ClutterKind.PosterColumn or ClutterKind.AdPillar;
@@ -161,10 +174,14 @@ public static class StreetClutter
     /// so nothing stands on a door, a driveway, a stop, a crossing, a corner or a lamp): the zebras' bollards first, then every
     /// kind in <see cref="Order"/> along the streets and on the squares.
     /// </summary>
-    public static List<ClutterItem> Place(KerbSlots slots, SettlementMap map, RoadTile roads)
+    /// <param name="surfaces">The road as drawn (#3280): no piece stands on it or on a crosswalk, it slides along the kerb or is left out. Null: not asked.</param>
+    /// <param name="look">Whose streets these are: the kinds placed (<see cref="StandsIn"/>), the pieces drawn as that country's.</param>
+    /// <param name="on">Whether a point is on the ground these roads are known for (a leaf in its stand-in); null: all of it. Asked with <paramref name="surfaces"/>.</param>
+    public static List<ClutterItem> Place(KerbSlots slots, SettlementMap map, RoadTile roads, RoadSurfaces? surfaces = null, StreetLook look = StreetLook.Swiss,
+        Func<float, float, bool>? on = null)
     {
         var items = new List<ClutterItem>();
-        Bollards(slots, map, roads, items);
+        if (StandsIn(ClutterKind.Bollard, look)) Bollards(slots, map, roads, items, surfaces, on, look);
         // an old town's chain narrower than a street is a lane: nothing on it (its squares are served below)
         var lane = new bool[slots.Chains.Count];
         for (int c = 0; c < lane.Length; c++)
@@ -176,18 +193,21 @@ public static class StreetClutter
         foreach (var kind in Order)
         {
             var k = kind;
+            if (!StandsIn(k, look)) continue;
+            Func<KerbSlots.KerbLine, KerbSlot, bool>? offRoad = surfaces == null ? null : (_, s) => OffRoad(surfaces, Item(k, s, look), on);
             var street = new SlotRequest(SlotKind.Other, 100f)
             {
                 SpacingFor = c => Spacing(k, c == SettlementClass.OldTown ? SettlementClass.CityCentre : c),
                 Roads = r => r is RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane,
                 Lines = line => !lane[line.Chain],
                 // at the sidewalk's back edge, the walkway between it and the kerb (#2371)
-                Radius = Radius(k), FromKerb = FromKerb(k), FromBack = AtKerb(k) ? float.NaN : FromBack(k), Reach = k == ClutterKind.Bench ? BenchReach : float.NaN, NeedsSidewalk = NeedsSidewalk(k),
+                Radius = RedBox(k, look) ? 0.45f : Radius(k), FromKerb = FromKerb(k), FromBack = AtKerb(k) ? float.NaN : RedBox(k, look) ? 0.4f : FromBack(k), Reach = k == ClutterKind.Bench ? BenchReach : float.NaN, NeedsSidewalk = NeedsSidewalk(k),
                 Walkway = k == ClutterKind.BikeRack ? 0.8f : 1.2f, JunctionClear = 5f,
                 // a bench along a straight stretch of sidewalk, never across a line's end or round a corner (#2314)
                 Straight = k == ClutterKind.Bench ? BenchStraight : 0f,
                 // and a metre clear of the props already there (a pay machine, a signal's cabinet, a stop's bin)
                 Clear = k == ClutterKind.Bench ? BenchClear : 0f,
+                Where = offRoad,
             };
             foreach (var slot in slots.Take(street)) Add(k, slot);
             if (SquareSpacing(k, SettlementClass.CityCentre) <= 0) continue;
@@ -195,7 +215,7 @@ public static class StreetClutter
             {
                 SpacingFor = c => SquareSpacing(k, c),
                 Roads = r => r == RoadClass.Square,
-                Radius = Radius(k), FromKerb = FromKerb(k), Walkway = 0.8f, JunctionClear = 2f,
+                Radius = Radius(k), FromKerb = FromKerb(k), Walkway = 0.8f, JunctionClear = 2f, Where = offRoad,
             };
             foreach (var slot in slots.Take(square)) Add(k, slot);
         }
@@ -203,12 +223,55 @@ public static class StreetClutter
 
         void Add(ClutterKind k, in KerbSlot slot)
         {
-            items.Add(Item(k, slot));
+            items.Add(Item(k, slot, look));
             if (k != ClutterKind.Bench) return;
             // a metre clear past either end: no cabinet, post box or bin against a bench's arm (#2314)
             foreach (float e in (ReadOnlySpan<float>)[-BenchEndBlock, BenchEndBlock])
                 slots.Block(slot.X + slot.AlongX * e, slot.Z + slot.AlongZ * e, BenchEndRadius);
         }
+    }
+
+    /// <summary>How far a piece keeps off the carriageway, and off a crosswalk where people wait to cross (m).</summary>
+    public const float RoadClear = 0.25f, CrosswalkClear = 1f;
+
+    /// <summary>And its foot off its leaf's edge (m): a road just past it is the next leaf's, not known here.</summary>
+    public const float EdgeClear = 2f;
+
+    /// <summary>Half a piece's size along the kerb and across it (m), as <see cref="Emit"/> draws it, for what it may not stand on.</summary>
+    public static (float Along, float Across) HalfSize(ClutterKind k) => k switch
+    {
+        ClutterKind.Bench => (0.9f, 0.3f),
+        ClutterKind.BikeRack => (1.3f, 0.6f),
+        ClutterKind.Planter => (0.65f, 0.45f),
+        ClutterKind.PosterColumn => (0.68f, 0.68f),
+        ClutterKind.AdPillar => (0.65f, 0.15f),
+        ClutterKind.Cabinet => (0.45f, 0.18f),
+        ClutterKind.Bollard => (0.16f, 0.16f),
+        _ => (0.22f, 0.25f),
+    };
+
+    /// <summary>
+    /// Whether the whole piece stands off every carriageway, junction core and crosswalk. A rack's place at the kerb is its own
+    /// (its front wheels reach the edge), and a zebra's bollards stand at the zebra: those two keep off the road itself only.
+    /// With <paramref name="on"/>, also <see cref="EdgeClear"/> inside its leaf.
+    /// </summary>
+    public static bool OffRoad(RoadSurfaces surfaces, in ClutterItem it, Func<float, float, bool>? on = null)
+    {
+        if (on != null)
+            for (int k = 0; k < 4; k++)
+                if (!on(it.Foot.X + ((k & 1) * 2 - 1) * EdgeClear, it.Foot.Z + ((k >> 1) * 2 - 1) * EdgeClear)) return false;
+        bool atEdge = AtKerb(it.Kind) || it.Kind == ClutterKind.Bollard;
+        return !Touches(it, (x, z) => surfaces.OnRoad(x, z, atEdge ? 0 : RoadClear) || !atEdge && surfaces.OnCrosswalk(x, z, CrosswalkClear));
+    }
+
+    /// <summary>Whether the middle, a corner or the middle of a side of the piece's foot answers <paramref name="taken"/>.</summary>
+    public static bool Touches(in ClutterItem it, Func<float, float, bool> taken)
+    {
+        var (along, across) = RedBox(it.Kind, it.Look) ? (0.3f, 0.3f) : HalfSize(it.Kind);
+        for (int a = -1; a <= 1; a++)
+            for (int b = -1; b <= 1; b++)
+                if (taken(it.Foot.X + it.Front.Z * along * a + it.Front.X * across * b, it.Foot.Z - it.Front.X * along * a + it.Front.Z * across * b)) return true;
+        return false;
     }
 
     /// <summary>The strip kept free before a glazed front (its goods, someone at the window) and before a venue's front (its terrace), m; a terrace's extra length (#2371).</summary>
@@ -226,8 +289,8 @@ public static class StreetClutter
     /// <summary>The bench's extra room from what stood before it (m): a 0.8 m prop's middle 2.3 m off the bench's, its side ~1 m off the arm.</summary>
     public const float BenchClear = 0.5f;
 
-    private static ClutterItem Item(ClutterKind k, in KerbSlot s) =>
-        new(k, new Vector3(s.X, s.Y, s.Z), new Vector3(-s.OutX, 0, -s.OutZ), (int)(Hash(s.X, s.Z) & 0xFFFF));
+    private static ClutterItem Item(ClutterKind k, in KerbSlot s, StreetLook look) =>
+        new(k, new Vector3(s.X, s.Y, s.Z), new Vector3(-s.OutX, 0, -s.OutZ), (int)(Hash(s.X, s.Z) & 0xFFFF), look);
 
     /// <summary>A stable hash of a place (to the decimetre): the same piece on every peer and every run.</summary>
     public static uint Hash(float x, float z)
@@ -245,7 +308,7 @@ public static class StreetClutter
     /// A bollard either side of each zebra's ramp, on the sidewalk at both ends: what keeps a car off the lowered kerb. The
     /// zebra is found as the allocator finds it (yellow bars side by side); its axis is its bars' long spread.
     /// </summary>
-    private static void Bollards(KerbSlots slots, SettlementMap map, RoadTile roads, List<ClutterItem> items)
+    private static void Bollards(KerbSlots slots, SettlementMap map, RoadTile roads, List<ClutterItem> items, RoadSurfaces? surfaces, Func<float, float, bool>? on, StreetLook look)
     {
         foreach (var p in roads.Paint)
         {
@@ -286,7 +349,9 @@ public static class StreetClutter
                 {
                     float x = bx + alx * s * (side + 0.5f), z = bz + alz * s * (side + 0.5f);
                     int variant = (int)(Hash(x, z) & 0xFFFF);
-                    items.Add(new ClutterItem(ClutterKind.Bollard, new Vector3(x, k.CY + k.WalkHeight, z), new Vector3(-k.AX, 0, -k.AZ), variant));
+                    var bollard = new ClutterItem(ClutterKind.Bollard, new Vector3(x, k.CY + k.WalkHeight, z), new Vector3(-k.AX, 0, -k.AZ), variant, look);
+                    if (surfaces != null && !OffRoad(surfaces, bollard, on)) continue;
+                    items.Add(bollard);
                     slots.Block(x, z, Radius(ClutterKind.Bollard) + 0.3f);
                 }
             }
@@ -338,6 +403,8 @@ public static class StreetClutter
     private static readonly Color Soil = C(0.30f, 0.22f, 0.15f), Shrub = C(0.24f, 0.42f, 0.18f), ShrubLight = C(0.34f, 0.52f, 0.22f);
     private static readonly Color ColumnGreen = C(0.16f, 0.27f, 0.20f), CabinetGrey = C(0.62f, 0.63f, 0.60f), CabinetDark = C(0.45f, 0.46f, 0.44f);
     private static readonly Color PostYellow = C(0.98f, 0.80f, 0.05f), SlotBlack = C(0.08f, 0.08f, 0.08f), Tyre = C(0.10f, 0.10f, 0.11f);
+    private static readonly Color PowerGreen = C(0.25f, 0.33f, 0.24f), PowerGreenDark = C(0.18f, 0.24f, 0.17f);
+    private static readonly Color PostRed = C(0.80f, 0.10f, 0.12f), PostRedDark = C(0.56f, 0.06f, 0.08f);
     private static readonly Color[] Posters =
     [
         C(0.86f, 0.22f, 0.20f), C(0.20f, 0.42f, 0.78f), C(0.95f, 0.78f, 0.20f), C(0.92f, 0.92f, 0.88f), C(0.30f, 0.62f, 0.36f),
@@ -369,8 +436,11 @@ public static class StreetClutter
             case ClutterKind.Planter: Planter(g, v); break;
             case ClutterKind.PosterColumn: PosterColumn(g, v); break;
             case ClutterKind.AdPillar: AdPillar(g, v); break;
-            case ClutterKind.Cabinet: Cabinet(g); break;
-            case ClutterKind.PostBox: PostBox(g); break;
+            case ClutterKind.Cabinet: Cabinet(g, it.Look == StreetLook.Ontario && (v & 1) == 0); break;
+            case ClutterKind.PostBox:
+                if (RedBox(it.Kind, it.Look)) RedPostBox(g);
+                else PostBox(g);
+                break;
         }
         g.T = Transform3D.Identity;
     }
@@ -537,13 +607,14 @@ public static class StreetClutter
         g.Solid(new Vector3(0, (2.5f - Sink) * 0.5f, 0), new Vector3(1.3f, 2.5f + Sink, 0.3f));
     }
 
-    /// <summary>A grey utility cabinet on its plinth, its roof a little over the doors.</summary>
-    private static void Cabinet(VillagePieces.Geo g)
+    /// <summary>A utility cabinet on its plinth, its roof a little over the doors: grey, or the dark green of North American power boxes.</summary>
+    private static void Cabinet(VillagePieces.Geo g, bool green)
     {
+        Color body = green ? PowerGreen : CabinetGrey, seam = green ? PowerGreenDark : CabinetDark;
         g.Box(new Vector3(0, (0.12f - Sink) * 0.5f, 0), new Vector3(0.86f, 0.12f + Sink, 0.32f), CabinetDark);
-        g.Box(new Vector3(0, 0.12f + 0.55f, 0), new Vector3(0.84f, 1.1f, 0.3f), CabinetGrey);
-        g.Box(new Vector3(0, 1.24f, 0), new Vector3(0.9f, 0.04f, 0.36f), CabinetDark);
-        g.Quad(new Vector3(-0.005f, 0.2f, 0.16f), new Vector3(0.005f, 0.2f, 0.16f), new Vector3(0.005f, 1.15f, 0.16f), new Vector3(-0.005f, 1.15f, 0.16f), CabinetDark);
+        g.Box(new Vector3(0, 0.12f + 0.55f, 0), new Vector3(0.84f, 1.1f, 0.3f), body);
+        g.Box(new Vector3(0, 1.24f, 0), new Vector3(0.9f, 0.04f, 0.36f), seam);
+        g.Quad(new Vector3(-0.005f, 0.2f, 0.16f), new Vector3(0.005f, 0.2f, 0.16f), new Vector3(0.005f, 1.15f, 0.16f), new Vector3(-0.005f, 1.15f, 0.16f), seam);
         g.Solid(new Vector3(0, (1.26f - Sink) * 0.5f, 0), new Vector3(0.9f, 1.26f + Sink, 0.36f));
     }
 
@@ -556,5 +627,39 @@ public static class StreetClutter
         // the slot and the posthorn on the side facing the walkway (-Z)
         g.Quad(new Vector3(-0.13f, 1.22f, -0.14f), new Vector3(0.13f, 1.22f, -0.14f), new Vector3(0.13f, 1.25f, -0.14f), new Vector3(-0.13f, 1.25f, -0.14f), SlotBlack);
         g.Quad(new Vector3(-0.06f, 1.0f, -0.14f), new Vector3(0.06f, 1.0f, -0.14f), new Vector3(0.06f, 1.1f, -0.14f), new Vector3(-0.06f, 1.1f, -0.14f), SlotBlack);
+    }
+
+    /// <summary>
+    /// Canada Post's street letterbox (#3336): a red steel box on four short legs, its top curving down to the street, the pull-down
+    /// hatch in the curve's foot, the collector's door under it, a plain white notice. No logo and no lettering.
+    /// </summary>
+    private static void RedPostBox(VillagePieces.Geo g)
+    {
+        const float w = 0.27f, foot = 0.14f, back = -0.25f;
+        foreach (float x in (ReadOnlySpan<float>)[-0.22f, 0.22f])
+            foreach (float z in (ReadOnlySpan<float>)[-0.2f, 0.2f])
+                g.Box(new Vector3(x, (foot - Sink) * 0.5f, z), new Vector3(0.05f, foot + Sink, 0.05f), Lid);
+        // the side's outline from the front's foot up over the top to the back (z towards the street, y up)
+        ReadOnlySpan<(float Z, float Y)> side = [(0.25f, foot), (0.25f, 1.02f), (0.21f, 1.14f), (0.12f, 1.23f), (0f, 1.27f), (back, 1.27f), (back, foot)];
+        for (int i = 0; i + 1 < side.Length; i++)
+        {
+            var (z0, y0) = side[i];
+            var (z1, y1) = side[i + 1];
+            // lighter the more it faces up
+            float k = 0.86f + 0.14f * Mathf.Abs(z1 - z0) / Mathf.Max(1e-4f, Mathf.Sqrt((z1 - z0) * (z1 - z0) + (y1 - y0) * (y1 - y0)));
+            g.Quad(new Vector3(-w, y0, z0), new Vector3(w, y0, z0), new Vector3(w, y1, z1), new Vector3(-w, y1, z1), new Color(PostRed.R * k, PostRed.G * k, PostRed.B * k, 0f));
+        }
+        var cheek = new Color(PostRed.R * 0.8f, PostRed.G * 0.8f, PostRed.B * 0.8f, 0f);
+        foreach (float x in (ReadOnlySpan<float>)[-w, w])
+            for (int i = 1; i + 1 < side.Length; i++)
+                g.Tri(new Vector3(x, side[0].Y, side[0].Z), new Vector3(x, side[i].Y, side[i].Z), new Vector3(x, side[i + 1].Y, side[i + 1].Z), cheek);
+        // the front, each part standing 1.5 cm proud of what is behind it
+        g.Box(new Vector3(0, 0.93f, 0.257f), new Vector3(0.44f, 0.14f, 0.044f), PostRedDark);     // the hatch
+        g.Box(new Vector3(0, 0.975f, 0.292f), new Vector3(0.20f, 0.025f, 0.03f), Galvanised);    // its handle
+        g.Box(new Vector3(0, 0.45f, 0.255f), new Vector3(0.44f, 0.54f, 0.03f), PostRedDark);     // the door
+        g.Box(new Vector3(0, 0.45f, 0.263f), new Vector3(0.40f, 0.50f, 0.044f), PostRed);
+        g.Box(new Vector3(0.15f, 0.45f, 0.28f), new Vector3(0.03f, 0.05f, 0.04f), Galvanised);   // its lock
+        g.Box(new Vector3(0, 0.79f, 0.255f), new Vector3(0.20f, 0.09f, 0.03f), Reflector);       // the notice
+        g.Solid(new Vector3(0, (1.27f - Sink) * 0.5f, 0), new Vector3(2 * w, 1.27f + Sink, 0.5f));
     }
 }

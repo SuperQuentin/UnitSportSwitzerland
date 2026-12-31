@@ -31,7 +31,7 @@ The limits are the walk's own constants, never copies: `Player/WalkRules` (read 
 
 ## Network
 
-`ItemEventKind.ScanPulse = 15` (protocol 133): position and direction only. Each peer builds its own marks from its own
+`ItemEventKind.ScanPulse = 15` (protocol 140): position and direction only. Each peer builds its own marks from its own
 ground (`ItemEvents.Ground`), with its own crevasse setting. The server relays and builds nothing. A peer's pulses faster
 than half the recharge are ignored; at most 4 on screen, one per peer.
 

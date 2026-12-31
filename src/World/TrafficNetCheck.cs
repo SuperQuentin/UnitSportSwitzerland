@@ -119,6 +119,12 @@ public partial class TrafficNetCheck : Node
                 Line($"truth {F(at)} {car.Id} {F(p.X)} {F(p.Y)} {F(p.Z)} {F(q.X - p.X)} {F(q.Y - p.Y)} {F(q.Z - p.Z)} {F(car.Speed)} r{id} {F(sim.ClockBehind)} bus");
             }
         }
+        // #2717: the unreliable motion packets sent to each peer, held against what the peer got (a lost one is seen as a gap that stays)
+        if (TrafficNet.Instance is { } tn && Math.Floor(_netAt) != Math.Floor(ClockSync.SimNow))
+        {
+            _netAt = ClockSync.SimNow;
+            foreach (var (peer, n) in tn.UnreliableOut) Line($"sent {F(_netAt)} {peer} {n}");
+        }
         // past the newest step: a slow server's step can jump the clock over several instants
         double newest = traffic.Hosts.Values.Select(h => h.Sim?.SteppedAt ?? double.MinValue).DefaultIfEmpty(double.MinValue).Max();
         if (!double.IsNaN(_next) && newest >= _next) _next = Math.Floor(newest / Every) * Every + Every;
@@ -288,6 +294,8 @@ public partial class TrafficNetCheck : Node
         if (_readerAsks == 20) Log($"readers sample: {cars} cars near, {_bodies.Count} bodies, first: {what}");
     }
 
+    private double _netAt = double.NaN, _longest;
+
     public override void _Process(double delta)
     {
         if (_role == "server" || _done) return;
@@ -296,6 +304,14 @@ public partial class TrafficNetCheck : Node
         if (_t > 200 + BusSeconds) { Finish(false, $"timed out: {_samples} instants with cars drawn, {_most} cars at most"); return; }
         if (TrafficNet.Instance is not { View: { } view } net || _local() is not { } me || ClockSync.Rtt > 0.25) return;
         double now = ClockSync.SimNow;
+        _longest = Math.Max(_longest, delta);
+        // #2717: once a second, the motion packets this client got and its longest frame since (a stall loses unreliable packets)
+        if (Math.Floor(_netAt) != Math.Floor(now))
+        {
+            _netAt = now;
+            Line($"got {F(now)} {Multiplayer.GetUniqueId()} {net.UnreliableIn} {_longest * 1000:F0}");
+            _longest = 0;
+        }
         _most = Math.Max(_most, view.Count);
         Doors(view, now);
         if (double.IsNaN(_next))

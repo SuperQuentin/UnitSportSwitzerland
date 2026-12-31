@@ -19,6 +19,8 @@ namespace UnitSport.Airports.Terminal;
 /// <item><b>B</b> stands on the apron and must see A in the bridge, on its floor, and in the cabin.</item>
 /// <item>Both, and the server, write every bridge's place and every order an aircraft's bridge gets (<see cref="JetBridgeLog"/>), which the script compares.</item>
 /// <item><c>--jetbridgeshots DIR</c> (windowed): a picture of each thing as it happens.</item>
+/// <item><c>--jetbridgestands 31+33,9+10</c> (SOLO, #3346): the arrival's part once at 31 or 33, then once at 9 or 10, whichever has an aircraft to walk into
+/// first, with the pictures of each in a folder of its stand; without the parts of a bridge that leaves.</item>
 /// </list>
 /// </summary>
 public partial class JetBridgeProbe : ChatProbe
@@ -30,6 +32,10 @@ public partial class JetBridgeProbe : ChatProbe
 
     private bool Solo => _role == "SOLO";
     private readonly string? _dir = CmdArgs.Value("--jetbridgeshots", notFlag: true);
+    /// <summary>The stands asked for, one group after another; empty: any.</summary>
+    private static readonly string[][] Asked = [.. (CmdArgs.Value("--jetbridgestands", notFlag: true) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(g => g.Split('+'))];
+    private string[]? _stands;
+    private string? _own;
     private TerminalBuilding _building = null!;
     private double _pressed, _wait;
     private JetBridgeLog? _lines;
@@ -60,24 +66,39 @@ public partial class JetBridgeProbe : ChatProbe
         bool known = await Until(() => AirportTerminals.Known.Count > 0 && AirTraffic.Instance is { Fields.Count: > 0 }, 120);
         Expect(known, "there is an airport with flights and a terminal");
         if (!known) { await Finish(0); return; }
-        // the terminal nearest to here that has bridges, and at one of them an aircraft to walk into soon
+        if (_role != "SOLO" || Asked.Length == 0)
+        {
+            if (await Choose()) { if (_role == "B") await Watch(); else await Go(); }
+        }
+        else foreach (var group in Asked)
+        {
+            _stands = group;
+            if (await Choose()) await Go();
+        }
+        await Finish(5);
+    }
+
+    /// <summary>The terminal nearest to here that has bridges, and at one of them an aircraft to walk into soon.</summary>
+    private async Task<bool> Choose()
+    {
+        _building = null!;
         foreach (var place in AirportTerminals.Known.OrderBy(p => Me!.Origin!.ToWorld(GlobalPos.FromEcef(p.Frame.Origin)).DistanceTo(Me.GlobalPosition)).ToList())
         {
+            if (_stands != null && !place.Input.Stands.Any(s => _stands.Contains(s.Ref))) continue;
             TerminalBuilding? there = null;
             Me!.DebugLaunch(Me.Origin!.ToWorld(GlobalPos.FromEcef(place.Frame.ToEcef(0, 3, place.Outline.Min.Y - 12))), Vector3.Zero);
             if (!await Until(() => AirportTerminals.Instance?.Standing.TryGetValue(place.Key, out there) == true, 200)) continue;
             if (there!.Shape.Bridges.Count == 0) { GD.Print($"{Log} {place.Key} has no bridge"); continue; }
             await Until(() => AirportFlights.Book(there.Shape.Bridges[0].Place.Site.Code) != null, 60);
-            if (!Walked(there)) { GD.Print($"{Log} {place.Key}: no aircraft to walk into is due at its {there.Shape.Bridges.Count} bridges"); continue; }
+            if (!Walked(there)) { GD.Print($"{Log} {place.Key}: no aircraft to walk into is due at {(_stands == null ? $"its {there.Shape.Bridges.Count} bridges" : string.Join(" or ", _stands))}"); continue; }
             _building = there;
             break;
         }
-        Expect(_building != null, "a terminal with jet bridges stands");
-        if (_building == null) { await Finish(0); return; }
+        Expect(_building != null, _stands == null ? "a terminal with jet bridges stands" : $"a terminal with a jet bridge at {string.Join(" or ", _stands)} stands, with an aircraft to walk into due there");
+        if (_building == null) return false;
         await Until(() => _building.Bridges.All.Count == _building.Shape.Bridges.Count, 30);
         GD.Print($"{Log} {_building.Name}: {_building.Bridges.All.Count} bridges, at stands {string.Join(' ', _building.Bridges.All.Select(b => b.Plan.Stand))}; {AirTraffic.At(AirTraffic.Clock):HH:mm:ss} UTC");
-        if (_role == "B") await Watch(); else await Go();
-        await Finish(5);
+        return true;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -90,12 +111,13 @@ public partial class JetBridgeProbe : ChatProbe
     // ---- A ---------------------------------------------------------------------------------------------------------------------
 
     private string Code => _building.Shape.Bridges[0].Place.Site.Code;
-    private static bool Walked(TerminalBuilding there)
+    private bool Walked(TerminalBuilding there)
     {
         var at = AirTraffic.At(AirTraffic.Clock);
-        return AirportFlights.Book(there.Shape.Bridges[0].Place.Site.Code)?.Between(at.AddMinutes(-2), at.AddMinutes(45)).Any(f => f is { Direction: FlightDirection.Arrival, Cancelled: false }
-            && there.Shape.Bridges.Any(b => b.Bridge.Stand == f.Stand) && AircraftDress.Of(f).Type.Walkable) == true;
+        return AirportFlights.Book(there.Shape.Bridges[0].Place.Site.Code)?.Between(at.AddMinutes(-2), at.AddMinutes(_stands == null ? 45 : 120)).Any(f => f is { Direction: FlightDirection.Arrival, Cancelled: false }
+            && Wanted(f.Stand) && there.Shape.Bridges.Any(b => b.Bridge.Stand == f.Stand) && AircraftDress.Of(f).Type.Walkable) == true;
     }
+    private bool Wanted(string? stand) => _stands == null || _stands.Contains(stand);
     private JetBridge? BridgeAt(string? stand) => _building.Bridges.All.FirstOrDefault(b => b.Plan.Stand == stand);
     private static bool Docked(JetBridge b) => b.Order is { } o && o.Docked(AirTraffic.Clock, b.Seconds);
 
@@ -112,13 +134,14 @@ public partial class JetBridgeProbe : ChatProbe
             var at = AirTraffic.At(AirTraffic.Clock);
             var field = air.Fields.First(f => f.Code == Code);
             foreach (var f in AirportFlights.Book(Code)?.Between(at.AddMinutes(-2), at.AddMinutes(25)).Where(f => f is { Direction: FlightDirection.Arrival, Cancelled: false }).OrderBy(f => f.Blocks) ?? Enumerable.Empty<Flight>())
-                if (BridgeAt(f.Stand) is { Order: null } b && field.Craft.Values.FirstOrDefault(c => c.Card.Callsign == f.Callsign && c.Dress.Type.Walkable && c.Bridge == null) is { } craft) { next = (f, b, craft); return true; }
+                if (Wanted(f.Stand) && BridgeAt(f.Stand) is { Order: null } b && field.Craft.Values.FirstOrDefault(c => c.Card.Callsign == f.Callsign && c.Dress.Type.Walkable && c.Bridge == null) is { } craft) { next = (f, b, craft); return true; }
             return false;
-        }, 1500);
+        }, _stands == null ? 1500 : 7200);
         Expect(next != null, "a flight comes in to a stand with a bridge");
         if (next is not var (flight, bridge, craft)) return;
         GD.Print($"{Log} {flight.Callsign} is due on stand {flight.Stand} at {flight.Blocks:HH:mm:ss}, now {AirTraffic.At(AirTraffic.Clock):HH:mm:ss}");
         Say($"rides {flight.Stand}");
+        _own = _stands == null ? null : flight.Stand;
         await Pace(1);
         var outside = BridgeParts.At(bridge.Plan.Rotunda + new Vector2(-bridge.Plan.Parked.Along.Y, bridge.Plan.Parked.Along.X) * 14, bridge.Plan.Ground + 1);
         Me!.DebugLaunch(_building.ToGlobal(outside), Vector3.Zero);
@@ -141,7 +164,9 @@ public partial class JetBridgeProbe : ChatProbe
         await Seconds(1.5);
         Fits(bridge, plane);
         await Picture("3_docked", () => Side(bridge, 24, 6), () => Middle(bridge), 0.5);
+        await Picture("3b_docked_apron", () => Side(bridge, 34, 2.2f, 0.4f), () => Middle(bridge), 0.5);
         await Picture("4_docked_near", () => Side(bridge, 9, 4.5f, 0.2f), () => At(bridge, new Vector3(0, 1, 2.6f)), 0.5);
+        if (_stands != null && _dir != null) await Passengers(bridge);
         Expect(VehicleManager.Instance!.GetNodeOrNull($"{AirTraffic.StairsPrefix}{plane.Name.ToString()[VehicleBody.RailPrefix.Length..]}_0") == null, "no stairs at the door the bridge serves");
 
         var lounge = _building.Shape.Plan.Doors[bridge.Plan.Door];
@@ -162,8 +187,8 @@ public partial class JetBridgeProbe : ChatProbe
         way.Reverse();
         way.Add(() => Cabin(0, row.Z));
         Say("walks in");
-        await Picture("5_inside", () => At(bridge, new Vector3(0, 1.65f, -1.2f)), () => At(bridge, new Vector3(0, 1.3f, 6)), 0.2);
-        await Picture("6_tunnel", () => _building.ToGlobal(BridgeParts.At(bridge.Plan.Rotunda, bridge.Plan.RotundaY + 1.65f)), () => At(bridge, new Vector3(0, 1.2f, 0)), 0.2);
+        await Picture("7_inside", () => At(bridge, new Vector3(0, 1.65f, -1.2f)), () => At(bridge, new Vector3(0, 1.3f, 6)), 0.2);
+        await Picture("8_tunnel", () => _building.ToGlobal(BridgeParts.At(bridge.Plan.Rotunda, bridge.Plan.RotundaY + 1.65f)), () => At(bridge, new Vector3(0, 1.2f, 0)), 0.2);
         Expect(await Walk(way, "from the lounge through the bridge to a row"), "A is back in the cabin");
         Expect(Me.Aboard, "aboard");
         bool sits = Me.TrySitAboard(plane, seat);
@@ -172,7 +197,38 @@ public partial class JetBridgeProbe : ChatProbe
         await Seconds(4);
         Me.StandUpFromSeat();
         await Seconds(1);
-        await Leaving(air);
+        if (_stands == null) await Leaving(air);
+    }
+
+    /// <summary>Those of the flight on their way out through the bridge: from its rotunda, and from the lounge at the gate's door.</summary>
+    private async Task Passengers(JetBridge b)
+    {
+        People.TerminalPeople? hall = null;
+        int most = 0;
+        // (they are drawn for the eye that looks: the picture's camera, while they are waited for)
+        async Task Look(string name, Func<Vector3> from, Func<Vector3> to, int atLeast)
+        {
+            _camera ??= Eye();
+            var before = GetViewport().GetCamera3D();
+            bool seen = await Until(() =>
+            {
+                _camera.LookAtFromPosition(from(), to());
+                _camera.MakeCurrent();
+                hall ??= People.AirportPeople.Instance?.Standing.Values.FirstOrDefault(p => IsInstanceValid(p) && p.GetParent() == _building);
+                most = Math.Max(most, hall?.InBridge ?? 0);
+                return hall?.InBridge >= atLeast;
+            }, 240);
+            if (before != null && IsInstanceValid(before)) before.MakeCurrent();
+            Expect(seen, $"passengers of the flight in the bridge at stand {b.Plan.Stand} ({hall?.InBridge ?? 0} at once, at most {most})");
+            await Picture(name, from, to, 0);
+        }
+        var door = _building.Shape.Plan.Doors[b.Plan.Door];
+        await Look("5_passengers", () => _building.ToGlobal(BridgeParts.At(b.Plan.Rotunda, b.Plan.RotundaY + 1.75f)), () => At(b, new Vector3(0, 1.1f, 0)), 3);
+        await Look("6_gate", () => _building.ToGlobal(AirportTerminals.At3(_building.Shape.Plan, door.Level, door.At - door.Out * 7 + new Vector2(-door.Out.Y, door.Out.X) * 2) + Vector3.Up * 1.9f),
+            () => _building.ToGlobal(AirportTerminals.At3(_building.Shape.Plan, door.Level, door.At) + Vector3.Up * 1.2f), 2);
+        // out through the glass beside the gate at the bridge and its aircraft, from either side
+        foreach (var (name, side) in new[] { ("6b_lounge_left", -1f), ("6c_lounge_right", 1f) })
+            await Picture(name, () => _building.ToGlobal(AirportTerminals.At3(_building.Shape.Plan, door.Level, door.At - door.Out * 5 + new Vector2(-door.Out.Y, door.Out.X) * side * 9) + Vector3.Up * 1.7f), () => Middle(b), 0.5);
     }
 
     /// <summary>
@@ -234,7 +290,7 @@ public partial class JetBridgeProbe : ChatProbe
                 var stands = InPart();
                 most = Math.Max(most, stands.DistanceTo(was));
                 was = stands;
-                if (!pictured && AirTraffic.Clock > back + b.Seconds * 0.6) { pictured = true; if (doorway) await Picture("7_leaving", () => Side(b, 22, 7), () => Middle(b), 0); }
+                if (!pictured && AirTraffic.Clock > back + b.Seconds * 0.6) { pictured = true; if (doorway) await Picture("9_leaving", () => Side(b, 22, 7), () => Middle(b), 0); }
             }
             Expect(lost == 0 && falling < steps / 20 && most < 0.25f, F($"A was carried by the bridge in its {(doorway ? "doorway" : "tunnel")}: {steps} steps, {lost} out of it, {falling} off the floor, at most {most * 100:F1} cm against it in one"));
             Say("carried");
@@ -336,15 +392,19 @@ public partial class JetBridgeProbe : ChatProbe
         return _building.ToGlobal(BridgeParts.At(from, b.Plan.Ground + up));
     }
 
+    private Camera3D Eye()
+    {
+        var c = new Camera3D { Fov = 62, Near = 0.08f, Far = 30000 };
+        AddChild(c);
+        return c;
+    }
+
     private async Task Picture(string name, Func<Vector3> from, Func<Vector3> to, double settle)
     {
         if (_dir == null) return;
-        Directory.CreateDirectory(_dir);
-        if (_camera == null)
-        {
-            _camera = new Camera3D { Fov = 62, Near = 0.08f, Far = 30000 };
-            AddChild(_camera);
-        }
+        string dir = _own == null ? _dir : Path.Combine(_dir, _own);
+        Directory.CreateDirectory(dir);
+        _camera ??= Eye();
         var before = GetViewport().GetCamera3D();
         foreach (var c in GetTree().Root.FindChildren("*", "CanvasLayer", true, false)) ((CanvasLayer)c).Visible = false;
         double until = GameClock.Now + settle;
@@ -356,8 +416,8 @@ public partial class JetBridgeProbe : ChatProbe
         }
         while (GameClock.Now < until);
         await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(_dir, name + ".png"));
-        GD.Print($"{Log} picture {name}");
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, name + ".png"));
+        GD.Print($"{Log} picture {_own} {name}");
         if (before != null && IsInstanceValid(before)) before.MakeCurrent();
     }
 }

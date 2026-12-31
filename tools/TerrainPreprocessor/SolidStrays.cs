@@ -1,3 +1,5 @@
+using UnitSport.Terrain.Format;
+
 namespace UnitSport.Tools.Preprocessor;
 
 /// <summary>
@@ -16,6 +18,10 @@ namespace UnitSport.Tools.Preprocessor;
 /// <para>The same happens vertically, joined or not (a face 320 m under a house in flat Geneva), so a vertex more than
 /// <see cref="VerticalM"/> from the median face height goes: the tallest Swiss tower is 205 m, its roof about 100 m from its
 /// median face.</para>
+///
+/// <para>A needle goes too (#3465, <see cref="UnitSport.Terrain.Format.SolidNeedles"/>): a face under 1 m across from above whose
+/// lowest point is over 20 m under the body's floor. The vertical limit cut a Geneva tower's 320 m column at 180 m, and the
+/// re-seat stood what was left on the ground.</para>
 /// </summary>
 public static class SolidStrays
 {
@@ -59,6 +65,12 @@ public static class SolidStrays
             stray[f] = any = true;
             if (!off && far <= JoinedM * JoinedM) joinable.Add(f);
         }
+        // a needle (#3465, SolidNeedles): narrow faces reaching far under the body, which the vertical limit above leaves in part
+        var measured = new List<(double, double)>(n);
+        for (int f = 0; f < n; f++) measured.Add(stray[f] ? (double.MaxValue, double.MaxValue) : SolidNeedles.Measure(faces[f], 2));
+        if (SolidNeedles.Find(measured) is { } needle)
+            for (int f = 0; f < n; f++)
+                if (needle[f]) stray[f] = any = true;
         if (!any) return null;
         if (joinable.Count == 0) return stray;
 

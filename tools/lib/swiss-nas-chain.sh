@@ -8,7 +8,7 @@ set -uo pipefail
 STAGES=(terrain frdem dem osm features airports hash)
 : "${IN_DIR:=$DATA/swiss_chunks}" "${DEM_CACHE_MB:=4096}"
 mkdir -p "$OUT" "$TEMP"
-export DOTNET_TieredPGO=0 DOTNET_GCConserveMemory=5
+export DOTNET_gcServer=1 DOTNET_TieredPGO=0 DOTNET_GCConserveMemory=5
 now() { date '+%F %T'; }
 say() { echo "=== $(now) $*"; }
 

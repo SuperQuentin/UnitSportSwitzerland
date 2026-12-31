@@ -18,18 +18,21 @@ public static partial class VillagePieces
     {
         float w = (variant & 4095) / 100f, rise = ((variant >> 12 & 4095) - 2048) / 100f;
         bool asphalt = (variant & 1 << 24) != 0;
-        var top = asphalt ? Asphalt : Gravel;
-        var edge = asphalt ? AsphaltEdge : GravelEdge;
+        bool slabs = (variant & VillagePlan.DriveSlabs) != 0;
+        var top = slabs ? Slab : asphalt ? Asphalt : Gravel;
+        var edge = slabs ? SlabEdge : asphalt ? AsphaltEdge : GravelEdge;
         // a forecourt lies a little over the paths that start under its edge, so their join is one surface (#2570)
         float lift = (variant & VillagePlan.DriveOver) != 0 ? 0.07f : (variant & VillagePlan.DriveMid) != 0 ? 0.06f : 0.05f;
         float hx = len * 0.5f + 0.02f, hz = w * 0.5f;
-        if (g.Ground != null && ((variant & VillagePlan.DriveOver) != 0 ? Pad(g, hx, hz, lift, top) : Draped(g, hx, hz, lift, top, edge)))
+        if (g.Ground != null && ((variant & VillagePlan.DriveOver) != 0 ? Pad(g, hx, hz, lift, top) : Draped(g, hx, hz, lift, top, edge, slabs)))
             return;
         Vector3 P(float x, float z, float dy = 0) => new(x, lift + rise * (x / (2f * hx)) + dy, z);
         g.Quad(P(-hx, -hz), P(hx, -hz), P(hx, hz), P(-hx, hz), top);
         g.Quad(P(-hx, hz, -Sink), P(hx, hz, -Sink), P(hx, hz), P(-hx, hz), edge);
         g.Quad(P(-hx, -hz, -Sink), P(hx, -hz, -Sink), P(hx, -hz), P(-hx, -hz), edge);
     }
+
+    private static readonly Color Slab = C(0.66f, 0.65f, 0.62f), SlabWorn = C(0.61f, 0.60f, 0.57f), SlabEdge = C(0.50f, 0.49f, 0.47f);
 
     /// <summary>A draped slab's cells are at most this long each way (the ground's lattice is 1 m), metres.</summary>
     private const float DrapeCell = 1f;
@@ -40,7 +43,7 @@ public static partial class VillagePieces
     /// it as a slab with a thick side, and a shallow kerb down into the ground along its sides and ends. False (nothing drawn)
     /// where the ground is not known under it.
     /// </summary>
-    private static bool Draped(Geo g, float hx, float hz, float lift, Color top, Color edge)
+    private static bool Draped(Geo g, float hx, float hz, float lift, Color top, Color edge, bool slabs = false)
     {
         int nx = Math.Clamp((int)MathF.Ceiling(2 * hx / DrapeCell), 1, 32), nz = Math.Clamp((int)MathF.Ceiling(2 * hz / DrapeCell), 1, 32);
         var y = new float[(nx + 1) * (nz + 1)];
@@ -53,7 +56,12 @@ public static partial class VillagePieces
                 if (float.IsNaN(h)) return false;
                 y[j * (nx + 1) + i] = h + lift;
             }
-        g.Lattice(nx, nz, (i, j) => new Vector3(X(i), y[j * (nx + 1) + i], Z(j)), top);
+        Vector3 At(int i, int j) => new(X(i), y[j * (nx + 1) + i], Z(j));
+        // an estate path's metre slabs (#3145): two shades in turn read as slabs, with no joint lying a hair over them to flicker
+        if (slabs)
+            for (int j = 0; j < nz; j++)
+                for (int i = 0; i < nx; i++) g.Quad(At(i, j), At(i + 1, j), At(i + 1, j + 1), At(i, j + 1), ((i + j) & 1) == 0 ? top : SlabWorn);
+        else g.Lattice(nx, nz, At, top);
         // the kerb: a few centimetres show over the ground, the rest is in it
         const float down = 0.2f;
         for (int i = 0; i < nx; i++)

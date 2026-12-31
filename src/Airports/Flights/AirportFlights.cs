@@ -46,6 +46,9 @@ public partial class AirportFlights : Node
     /// <summary>The moment to ask a book with: UTC under the real clock, simulated time under the game's.</summary>
     public static DateTime Now => Instance is { } i ? i._clock.Now(ClockSync.ServerUnixNow, ClockSync.SimNow) : DateTime.UtcNow;
 
+    /// <summary>The date at the airports: the server's, whatever this machine's own is (#3281).</summary>
+    public static DateOnly Day => Instance?._clock.Day ?? Core.Calendar.Today;
+
     public static FlightClockMode Mode => Instance?._clock.Mode ?? FlightClockMode.Real;
 
     /// <summary>An airport's flights by its ICAO or IATA code; null when it has no schedule, there is no world,

@@ -37,14 +37,14 @@ public class AirportPlacesReachedTests(ITestOutputHelper log)
         foreach (var places in new[] { all, all.Other }.OfType<CrowdPlaces>())
         {
             int rooms = plan.Doors.Count(d => d.Kind == DoorKind.Room && d.To >= 0 && places.Mine(d.To));
-            // a house between two others, without a gate or a desk, has no passengers of its own
-            bool passage = places.Gates.Length == 0 && places.Cabins.Length == 0 && places.DeskCount == 0;
+            // no furnished hall without a gate, a desk or a cabin to it: nobody could ever come in (#3337)
+            if (places.Gates.Length == 0 && places.Cabins.Length == 0 && places.DeskCount == 0 && ReferenceEquals(places, all)) bad.Add("any of it");
             foreach (var z in places.Unvisited())
             {
                 // who lands goes straight to the belt and out, so what lies on that way alone has nobody yet
                 bool landing = z.Access == Access.Arrived || z.Parent >= 0 && plan.Zones[z.Parent].Access == Access.Arrived;
                 string what = $"{z.Kind} {z.Id} on {z.Level} ({z.Access})";
-                if (landing || passage || z.Access == Access.Staff) log.WriteLine($"{name}: {what}, not for who leaves"); else bad.Add(what);
+                if (landing || z.Access == Access.Staff) log.WriteLine($"{name}: {what}, not for who leaves"); else bad.Add(what);
             }
             // nobody goes through a wall to sit down or to a trolley stand
             foreach (var s in places.LandSeats.Values.SelectMany(l => l).Concat(places.Gates.SelectMany(g => g.Waits)).DistinctBy(p => p.Id))
@@ -75,6 +75,10 @@ public class AirportPlacesReachedTests(ITestOutputHelper log)
             // (one lonely room may stay empty for a morning)
             Assert.True(there > 0 || level.Count() < 3, $"{name}: nobody in {level.Count()} rooms of floor {level.Key}");
         }
+        // who lands stops on their own way out (#3177)
+        int landing = Used(places.OutVisits.SelectMany(v => v.Spots));
+        log.WriteLine($"{name}: {landing} in {places.OutVisits.Length} rooms of the way out");
+        Assert.True(landing > 0 || places.OutVisits.Length == 0, $"{name}: nobody in {places.OutVisits.Length} rooms of the way out");
         var streets = places.Doors.Select(d => d.In.Level).ToHashSet();
         var stands = places.Trolleys.Where(s => streets.Contains(s.Level) && plan.Zones[places.Walk.ZoneIn(s.Level, s.At)].Access == Access.Landside).ToList();
         log.WriteLine($"{name}: {Used(stands)} at {stands.Count} places of trolley stands");
