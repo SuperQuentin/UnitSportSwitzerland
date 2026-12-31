@@ -114,10 +114,29 @@ public class ArrivalTriggerTests
         Assert.True(ArrivalPlaces.IsArrival(pass, Spot(30, 2100)));
         Assert.False(ArrivalPlaces.IsArrival(pass, Spot(300, 2100)));
         Assert.False(ArrivalPlaces.IsArrival(chapel, Spot(0, 2106)));
+        Assert.True(ArrivalPlaces.IsArrival(Of(PoiKind.LookoutTower, "A Tower", PoiFlags.Named), Spot(20, 2106)));
         var found = ArrivalPlaces.Nearest(new[] { chapel, pass }, Spot(100, 2100));
         Assert.Same(pass, found);
         Assert.Equal(("Col du Test", AtlasFacts.Num(2106) + " m"), ArrivalPlaces.Title(found, 2100));
         Assert.Equal(("", "640 m"), ArrivalPlaces.Title(null, 640.2));
+    }
+
+    [Fact]
+    public void A_view_below_a_summit_ahead_is_not_the_arrival()
+    {
+        static Poi Peak(string name, PoiKind kind, double east, float elevation, PoiFlags flags = PoiFlags.Named) =>
+            new(new PoiRecord { Kind = kind, Name = name, Flags = flags, E = 2_600_000 + east, N = 1_200_000, Elevation = (short)elevation, Canton = "VS" });
+        var summit = Peak("Summit", PoiKind.Peak, 500, 2344);
+        var at = Spot(0, 2292);
+        Assert.True(ArrivalPlaces.StillBelow(new[] { summit }, at, (1, 0)));
+        Assert.False(ArrivalPlaces.StillBelow(new[] { summit }, at, (-1, 0)));            // behind
+        Assert.False(ArrivalPlaces.StillBelow(new[] { summit }, Spot(0, 2340), (1, 0)));  // as good as up
+        Assert.False(ArrivalPlaces.StillBelow(new[] { Peak("Far", PoiKind.Peak, 1600, 2600) }, at, (1, 0)));
+        // beside the summit, the station's viewpoint is nearer: the summit still names the title
+        var station = Peak("Station", PoiKind.CableCarStation, 20, 2348, PoiFlags.Viewpoint);
+        var near = Peak("Near", PoiKind.Peak, 30, 2344);
+        Assert.Same(near, ArrivalPlaces.Nearest(new[] { station, near }, Spot(0, 2340)));
+        Assert.Same(near, ArrivalPlaces.Nearest(new[] { near, station }, Spot(0, 2340)));
     }
 
     [Fact]

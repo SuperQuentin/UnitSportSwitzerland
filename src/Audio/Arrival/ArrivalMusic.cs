@@ -19,7 +19,7 @@ namespace UnitSport.Audio.Arrival;
 /// </summary>
 public partial class ArrivalMusic : Node
 {
-    private const double SampleS = 1, TitleS = 7, FadeInS = 2, FadeOutS = 3;
+    private const double SampleS = 1, TitleS = 7, TitleWaitS = 20, FadeInS = 2, FadeOutS = 3;
     private const float BaseDb = -3f;
 
     private static readonly Dictionary<ArrivalPiece, Task<byte[]>> Cache = new();
@@ -32,7 +32,7 @@ public partial class ArrivalMusic : Node
     private Label _name = null!, _height = null!;
     private ArrivalPiece? _pending;
     private (string Name, string Height) _words;
-    private double _next, _titleUntil;
+    private double _next, _titleFor = double.NegativeInfinity, _titleUntil;
     private float _level;
     private bool _stopping;
     private readonly Func<double, double, double?> _sampler;
@@ -70,10 +70,10 @@ public partial class ArrivalMusic : Node
         var layer = new CanvasLayer { Name = "ArrivalTitle", Layer = 8 };
         AddChild(layer);
         _title = new CenterContainer { Theme = UiTheme.Get(), MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
-        // under the compass and above the stamp toast (168 px), clear of the middle where one looks and builds
+        // in the stamp toast's place, waiting for it: the compass's marker names reach 112 px, a quest toast 160
         _title.SetAnchorsPreset(Control.LayoutPreset.TopWide);
-        _title.OffsetTop = 84f;
-        _title.OffsetBottom = 156f;
+        _title.OffsetTop = 168f;
+        _title.OffsetBottom = 240f;
         layer.AddChild(_title);
         var col = UiKit.VBox(4);
         col.MouseFilter = Control.MouseFilterEnum.Ignore;
@@ -104,7 +104,7 @@ public partial class ArrivalMusic : Node
         _pending = null;
         if (_speaker.Playing) _stopping = true;
         else Current = null;
-        _titleUntil = 0;
+        (_titleFor, _titleUntil) = (double.NegativeInfinity, 0);
     }
 
     /// <summary>A radio, a concert, a venue or a film is heard, a fight, a match, a roof, a vehicle: not the moment.</summary>
@@ -142,11 +142,11 @@ public partial class ArrivalMusic : Node
         Rendered(piece);   // ahead of the arrival, so it starts at once
         if (Unwanted(me) || _ground() == null || me.Origin == null) return;
 
-        PoiCatalogueHost.Current.Near(at, ArrivalPlaces.SearchM, _near);
+        PoiCatalogueHost.Current.Near(at, ArrivalPlaces.ApproachM, _near);
         bool here = false;
         foreach (var p in _near) here |= ArrivalPlaces.IsArrival(p, at);
         (_sampled, _at, _feet) = (me, at, me.GlobalPosition);
-        if (!here && !ArrivalView.Opens(_sampler, Trigger.Heading)) return;
+        if (!here && (ArrivalPlaces.StillBelow(_near, at, Trigger.Heading) || !ArrivalView.Opens(_sampler, Trigger.Heading))) return;
 
         Trigger.Played(now);
         Started++;
@@ -216,12 +216,18 @@ public partial class ArrivalMusic : Node
         _name.Text = name;
         _name.Visible = name.Length > 0;
         _height.Text = height;
-        _titleUntil = GameClock.Now + TitleS;
+        (_titleFor, _titleUntil) = (GameClock.Now, double.PositiveInfinity);
     }
 
     private void ShowTitle(double now, double delta)
     {
-        bool show = now < _titleUntil;
+        // an arrival is often a new stamp as well: its toast first, then the title; long after, neither
+        if (double.IsPositiveInfinity(_titleUntil))
+        {
+            if (now - _titleFor > TitleWaitS) _titleUntil = 0;
+            else if (Adventure.Places.StampToast.Instance is not { Busy: true }) _titleUntil = now + TitleS;
+        }
+        bool show = now < _titleUntil && !double.IsPositiveInfinity(_titleUntil);
         float alpha = _title.Visible ? _title.Modulate.A : 0;
         if (!show && !_title.Visible) return;
         alpha = Mathf.MoveToward(alpha, show ? 1 : 0, (float)delta * (show ? 0.8f : 1.5f));

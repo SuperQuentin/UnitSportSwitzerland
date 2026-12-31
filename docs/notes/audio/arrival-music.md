@@ -9,11 +9,14 @@ affair: no RPC, no key, no item. Bots: n/a.
   or 1.5 km covered, on foot (walking, climbing, swimming), skis, snowboard or a bicycle. A car, a lift, a train, a
   passenger seat adds nothing, and 500 m of it forgets what came before. A jump (a teleport, a respawn, or the
   teleporter's own event) starts the effort again. One piece per 12 minutes.
-- The view: a pass, a summit or a viewpoint of the POI catalogue close by; or a crest (the ground behind is not
+- The view: a pass, a summit, a lookout tower or a viewpoint of the POI catalogue close by; or a crest (the ground behind is not
   clearly above the eyes) with five of seven directions over 100 degrees ahead falling 8 m at 150 m and 25 m at
   400 m, and nothing over eye level at 800 m. 22 heights of the loaded ground a second, only while an effort is made.
-- Title: the nearest pass, summit, tower or viewpoint within 150 m and 40 m of height, and its height; without one,
-  the height alone. 7 s, top centre under the compass, above the stamp toast.
+  A crest does not count while a pass or summit is ahead (within 60 degrees), under 1.5 km and over 20 m higher: the
+  walk is not there yet (found on the way to Savoleyres).
+- Title: the nearest pass, summit or tower within 150 m and 40 m of height (else the nearest viewpoint), and its
+  height; without one, the height alone. 7 s, top centre in the stamp toast's place, after that toast (an arrival is
+  often a new stamp); given up after 20 s. Higher up lie the compass's marker names and the quest toasts.
 - Silent, or fading out over 3 s: a radio, car stereo, concert, venue or film heard (`MusicFocus.Focus`), a fight
   (`InCombat`), a match, indoors, a vehicle, a cutscene, the setting off. A silenced arrival is not used up.
 - Setting "Arrival music" (Audio tab, on), at the Music slider's level (bus `Music`).
@@ -34,3 +37,8 @@ each bar opening on a chord note, and the render's peak, RMS, DC and spectral ba
   course's round hill; once on top, not in the cooldown, not after a jump or a car, not with a radio; writes
   `test_output/arrivalmusic/*.wav` with the render times; windowed it saves the title's screenshot.
 - `--sounds,check`: the pieces are the "Arrival music" set.
+- Real tiles, read by a person (`ArrivalTour.cs`): `--arrivalmusiccheck --arrivaltour <file> --chunks <leaves> --at E,N`
+  walks each line `label;startE;startN;goalE;goalN[;rec][;radio]` and says where it started, with a picture; `rec`
+  writes the game's whole sound to `test_output/arrivalmusic/real_<label>.wav`. Then ambience alone and a radio at
+  3 m, for the levels. At the default volumes the piece is about -26 dBFS RMS, a radio at 3 m -28, a summit's
+  ambience -51. Run it with a scratch `APPDATA`; `--audio-driver Dummy` keeps it quiet and still mixes.

@@ -10,6 +10,6 @@ internal static class ArrivalClient
         var music = new ArrivalMusic(w.ActivePlayer, () => w.Ground);
         teleporter.Teleported += _ => music.Teleported();
         w.Add(music);
-        w.Add(ArrivalCheck.Requested, () => new ArrivalCheck(w.Items, w.Player, w.GroundAt));
+        w.Add(ArrivalCheck.Requested, () => new ArrivalCheck(w.Items, w.Player, w.GroundAt, teleporter));
     }
 }

@@ -124,30 +124,52 @@ public static class ArrivalView
 public static class ArrivalPlaces
 {
     public const float SearchM = 150;
+    /// <summary>A pass or summit this near, this much higher and within 60 degrees ahead: the walk is not there yet.</summary>
+    public const float ApproachM = 1500;
+    private const double HigherM = 20, AheadCos = 0.5;
 
-    /// <summary>A place that is an arrival by itself, whatever the ground around: a pass, a viewpoint, a summit.</summary>
+    /// <summary>Still on the way up to a pass or a summit: an open view below it is not the arrival.</summary>
+    public static bool StillBelow(IReadOnlyList<Poi> near, GlobalPos at, (double East, double North) heading)
+    {
+        foreach (var p in near)
+        {
+            if (p.Kind is not (PoiKind.Pass or PoiKind.Peak or PoiKind.SummitCross) || p.Elevation - at.Alt <= HigherM) continue;
+            var (east, north, _) = at.OffsetTo(p.Pos);
+            double d = Math.Sqrt(east * east + north * north);
+            if (d <= ApproachM && east * heading.East + north * heading.North >= AheadCos * d) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A place that is an arrival by itself, whatever the ground around: a pass, a viewpoint, a summit, a lookout tower.</summary>
     public static bool IsArrival(Poi p, GlobalPos at)
     {
         double d = at.HorizontalDistanceTo(p.Pos), dz = Math.Abs(at.Alt - p.Elevation);
         return p.Kind switch
         {
             PoiKind.Pass => d <= 80 && dz <= 30,
-            PoiKind.Peak or PoiKind.SummitCross => d <= 40 && dz <= 25,
+            PoiKind.Peak or PoiKind.SummitCross or PoiKind.LookoutTower => d <= 40 && dz <= 25,
             _ => p.Is(PoiFlags.Viewpoint) && d <= 60 && dz <= 30,
         };
     }
 
-    /// <summary>The named place the title speaks of: the nearest pass, summit, tower or viewpoint within 150 m and 40 m of height.</summary>
+    /// <summary>
+    /// The named place the title speaks of, within 150 m and 40 m of height: the nearest pass, summit or lookout
+    /// tower, else the nearest viewpoint (a summit's name over that of the cable car station beside it).
+    /// </summary>
     public static Poi? Nearest(IReadOnlyList<Poi> near, GlobalPos at)
     {
         Poi? best = null;
         double bestD = SearchM * SearchM;
+        bool bestPlace = false;
         foreach (var p in near)
         {
             if (p.Name.Length == 0 || Math.Abs(at.Alt - p.Elevation) > 40) continue;
-            if (p.Kind is not (PoiKind.Pass or PoiKind.Peak or PoiKind.SummitCross or PoiKind.LookoutTower) && !p.Is(PoiFlags.Viewpoint)) continue;
+            bool place = p.Kind is PoiKind.Pass or PoiKind.Peak or PoiKind.SummitCross or PoiKind.LookoutTower;
+            if (!place && !p.Is(PoiFlags.Viewpoint)) continue;
             double d = at.HorizontalDistanceSquaredTo(p.Pos);
-            if (d <= bestD) (best, bestD) = (p, d);
+            if (d > SearchM * SearchM || bestPlace && !place) continue;
+            if (place && !bestPlace || d <= bestD) (best, bestD, bestPlace) = (p, d, place);
         }
         return best;
     }

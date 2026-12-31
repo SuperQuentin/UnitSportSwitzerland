@@ -20,12 +20,14 @@ public partial class ArrivalCheck : ChatProbe
 
     private readonly Func<FootPlayer?> _me;
     private readonly Func<Vector3, float?> _ground;
+    private readonly Teleporter? _teleporter;
     private GlobalPos _start;
 
-    public ArrivalCheck(ItemController items, Func<FootPlayer?> me, Func<Vector3, float?> ground) : base(items, "arrivalmusiccheck", "", "arrivalmusic_")
+    public ArrivalCheck(ItemController items, Func<FootPlayer?> me, Func<Vector3, float?> ground, Teleporter? teleporter = null) : base(items, "arrivalmusiccheck", "", "arrivalmusic_")
     {
         _me = me;
         _ground = ground;
+        _teleporter = teleporter;
     }
 
     public ArrivalCheck() : this(null!, () => null, _ => null) { }
@@ -55,6 +57,11 @@ public partial class ArrivalCheck : ChatProbe
         await Until(() => Me!.Down != 0, 3);
         await Until(() => Me!.Down == 0 && !Me.KnockedOut, 30);
         GameSettings.Current.ArrivalMusic = true;
+        if (CmdArgs.Value("--arrivaltour") is { } tour)
+        {
+            await Tour(music, tour);
+            return;
+        }
         _start = Me!.Global;
         var course = FixtureCourse.Create("summit")!;
         double top = FixtureCourse.SummitEast, foot = 0;

@@ -315,13 +315,13 @@ public static class ArrivalPieces
     }
 
     /// <summary>A stereo 16-bit WAV file of <see cref="Pcm"/>'s bytes.</summary>
-    public static void WriteWav(string path, byte[] pcm)
+    public static void WriteWav(string path, byte[] pcm, int rate = Rate)
     {
         using var f = System.IO.File.Create(path);
         using var w = new System.IO.BinaryWriter(f);
         w.Write("RIFF"u8); w.Write(36 + pcm.Length); w.Write("WAVE"u8);
         w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)2);
-        w.Write(Rate); w.Write(Rate * 4); w.Write((short)4); w.Write((short)16);
+        w.Write(rate); w.Write(rate * 4); w.Write((short)4); w.Write((short)16);
         w.Write("data"u8); w.Write(pcm.Length);
         w.Write(pcm);
     }
