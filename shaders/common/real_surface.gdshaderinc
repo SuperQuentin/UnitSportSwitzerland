@@ -58,7 +58,10 @@ vec3 real_lay_even(float layer, vec2 p, float size, vec3 col, float chroma, floa
     vec4 whole = textureLod(town_ah, vec3(0.5, 0.5, layer), 12.0);
     vec3 mean = max(whole.rgb, vec3(0.01));
     // most of what a picture shows at an eighth of its size is a stain that would come back every `size` metres: divided out
-    vec4 wide = textureLod(town_ah, vec3(uv, layer), max(log2(float(textureSize(town_ah, 0).x)) - fine, 0.0));
+    // (never sharper than a pixel: far off that divided a picture long faded to its mean by noise)
+    float texels = float(textureSize(town_ah, 0).x);
+    float pixel = log2(max(max(length(s.dx * k), length(s.dy * k)) * texels, 1.0));
+    vec4 wide = textureLod(town_ah, vec3(uv, layer), max(max(log2(texels) - fine, 0.0), pixel));
     vec3 broad = wide.rgb;
     vec3 g = a.rgb / mix(mean, max(broad, mean * 0.35), even);
     g = mix(vec3(dot(g, vec3(0.2126, 0.7152, 0.0722))), g, chroma);

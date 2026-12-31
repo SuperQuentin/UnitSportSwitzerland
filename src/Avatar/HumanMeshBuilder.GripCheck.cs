@@ -648,6 +648,38 @@ public static partial class HumanMeshBuilder
             }
         }
 
+        // ---- a drag lift's stem (#3383): each hand on it, on skis, a board and on foot, uphill and level, clear of the body
+        foreach (bool smooth in new[] { true, false })
+            foreach (var build in smooth ? new[] { BodyBuild.Slim, BodyBuild.Broad } : new[] { BodyBuild.Slim })
+                foreach (float stem in new[] { 0.3f, -0.3f, -0.35f })
+                {
+                    string name = $"drag lift {(stem > 0 ? "right" : "left")} {Mathf.Abs(stem):F2}, {(smooth ? "cartoon" : "ps1")} {build}";
+                    if (!Wanted(name)) continue;
+                    var group = new GripGroup { Name = name };
+                    groups.Add(group);
+                    var g = GripSkinOf(name, new FigureLook(palette.With(new Appearance(build, 1, 0, 2, HairStyle.Short, 2)), Grip: DragGrip(stem)) { Smooth = smooth });
+                    mislabelled += g.Mislabelled;
+                    bool one = Mathf.Abs(stem) > 0.32f;
+                    var kind = one ? World.Ropeways.RopewayKind.RopeTow : World.Ropeways.RopewayKind.TBar;
+                    var obj = ObjectAt(World.Ropeways.DragLiftMeshes.Piece(kind, one ? 1 : 2), DragStem(stem), c => c.Y < 0.2f);
+                    foreach (var stance in Enum.GetValues<DragStance>())
+                        foreach (var (phase, slope) in new[] { (0f, 0f), (0.3f, 0.3f), (0.7f, 0.3f) })
+                        {
+                            var rig = DragRig(stance, stem, 1, phase, 3, slope);
+                            var posed = PoseGripSkin(g, rig);
+                            var body = BodyGrid(g, posed);
+                            float clear = 0.05f;
+                            foreach (var v in obj.V) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
+                            int hand = stem > 0 ? 0 : 1;
+                            for (int t = 0; t < g.ForearmTris[hand].Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[hand][t]]]));
+                            group.BodyClear = Mathf.Min(group.BodyClear, clear);
+                            var r = MeasureHand(g, posed, hand, obj);
+                            var bad = Broken(r);
+                            if (clear < GripBodyClear) bad.Add("through the body");
+                            group.Add(r, bad, $"{stance}, phase {phase:F1}, slope {slope:F1}, body {clear * 1000:F0} mm");
+                        }
+                }
+
         // ---- luggage (#2609): a case beside the walker, a trolley ahead of them, over the stride and standing; a name board held as the trolley (#3251)
         foreach (var (kind, board) in new[] { (GripId.Case, false), (GripId.Cart, false), (GripId.Cart, true) })
             foreach (bool smooth in new[] { true, false })
@@ -685,6 +717,36 @@ public static partial class HumanMeshBuilder
                         }
                     }
                 }
+
+        // ---- ski poles (#3383): both hands, waiting and poling along
+        foreach (bool smooth in new[] { true, false })
+            foreach (var build in smooth ? new[] { BodyBuild.Slim, BodyBuild.Broad } : new[] { BodyBuild.Slim })
+            {
+                string name = $"ski poles, {(smooth ? "cartoon" : "ps1")} {build}";
+                if (!Wanted(name)) continue;
+                var g = GripSkinOf(name, new FigureLook(palette.With(new Appearance(build, 1, 0, 2, HairStyle.Short, 2)), Grip: GripId.SkiPoles) { Smooth = smooth });
+                mislabelled += g.Mislabelled;
+                var group = new GripGroup { Name = name };
+                groups.Add(group);
+                foreach (var (along, phase) in new[] { (0f, 0f), (0.5f, 0.2f), (1f, 0f), (1f, 0.25f), (1f, 0.75f) })
+                {
+                    var posed = PoseGripSkin(g, SkierRig(along, phase, out var at));
+                    var body = BodyGrid(g, posed);
+                    for (int hand = 0; hand < 2; hand++)
+                    {
+                        // (the working part: the shaft below the grip)
+                        var obj = ObjectAt(SkiGearMeshes.Pole(0), hand == 0 ? at.PoleL : at.PoleR, c => c.Y < -0.08f);
+                        float clear = 0.05f;
+                        foreach (var v in obj.V) clear = Mathf.Min(clear, SignedClear(body, g.Orient, v));
+                        for (int t = 0; t < g.ForearmTris[hand].Length; t += 4) clear = Mathf.Min(clear, SignedClear(body, g.Orient, posed[g.Tri[g.ForearmTris[hand][t]]]));
+                        group.BodyClear = Mathf.Min(group.BodyClear, clear);
+                        var r = MeasureHand(g, posed, hand, obj);
+                        var bad = Broken(r);
+                        if (clear < GripBodyClear) bad.Add("through the body");
+                        group.Add(r, bad, $"along {along:F1} at {phase:F2}, hand {hand}, body {clear * 1000:F0} mm");
+                    }
+                }
+            }
 
         // ---- the guitar, on the fretting hand (the rig's right), over the beat (#2560). The body rests against the
         // player's trunk by rule 8 (over 2 kg: two hands, or against the body), so no object-vs-trunk check here.

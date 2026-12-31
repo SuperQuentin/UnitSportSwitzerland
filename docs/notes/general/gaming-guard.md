@@ -45,6 +45,10 @@ Launchers and helpers are left out by name. It must be gone 45 s to count as ove
 
 - `guard_lock` and `guard_run` (`tools/lib/guard.sh`) read `state`: they wait for room, up to `GUARD_GAME_WAIT` (3600) s,
   then fail with 1 / 75 and "a person is playing". A service silent for 60 s is not obeyed.
+- **A build of the game waits for the end of the video game** (#2764): it needs about 5 GB of the 6 the whole project has then, and
+  its compiler died of the limit with "The paging file is too small" (0x800705AF) or exit -1073741819. It waits outside the build
+  queue, so small builds go on; after `GUARD_GAME_WAIT` s it returns 75, and `wait.sh` (below) tells when to build again. One
+  that was already running when the video game started may still die, and says so.
 - A run the service stopped returns **137** with "[guard] stopped by the gaming guard" in its log: not a verdict,
   `tools/test.sh` runs it again alone at the end. Do not retry it in a loop: do work that starts nothing heavy.
 - A Godot started past `guard_run`, or by a worktree without this change, is not told: it is just stopped.

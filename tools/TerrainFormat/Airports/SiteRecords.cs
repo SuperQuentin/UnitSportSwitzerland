@@ -399,4 +399,6 @@ public sealed class SiteLandside
     public List<SiteDeck> Decks { get; set; } = new();
     /// <summary>Two streets on top of each other before a terminal, found as the region is read (<see cref="Forecourts"/>).</summary>
     public List<SiteForecourt> Forecourts { get; set; } = new();
+    /// <summary>The open car parks: their even ground, and the bays of those nothing else marks, found as the region is read (<see cref="OpenParks"/>, #3266).</summary>
+    public List<SiteParkLot> Lots { get; set; } = new();
 }

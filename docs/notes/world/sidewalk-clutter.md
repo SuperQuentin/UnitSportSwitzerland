@@ -6,7 +6,7 @@ slots (`world/kerb-slots`) by settlement class.
 
 ## Where
 
-`StreetClutterPlan.Plan(roads, buildings, rawDoors)`:
+`StreetClutterPlan.Plan(roads, buildings, rawDoors, trees, swiss)`:
 
 1. Builds its own `KerbSlots.FromTile(roads, SettlementMap.For(..), grid.Near)`.
 2. Blocks every raw door (`BlockDoor`) and every street light's foot (0.7 m). A door with a glazed front
@@ -41,6 +41,20 @@ Pure on every peer: the doors are the ones from before `DoorWarden`, as for the 
   Ground-floor windows of houses are not avoided: the plan has no window positions, only doors and fronts.
 - **Room.** A bench needs about a 2.5 m sidewalk (1.3 m with a sitter's feet, `BenchReach`, and a 1.2 m walkway).
   A bike rack needs a 3 m one (0.8 m walkway). Small pieces fit on 2 m.
+
+- **Off the road as drawn** (#3280): `KerbSlots` knows a street's plain width only, so where a transition widens it (a turn
+  pocket, a merged median) or a core reaches further, a slot could lie on the asphalt: a Robidog stood on a lane in London. Every piece's
+  foot (`StreetClutter.HalfSize`, 9 points) is asked against `RoadSurfaces` (RoadGen's own `CarriagewayIndex` and the
+  crosswalks, yellow or white): 0.25 m off the road, 1 m off a crosswalk. A slot refused slides along the kerb, else is
+  left out. On an earth leaf a piece also keeps 2 m inside the leaf (`EdgeClear`): a road just past the edge is the next leaf's, and
+  the plan reads its own leaf only, so every peer places the same. A stand-in until the plan sees
+  a margin of its neighbours' roads, as the paving grade already sees 20 m of their ground (#2673). A rack at the kerb and a zebra's bollards keep off the road alone; corrals stand in their bays.
+- **Kinds left out in Ontario** (`StandsIn(kind, look)`, #3336): Robidogs, poster columns, advertising pillars and the zebras' bollards
+  (its ladders keep the zebra's paint type). Bollards mapped in OSM (`barrier=bollard`) come with the road's own props and stay.
+- **Ontario's own** (#3336): `Plan` and `Place` take the leaf's `StreetLook` (rules profile) and every `ClutterItem` carries it (`Look`).
+  The post box is Canada Post's red one, standing on the ground and solid (`Solid(item)`), without logo or lettering; half the utility
+  cabinets are the power company's green. Everything else is drawn as in Switzerland.
+- **Count**: `--straycheck --leaves <store>` (`docs/notes/farming/cows.md`); `--clutteronroad` places as before.
 
 Not placed here, because they exist already:
 
@@ -80,7 +94,7 @@ seat spots, read by `ChairSeats.At`).
 
 ## Model viewer and tests
 
-- `[Showcase("World", "Sidewalk clutter")]`, 14 entries (`StreetClutterShowcase`).
+- `[Showcase("World", "Sidewalk clutter")]`, 16 entries (`StreetClutterShowcase`).
 - `StreetClutterTests` (the rules on a synthetic street, linked with `StreetClutter.cs`): density by class,
   mountain villages, old-town lanes and squares, clearance, zebra bollards, determinism, and every piece
   drawing and colliding as declared.

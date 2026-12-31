@@ -73,7 +73,7 @@ public static partial class HumanMeshBuilder
         var top = o[WearSlot.Top];
         var bottom = top is { CoversBottom: true } ? null : o[WearSlot.Bottom];
         var b = Patterned(Dress(p, o, top, bottom));
-        var cover = CoverOf(o, look.Helmet, look.FullFace, look.Hat);
+        var cover = CoverOf(o, look.Helmet, look.FullFace, look.Hat, p);
         var genome = b.Genome ?? FaceGenome.Preset(b.Face).WithSeed(FaceSeed(b));
         var (low, high) = genome.Code;
         bool racing = look.Pedalling && o.IsEmpty;
@@ -93,7 +93,7 @@ public static partial class HumanMeshBuilder
             Build = (int)b.Build, Skin = b.Skin, Top = b.Top, Bottom = b.Bottom, Shoes = b.Shoes, Sole = b.Sole, Hair = NaturalHair(b.Hair), Eyes = b.Eyes,
             Legwear = b.Legwear, LegwearOver = b.LegwearOver, LegwearFrom = b.LegwearFrom,
             Gloves = b.PawGarment && grip != GripId.None ? null : b.Gloves, Fingerless = b.Fingerless, GloveFrom = b.GloveFrom,
-            TopFrom = b.TopFrom, TopTo = b.TopTo, Waistband = b.Waistband, SleeveTo = b.SleeveTo, LegTo = racing ? 0.55f : b.LegTo, BootFrom = b.BootFrom,
+            TopFrom = b.TopFrom, TopTo = b.TopTo, Waistband = b.Waistband, SleeveTo = b.SleeveTo, LegTo = racing ? 0.55f : p.SkiBoots ? Mathf.Min(b.LegTo, 1.72f) : b.LegTo, BootFrom = b.BootFrom,
             TopLoose = racing ? 0.15f : top?.Shape switch
             {
                 null or GarmentShape.TShirt or GarmentShape.PrintTee or GarmentShape.HiVisVest => 1f,

@@ -67,6 +67,18 @@ public class TrafficMotionTests
     }
 
     [Fact]
+    public void Far_away_a_motion_with_an_acceleration_is_refreshed_every_second()
+    {
+        // (#2717) a lost unreliable motion leaves the peer on the one before: with an acceleration that runs off, so it lasts 1 s
+        var speeding = M(0, 0f, 8f, 1.5f);
+        TrafficMotion.Motion Real(double t) => M(t, 8f * (float)t + 0.75f * (float)(t * t), 8f + 1.5f * (float)t, 1.5f);
+        Assert.False(TrafficMotion.Due(speeding, Real(0.9), 400f));
+        Assert.True(TrafficMotion.Due(speeding, Real(1.0), 400f));
+        var steady = M(0, 0f, 8f, 0f);
+        Assert.False(TrafficMotion.Due(steady, M(4.9, 8f * 4.9f, 8f, 0f), 400f));
+    }
+
+    [Fact]
     public void Motions_round_trip_to_their_steps_and_the_server_judges_what_the_peer_got()
     {
         var motions = new[]

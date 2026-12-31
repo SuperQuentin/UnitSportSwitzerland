@@ -211,6 +211,51 @@ public static class AirlinerCatalog
         FlyByWire = true,
     };
 
+    /// <summary>An airport's Airbus A319 (#3275): 75.5 t MTOW, 122.6 m², 2 × 111 kN. One is aboard as a passenger; its flaps are the A320's.</summary>
+    public static readonly AirlinerSpec A319 = Boarded("Airbus A319", 40800f, 75500f, 60000f, 19000f, 122.6f, 35.8f, 33.84f, 111000f, 11.04f, 0.22f);
+
+    /// <summary>An airport's Airbus A321 (#3275): 93.5 t MTOW, 122.6 m², 2 × 147 kN. One is aboard as a passenger; its flaps are the A320's.</summary>
+    public static readonly AirlinerSpec A321 = Boarded("Airbus A321", 48500f, 93500f, 77000f, 19000f, 122.6f, 35.8f, 44.51f, 147000f, 16.9f, 0.16f);
+
+    /// <summary>An airport's Airbus A220-300 (#3275): 67.6 t MTOW, 112.3 m², 2 × 104 kN. One is aboard as a passenger; its flaps are the A320's.</summary>
+    public static readonly AirlinerSpec A220 = Boarded("Airbus A220-300", 37100f, 67600f, 56000f, 17300f, 112.3f, 35.0f, 38.69f, 104000f, 15.23f, 0.18f);
+
+    /// <summary>An airport's Embraer 195 (#3275): 50.8 t MTOW, 92.5 m², 2 × 82 kN. One is aboard as a passenger; its flaps are the A320's.</summary>
+    public static readonly AirlinerSpec E195 = Boarded("Embraer 195", 29000f, 50800f, 45000f, 13000f, 92.5f, 28.72f, 38.67f, 82000f, 14.64f, 0.16f);
+
+    /// <summary>An airport's Embraer 195-E2 (#3275): 61.5 t MTOW, 103 m², 2 × 102 kN. One is aboard as a passenger; its flaps are the A320's.</summary>
+    public static readonly AirlinerSpec E195E2 = Boarded("Embraer 195-E2", 35800f, 61500f, 53000f, 13700f, 103f, 35.12f, 41.6f, 102000f, 15.71f, 0.16f);
+
+    private static AirlinerSpec Boarded(string name, float empty, float most, float usual, float fuel, float wing, float span, float length, float thrust, float wheelbase, float strike) => new()
+    {
+        Name = name,
+        Engines = 2,
+        EmptyMass = empty,
+        MaxTakeoffMass = most,
+        OperatingMass = usual,
+        FuelCapacity = fuel,
+        WingArea = wing,
+        Span = span,
+        Length = length,
+        StaticThrust = thrust,
+        ThrustLapse = 0.0026f,
+        SpoolTime = 6f,
+        Cd0 = 0.022f,
+        InducedK = 0.040f,
+        FlapNames = A320.FlapNames,
+        FlapCl0 = A320.FlapCl0,
+        FlapClMax = A320.FlapClMax,
+        FlapCd = A320.FlapCd,
+        FlapLimit = A320.FlapLimit,
+        FlapAngles = A320.FlapAngles,
+        GearLimit = 250 * Kt,
+        MaxPitchRate = 0.105f,
+        MaxRollRate = 0.26f,
+        TailStrike = strike,
+        Wheelbase = wheelbase,
+        FlyByWire = true,
+    };
+
     /// <summary>
     /// Antonov AN-124-100 Ruslan (#419): 405 t MTOW, 628 m², 4 × 229.5 kN D-18T, 69.1 m, 73.3 m span.
     /// Flown conventionally here (steam gauges, trim by hand in Sim).

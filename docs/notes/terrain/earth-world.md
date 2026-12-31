@@ -91,7 +91,8 @@ decisions were made with the user on 2026-11-08.
   `LeafCollision/StandInChunkSource` loads its grid, roads, buildings and trees by name (`ClientWorld.WorldSource`,
   given to `InteriorManager` and `VenueTerraces`). `GroundTile.Lv95Tile` of a leaf is its stand-in name.
 - **Left out** (PR 3 or later): ground cut at tunnel portals and site pits (the leaf's holes are still cut), piers and
-  stadiums (their catalogues are LV95), castles and venues matched by LV95 position, C5's per-leaf ids, rewards and
+  stadiums (their catalogues are LV95), castles and the IKEA landmarks matched by LV95 position (venues are matched on
+  leaves since #3236: `Venues.Contained` indexes every row by its leaf and reads its place through `Venues.PlaceOf`), C5's per-leaf ids, rewards and
   fields.
 
 ## The fill and the fixture courses (PR 3)

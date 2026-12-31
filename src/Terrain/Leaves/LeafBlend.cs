@@ -590,19 +590,15 @@ public sealed class LeafBlend
             return !r.Kept[b * n + a];
         }
 
-        var content = new CubeLeafContent
-        {
-            Key = key,
-            Heights = new CubeTile { Key = key, Bits = gh.Bits, Heights = r.Heights, Quantum = gh.Quantum },
-            Cover = Merge(generated.Cover, real?.Cover, r.Kept),
-            Water = Water(generated.Water, real?.Water, r, t, _pyramid),
-            Holes = real?.Holes,
-            Fields = real?.Fields,
-            Pistes = real?.Pistes,
-            Photo = real?.Photo,
-            Trees = new(),
-            Buildings = new BuildingTile { Buildings = new() },
-        };
+        // the region's leaf (the fill's where the region holds none) with only what the merge changes replaced (#3316): what it
+        // knows of its buildings goes on with them, and so does any section added later
+        var content = (real ?? generated).Copy();
+        content.Heights = new CubeTile { Key = key, Bits = gh.Bits, Heights = r.Heights, Quantum = gh.Quantum };
+        content.Cover = Merge(generated.Cover, real?.Cover, r.Kept);
+        content.Water = Water(generated.Water, real?.Water, r, t, _pyramid);
+        content.Trees = new();
+        content.Buildings = (real ?? generated).Buildings?.With(new())
+            ?? new BuildingTile { Buildings = new(), Profile = content.Profile, Settlement = content.Settlement };
         // what the region put on the cells the fill took (its roads, buildings and trees run on past its heights) is
         // seated on the fill's ground there: left at the region's heights it hung over the fill, its bridge faces
         // colliding 27 m up north of Riddes
@@ -651,7 +647,7 @@ public sealed class LeafBlend
     {
         var tri = (float[])b.Triangles.Clone();
         for (int k = 1; k < tri.Length; k += 3) tri[k] += dy;
-        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY + dy, MaxY = b.MaxY + dy, Triangles = tri, Shaft = b.Shaft, Lining = b.Lining };
+        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY + dy, MaxY = b.MaxY + dy, Triangles = tri, Shaft = b.Shaft, Dwellings = b.Dwellings, Lining = b.Lining };
     }
 
     private static byte[]? Merge(byte[]? generated, byte[]? real, bool[]? kept)

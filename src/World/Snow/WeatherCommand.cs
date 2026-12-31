@@ -5,14 +5,15 @@ namespace UnitSport.World.Snow;
 /// <summary>
 /// <c>/weather</c> (#887): shows the ski day's weather, and lets an admin change it.
 /// <c>snow &lt;cm&gt;</c> overnight snow, <c>fall &lt;cm&gt;</c> snow through the day,
-/// <c>temp &lt;°C&gt;</c> the afternoon at 2000 m, <c>clear</c> / <c>cloudy</c>, <c>reroll</c> another
+/// <c>temp &lt;°C&gt;</c> the afternoon at 2000 m, <c>wind &lt;km/h&gt;</c> the gusts at 2000 m,
+/// all day, <c>clear</c> / <c>cloudy</c>, <c>reroll</c> another
 /// random day, <c>aurora</c> northern lights tonight (#2945: <c>weak</c> low and red over Switzerland, <c>strong</c> overhead,
 /// <c>off</c> none, <c>auto</c> the generated night's), <c>hold</c> keeps the change every day, <c>auto</c> back to the generated weather.
 /// A change lasts until the next 06:00 unless held.
 /// </summary>
 public static class WeatherCommand
 {
-    public const string Usage = "/weather [snow <cm> | fall <cm> | temp <°C> | clear | cloudy | aurora [off | weak | strong | 0-100 | auto] | reroll | hold | auto]";
+    public const string Usage = "/weather [snow <cm> | fall <cm> | temp <°C> | wind <km/h> | clear | cloudy | aurora [off | weak | strong | 0-100 | auto] | reroll | hold | auto]";
 
     /// <summary>The new override from the current one and the words; null with an error when they do not parse; null and no error for <c>auto</c>.</summary>
     public static WeatherOverride? Apply(WeatherOverride? current, long day, string args, out string? error)
@@ -33,6 +34,7 @@ public static class WeatherCommand
             case "snow" when Number(1, 0, 150, out float cm): return ov with { NewSnowCm = cm };
             case "fall" when Number(1, 0, 100, out float cm): return ov with { DaySnowCm = cm };
             case "temp" when Number(1, -30, 20, out float t): return ov with { TMax2000 = t };
+            case "wind" when Number(1, 0, 200, out float kmh): return ov with { Wind = kmh / 3.6f };
             case "clear": return ov with { Cloud = 0 };
             case "cloudy": return ov with { Cloud = 0.9f };
             case "aurora":
@@ -46,11 +48,12 @@ public static class WeatherCommand
                 }
                 error = "Northern lights: off, weak, strong, 0 to 100, or auto.";
                 return current;
-            case "reroll": return ov with { Reroll = ov.Reroll + 1, NewSnowCm = null, DaySnowCm = null, TMax2000 = null, Cloud = null };
+            case "reroll": return ov with { Reroll = ov.Reroll + 1, NewSnowCm = null, DaySnowCm = null, TMax2000 = null, Cloud = null, Wind = null };
             case "hold": return ov with { Sticky = true };
             case "auto": return null;
             case "snow" or "fall": error = "Snow is in cm: 0 to 150 overnight, 0 to 100 through the day."; return current;
             case "temp": error = "The afternoon temperature at 2000 m, -30 to 20 °C."; return current;
+            case "wind": error = "The gusts at 2000 m, 0 to 200 km/h."; return current;
             default: error = Usage; return current;
         }
     }
@@ -63,7 +66,8 @@ public static class WeatherCommand
         string snow = w.NewSnowCm > 0 ? string.Format(inv, "{0:F0} cm fell overnight", w.NewSnowCm) : "no new snow overnight";
         if (w.DaySnowCm > 0) snow += string.Format(inv, ", {0:F0} cm through the day", w.DaySnowCm);
         string temp = string.Format(inv, "{0:F0} to {1:F0} °C at 2000 m", w.TMin2000, w.TMax2000);
+        string wind = string.Format(inv, "gusts of {0:F0} km/h", w.GustAt(hour, 2000) * 3.6f);
         string tag = ov == null ? "" : ov.Sticky ? " (held by an admin)" : " (set by an admin until 06:00)";
-        return $"Ski weather: {sky}, {snow}, {temp}{tag}.";
+        return $"Ski weather: {sky}, {snow}, {temp}, {wind}{tag}.";
     }
 }

@@ -153,6 +153,21 @@ the single road's.
 - **Check:** the `mergelane` and `splitlane` scenes of `--ramp-check`. The stats line "merge and split lanes (#2269)"
   counts the merges and splits given a lane and those too short for one.
 
+## A joint inside a ramp is no exit or entrance (#3482)
+
+- **Rule:** `RampPlanner.RampJoints` finds ramp ends that only continue the same ramp. Their ends are not tested as an exit
+  or an entrance. A joint is:
+  - a one-way ramp's travel end and another one-way ramp's travel start within 1 m (`JointReach`);
+  - heading on, within `AttachTurnDeg`;
+  - with no other road ending there.
+- **Lanes:** a change of lanes at the joint is the ramp widening. Forks and merges, where three ends meet, are as before.
+- **Why:** OSM splits a ramp where its lanes change, often while it still runs beside the carriageway. At London's eastbound
+  401 exit (42.93543,-81.18321, 1 lane to 2) the joint was read as an entrance plus an exit. It made a 4.4 m added lane, 11 m
+  where the two overlapped, for about 400 m that no one drives.
+- **London:** 2 such joints beside a carriageway, the 401 one and 42.94378,-81.12184. The other ramp joints there are leaf
+  cuts, made after the planner.
+- **Check:** `RampJointTests`. The stats line counts "ramp ends at a joint inside the ramp".
+
 ## Numbers
 
 - **Nyon (2 tiles, 2505_1138-1139):** 2 exits and 2 entrances, 0.65 km of added lane, 34 chevrons, 4 caps crossed.
@@ -176,7 +191,13 @@ traffic reading the paint.
   - the lane block eases sideways 1:50 so the lanes that go on meet the narrower piece's at the node;
   - spread back (on) over up to 12 pieces in a row with the same lanes;
   - Randlinien along the lanes' edges, the closing lane's Leitlinie ending where its taper starts;
-  - the narrower piece is left alone.
+  - the narrower piece is left alone;
+  - the paved margins (left of the lanes, right of them) ease to the narrower piece's own, the left over the lane block's
+    ease and the right over the taper, so the edge meets it edge for edge (#3505). A closing lane narrows into the
+    shoulder there. Every ramp is 8.5 m wide whatever its lanes (#3509), so a 1-lane piece's right margin is 4.25 m
+    against a 2-lane piece's 0.5 m. Before #3505 the edge stepped a whole lane at 5 London ramp nodes (the 401 at
+    42.93543,-81.18321 among them). Where the narrower piece is narrower by its lanes (TLM motorways), the margins are
+    equal and nothing changes.
   At Perly: the A1 branch's bridge 2 -> 1, a ramp 1 -> 2 -> 1.
 - **Traffic** follows the lanes: `Traffic.TransitionLanes` (`OwnLane`, `StepToward`, `ClosesIn`). A car in a lane that
   closes ahead, or that is not one its branch needs, moves one lane over through a gap (`LaneClear`) within

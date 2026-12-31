@@ -56,13 +56,29 @@ public sealed partial class Airliner : Flyer
         RideKind.Freighter => new Airliner(kind, AirlinerCatalog.Freighter),
         RideKind.An124 => new Airliner(kind, AirlinerCatalog.An124),
         RideKind.Shuttle => new Airliner(kind, AirlinerCatalog.Shuttle),
-        RideKind.E175 => new Airliner(kind, AirlinerCatalog.E175),
-        RideKind.B737 => new Airliner(kind, AirlinerCatalog.B737),
-        RideKind.AirlineA320 => new Airliner(kind, AirlinerCatalog.A320),
-        _ => null,
+        _ => Airport.FirstOrDefault(a => a.Kind == kind) is { Spec: { } spec } ? new Airliner(kind, spec) : null,
     };
 
-    public static bool IsAirliner(RideKind kind) => kind is RideKind.A320 or RideKind.Freighter or RideKind.An124 or RideKind.Shuttle or RideKind.E175 or RideKind.B737 or RideKind.AirlineA320;
+    public static bool IsAirliner(RideKind kind) => kind is RideKind.A320 or RideKind.Freighter or RideKind.An124 or RideKind.Shuttle || IsAirports(kind);
+
+    /// <summary>The airports' own (#2637, #3275): boarded as a passenger, not flown. The kind, its row in <see cref="Airports.Fleet.FleetTable"/>, how it flies.</summary>
+    private static readonly (RideKind Kind, string Code, AirlinerSpec Spec)[] Airport =
+    [
+        (RideKind.AirlineA320, "A320", AirlinerCatalog.A320),
+        (RideKind.B737, "B738", AirlinerCatalog.B737),
+        (RideKind.E175, "E75S", AirlinerCatalog.E175),
+        (RideKind.AirlineA319, "A319", AirlinerCatalog.A319),
+        (RideKind.AirlineA321, "A321", AirlinerCatalog.A321),
+        (RideKind.A220, "BCS3", AirlinerCatalog.A220),
+        (RideKind.E195, "E195", AirlinerCatalog.E195),
+        (RideKind.E195E2, "E295", AirlinerCatalog.E195E2),
+    ];
+
+    /// <summary>Their kinds, those an airport has most of first.</summary>
+    public static readonly RideKind[] AirportKinds = [.. Airport.Select(a => a.Kind)];
+
+    public static bool IsAirports(RideKind kind) => kind is RideKind.E175 or RideKind.B737 or RideKind.AirlineA320 or RideKind.AirlineA319 or RideKind.AirlineA321 or RideKind.A220
+        or RideKind.E195 or RideKind.E195E2;
 
     /// <summary>Every airliner kind one flies, in the picker's order (an airport's own, #2637, are boarded, not flown).</summary>
     public static readonly RideKind[] Kinds = { RideKind.A320, RideKind.Freighter, RideKind.An124, RideKind.Shuttle };
@@ -101,15 +117,15 @@ public sealed partial class Airliner : Flyer
         VehicleDeck[] Decks, SeatAnchor[] Seats, Vector3 Entry, int Doors, int GDoors, string GDoorsName,
         System.Func<int, Vector3?> Stand);
 
-    private static Shape? _a320, _freighter, _an124, _shuttle, _e175, _b737, _airlineA320;
+    private static Shape? _a320, _freighter, _an124, _shuttle;
+    private static readonly Dictionary<RideKind, Shape> Fleet = [];
+    private Shape? _fleet;
     private Shape Body => Kind switch
     {
         RideKind.Freighter => _freighter ??= FreighterShape(),
         RideKind.An124 => _an124 ??= An124Shape(),
         RideKind.Shuttle => _shuttle ??= ShuttleShape(),
-        RideKind.E175 => _e175 ??= FleetHull(RideKind.E175),
-        RideKind.B737 => _b737 ??= FleetHull(RideKind.B737),
-        RideKind.AirlineA320 => _airlineA320 ??= FleetHull(RideKind.AirlineA320),
+        _ when IsAirports(Kind) => _fleet ??= Fleet.TryGetValue(Kind, out var its) ? its : Fleet[Kind] = FleetHull(Kind),
         _ => _a320 ??= A320Shape(),
     };
 
@@ -162,22 +178,18 @@ public sealed partial class Airliner : Flyer
     }
 
     /// <summary>The airport type (#2637) a kind is; null for the others.</summary>
-    public static Airports.Fleet.AircraftType? TypeOf(RideKind kind) => kind switch
+    public static Airports.Fleet.AircraftType? TypeOf(RideKind kind)
     {
-        RideKind.E175 => Airports.Fleet.AircraftTypes.For("E75S"),
-        RideKind.B737 => Airports.Fleet.AircraftTypes.For("B738"),
-        RideKind.AirlineA320 => Airports.Fleet.AircraftTypes.For("A320"),
-        _ => null,
-    };
+        foreach (var a in Airport) if (a.Kind == kind) return Airports.Fleet.AircraftTypes.For(a.Code);
+        return null;
+    }
 
     /// <summary>The kind one boards an airport's type as; null when its doors stay shut (#2637).</summary>
-    public static RideKind? KindOf(Airports.Fleet.AircraftType type) => type.Code switch
+    public static RideKind? KindOf(Airports.Fleet.AircraftType type)
     {
-        "A320" => RideKind.AirlineA320,
-        "E75S" => RideKind.E175,
-        "B738" => RideKind.B737,
-        _ => null,
-    };
+        foreach (var a in Airport) if (a.Code == type.Code) return a.Kind;
+        return null;
+    }
 
     /// <summary>An airport's aircraft from its row (#2637), the same boxes as the A320's.</summary>
     private static Shape FleetHull(RideKind kind)
@@ -348,7 +360,7 @@ public sealed partial class Airliner : Flyer
             RideKind.Freighter => AirlinerRig.CreateFreighter(),
             RideKind.An124 => AirlinerRig.CreateAn124(),
             RideKind.Shuttle => AirlinerRig.CreateShuttle(),
-            RideKind.E175 or RideKind.B737 or RideKind.AirlineA320 => AirlinerRig.CreateFleet(TypeOf(Kind)!, Scheme ?? Airports.Fleet.AirlineSchemes.Plain),
+            _ when IsAirports(Kind) => AirlinerRig.CreateFleet(TypeOf(Kind)!, Scheme ?? Airports.Fleet.AirlineSchemes.Plain),
             _ => AirlinerRig.CreateA320(Color.FromHsv((riderIndex * 0.37f) % 1f, 0.65f, 0.7f)),
         };
         rig.Show(Look(State), 0f);

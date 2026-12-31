@@ -88,7 +88,7 @@ public sealed class ForecourtShape
                 Stand(along, [part.Min, part.Max], p => part.Contains(p) && part.EdgeDistance(p) > Post ? (float)c.Up - RoofSlab : float.NaN, walls);
             }
         }
-        foreach (var (h, region) in court.Houses.Zip(houses)) Houses.Add(House(region, (float)court.Base, (float)h.Up));
+        foreach (var (h, region) in court.Houses.Zip(houses)) if (double.IsFinite(h.Up)) Houses.Add(House(region, (float)court.Base, (float)h.Up));
         // columns and posts keep out of the aisles; the bays they stand in go (one on the line between two leaves both a car's width)
         foreach (var (lot, upper) in Lots) lot.Bays.RemoveAll(b => _standing.Any(c => c.Upper == upper && InBay(b, c.At, Column / 2, 0)));
     }
@@ -144,7 +144,7 @@ public sealed class ForecourtShape
         }
     }
 
-    private static Vector2 Flat(SitePoint p) => new((float)p.X, (float)-p.Y);
+    internal static Vector2 Flat(SitePoint p) => new((float)p.X, (float)-p.Y);
     private static SitePoint Site(Vector2 p) => new(p.X, -p.Y);
     private static List<Vector2> Plan(IEnumerable<SitePoint> ring) => [.. ring.Select(Flat)];
 
@@ -173,6 +173,24 @@ public sealed class ForecourtShape
         return !_high.Empty && _high.At(p) - low < Room ? double.NaN : low;
     }
 
+    /// <summary>A grid's height at a point without what is thinner than a disc of this radius: the highest of the discs over the point, each as low as its lowest.</summary>
+    /// <param name="n">The radius in cells; the point lies two of them inside the grid.</param>
+    public static float Opened(float[] heights, int side, int n, int k)
+    {
+        float best = float.NegativeInfinity;
+        for (int j = -n; j <= n; j++)
+            for (int i = -n; i <= n; i++)
+            {
+                if (i * i + j * j > n * n) continue;
+                float least = float.PositiveInfinity;
+                for (int b = -n; b <= n; b++)
+                    for (int a = -n; a <= n; a++)
+                        if (a * a + b * b <= n * n && heights[k + (j + b) * side + i + a] is var h && h < least) least = h;
+                best = Math.Max(best, least);
+            }
+        return Math.Min(best, heights[k]);
+    }
+
     // ---- the parts -------------------------------------------------------------------------------
 
     private float Top(Vector2 p) => (float)_high.At(Site(p)) + Over;
@@ -194,12 +212,16 @@ public sealed class ForecourtShape
         }
     }
 
+    /// <summary>A parapet is tried this finely, so that it ends right at a street's side, and built in pieces of so many.</summary>
+    private const float Tried = 0.3f;
+    private const int Piece = 5;
+
     /// <summary>A parapet inside an edge of the deck: not before a terminal or a house, nor where a street comes onto it.</summary>
     private void Rail(Vector2 a, Vector2 b, List<Region> walls, List<Region> houses)
     {
         float len = a.DistanceTo(b);
         if (len < 0.05f) return;
-        var (dir, n) = ((b - a) / len, Math.Max(1, (int)MathF.Ceiling(len / 1.5f)));
+        var (dir, n) = ((b - a) / len, Math.Max(1, (int)MathF.Ceiling(len / Tried)));
         // the deck is on the left of its edges, seen with z up the page: its own side is the turned way
         var into = new Vector2(-dir.Y, dir.X) * ParapetWide;
         int from = -1;
@@ -210,11 +232,12 @@ public sealed class ForecourtShape
                 && !Deck.Any(o => o.Contains(mid - into * 2)) && !InStreet(mid) && !Crossed(mid, dir);
             if (stands && from < 0) from = i;
             if (stands || from < 0) continue;
-            for (int k = from; k < i; k++)
+            for (int k = from; k < i; k += Piece)
             {
-                var (p, q) = (a + dir * (len * k / n), a + dir * (len * (k + 1) / n));
+                int to = Math.Min(k + Piece, i);
+                var (p, q) = (a + dir * (len * k / n), a + dir * (len * to / n));
                 Parapets.Add(((p + q) / 2, -into / ParapetWide));
-                Wall([p, q, q + into, p + into], c => Top(c) - 0.02f, c => Top(c) + Parapet, k == from, k == i - 1);
+                Wall([p, q, q + into, p + into], c => Top(c) - 0.02f, c => Top(c) + Parapet, k == from, to == i);
             }
             from = -1;
         }
@@ -314,10 +337,12 @@ public sealed class ForecourtShape
 
     // ---- where things stand ----------------------------------------------------------------------
 
-    /// <summary>The way the solid's longest edge runs.</summary>
+    /// <summary>The way the solid's longest edge runs, the deck's where there is none.</summary>
     private Vector2 Along()
     {
         var (best, far) = (new Vector2(1, 0), 0f);
+        if (_court.Roof.Count == 0)
+            foreach (var (a, b) in Deck.SelectMany(d => d.Edges())) if (a.DistanceSquaredTo(b) > far) (best, far) = (b - a, a.DistanceSquaredTo(b));
         for (int i = 0; i < _court.Roof.Count; i++)
         {
             var d = Flat(_court.Roof[i - i % 3 + (i + 1) % 3].At) - Flat(_court.Roof[i].At);

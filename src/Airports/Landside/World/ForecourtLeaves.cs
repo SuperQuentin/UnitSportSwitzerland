@@ -24,7 +24,7 @@ public static class ForecourtLeaves
     /// <summary>What lies this near a street's height is that street's, metres.</summary>
     private const double Same = 1.2, LeafReach = 600, Same0 = 1;
     /// <summary>An upper street's stretch on or off a deck is this long at least.</summary>
-    private const float Stretch = 4, Edge = 0.3f, Bank = 6, Level = 0.6f;
+    private const float Stretch = 4, Edge = 0.3f, Bank = 6, Level = 0.6f, Thin = 4, Spike = 0.3f;
 
     private sealed record Built(ForecourtShape Shape, SitePoint Middle, double Radius);
     private static readonly ConditionalWeakTable<SiteForecourt, Built> Shapes = new();
@@ -40,9 +40,11 @@ public static class ForecourtLeaves
     public static ForecourtShape ShapeOf(AirportSite site, SiteForecourt court) => Of(site, court).Shape;
 
     /// <summary>The forecourts near a leaf, of the airports whose terminals stand.</summary>
-    private static IEnumerable<(AirportSite Site, SiteForecourt Court, ForecourtShape Shape)> Near(CubeKey leaf)
+    private static IEnumerable<(AirportSite Site, SiteForecourt Court, ForecourtShape Shape)> Near(CubeKey leaf) => Near(leaf, TerminalGround.Places.Select(p => p.Site).Distinct());
+
+    private static IEnumerable<(AirportSite Site, SiteForecourt Court, ForecourtShape Shape)> Near(CubeKey leaf, IEnumerable<AirportSite> sites)
     {
-        foreach (var site in TerminalGround.Places.Select(p => p.Site).Distinct())
+        foreach (var site in sites)
         {
             if (site.Landside.Forecourts.Count == 0) continue;
             var (x, _, z) = site.Frame().ToLocal(leaf.Anchor.ToEcef(0, 0, 0));
@@ -55,17 +57,37 @@ public static class ForecourtLeaves
 
     public static void Dress(CubeLeafContent leaf)
     {
-        foreach (var (site, court, shape) in Near(leaf.Key))
+        foreach (var site in TerminalGround.Places.Select(p => p.Site).Distinct()) Dress(leaf, site);
+    }
+
+    /// <param name="where">The part of the ground that is asked for; null: all.</param>
+    public static void Dress(CubeLeafContent leaf, AirportSite of, Func<SitePoint, bool>? where = null)
+    {
+        foreach (var (site, court, shape) in Near(leaf.Key, [of]))
         {
             Replace(leaf, site, court, shape);
-            Lower(leaf, site, court, shape);
+            Lower(leaf, site, court, shape, where);
         }
     }
 
     private static void Replace(CubeLeafContent leaf, AirportSite site, SiteForecourt court, ForecourtShape shape)
     {
-        if (leaf.Buildings is not { } tile) return;
         var (anchor, plane) = (leaf.Key.Anchor, site.Frame());
+        if (court.Open)
+        {
+            // no solid whose leaf it is: each leaf has what lies in it
+            var mine = new List<Vector3>();
+            for (int k = 0; k + 2 < shape.Faces.Count; k += 3)
+                if ((shape.Faces[k] + shape.Faces[k + 1] + shape.Faces[k + 2]) / 3 is var mid && CubeKey.FromEcef(plane.ToEcef(mid.X, 0, mid.Z), leaf.Key.Level) == leaf.Key)
+                    mine.AddRange([shape.Faces[k], shape.Faces[k + 1], shape.Faces[k + 2]]);
+            if (Local(mine) is { Length: > 0 } part)
+            {
+                var own = leaf.Buildings ?? new BuildingTile { Id = default, Buildings = [], Profile = leaf.Profile };
+                leaf.Buildings = own.With([.. own.Buildings, new Building { Kind = BuildingKind.Garage, MinY = Tall(part).Min, MaxY = Tall(part).Max, Triangles = part, Lining = part.Length / 9 }]);
+            }
+            return;
+        }
+        if (leaf.Buildings is not { } tile) return;
         int i = tile.Buildings.FindIndex(b => b.Egid == court.Egid && b.TriangleCount > 0 && Middle(b, anchor, plane).DistanceTo(court.At) < Same0);
         if (i < 0) return;
         float[] Local(List<Vector3> faces)
@@ -90,26 +112,47 @@ public static class ForecourtLeaves
         leaf.Buildings = tile.With(list);
     }
 
-    private static SitePoint Middle(Building b, EnuFrame anchor, EnuFrame plane)
+    internal static SitePoint Middle(Building b, EnuFrame anchor, EnuFrame plane)
     {
         var (min, max) = StreetPassages.Box(b);
         var (x, _, z) = plane.ToLocal(anchor.ToEcef((min.X + max.X) / 2, b.MinY, (min.Y + max.Y) / 2));
         return new(x, -z);
     }
 
+    private static float Lowest(ReadOnlySpan<float> of)
+    {
+        float low = of[0];
+        foreach (float h in of) if (h < low) low = h;
+        return low;
+    }
+
     /// <summary>A survey draws the ground up to the upper street: under the deck it is the lower level's.</summary>
-    private static void Lower(CubeLeafContent leaf, AirportSite site, SiteForecourt court, ForecourtShape shape)
+    private static void Lower(CubeLeafContent leaf, AirportSite site, SiteForecourt court, ForecourtShape shape, Func<SitePoint, bool>? where)
     {
         if (leaf.Heights is not { } ground || shape.Deck.Count == 0) return;
         var (anchor, plane) = (leaf.Key.Anchor, site.Frame());
         var v = CubeGeometry.Vertices(ground.Key, ground.Bits, ground.Heights);
         float[]? heights = null;
+        // nothing grows below: where a survey from above has green there, it is as paved as the streets
+        var cover = leaf.Cover is { } c && c.Length >= ground.Side * ground.Side ? c : null;
+        byte[]? paved = null;
+        var beside = new List<(int K, SitePoint At)>();
+        // (most of a leaf is far from the deck)
+        var (min, max) = shape.Deck.Aggregate((shape.Deck[0].Min, shape.Deck[0].Max), (b, d) => (b.Min.Min(d.Min), b.Max.Max(d.Max)));
         for (int k = 0; k < ground.Side * ground.Side; k++)
         {
             if (float.IsNaN(ground.Heights[k])) continue;
             var (x, y, z) = plane.ToLocal(anchor.ToEcef(v[k * 3], v[k * 3 + 1], v[k * 3 + 2]));
             var p = new SitePoint(x, -z);
-            if (shape.Past(p, Bank) is not { } past) continue;
+            if (ForecourtShape.Flat(p) is var flat && (flat.X < min.X - Bank || flat.X > max.X + Bank || flat.Y < min.Y - Bank || flat.Y > max.Y + Bank)) continue;
+            if (where?.Invoke(p) == false || shape.Past(p, Bank) is not { } past) continue;
+            if (past == 0 && cover != null && cover[k] is not ((byte)CoverClass.Water or (byte)CoverClass.PavedArea or (byte)CoverClass.Runway)) (paved ??= [.. cover])[k] = (byte)CoverClass.PavedArea;
+            if (past > 0)
+            {
+                beside.Add((k, p));
+                // the strip of green left between the deck and a street below
+                if (cover != null && cover[k] == (byte)CoverClass.Open && court.Lower.Any(l => l.Near(p).Far < l.Half + Bank)) (paved ??= [.. cover])[k] = (byte)CoverClass.PavedArea;
+            }
             double low = shape.Low(p);
             // no lower street near, or a deck that lies on the ground: the ground stays under its slab
             if (double.IsNaN(low)) { if (past > 0) continue; low = shape.High(p) - ForecourtShape.Slab - 0.1; }
@@ -117,6 +160,28 @@ public static class ForecourtLeaves
             double to = low + Math.Max(0, past - 1);
             if (y > to) (heights ??= [.. ground.Heights])[k] += (float)(to - y);
         }
+        // what is left of the survey's height at the deck's edge and too thin for a bank goes too: a spike at its corner
+        if (beside.Count > 0)
+        {
+            var (side, now) = (ground.Side, heights ?? ground.Heights);
+            float[]? cut = null;
+            int n = (int)Math.Ceiling(Thin / Math.Max(0.5, new Vector2(v[3] - v[0], v[5] - v[2]).Length()));
+            foreach (var (k, p) in beside)
+            {
+                if (k % side < 2 * n || k / side < 2 * n || k % side >= side - 2 * n || k / side >= side - 2 * n) continue; // (its neighbour leaf has the rest)
+                // (even ground, most of it: no higher over the lowest near it than may stay)
+                float low = now[k];
+                for (int b = -2 * n; b <= 2 * n; b++) low = Math.Min(low, Lowest(now.AsSpan(k + b * side - 2 * n, 4 * n + 1)));
+                if (now[k] - low <= Spike) continue;
+                float to = ForecourtShape.Opened(now, side, n, k);
+                // (a street's own dam is no spike)
+                if (now[k] - to > Spike && !court.Lower.Any(s => s.Near(p).Far < s.Half + 2)) (cut ??= [.. now])[k] = to;
+            }
+            heights = cut ?? heights;
+        }
+        if (paved != null) leaf.Cover = paved;
+        bool Covered(TreeInstance t) { var (x, _, z) = plane.ToLocal(anchor.ToEcef(t.X, 0, t.Z)); return shape.OnDeck(new(x, -z), 1); }
+        if (leaf.Trees is { } trees && trees.Any(Covered)) leaf.Trees = trees.Where(t => !Covered(t)).ToList();
         if (heights != null) leaf.Heights = new CubeTile { Key = ground.Key, Bits = ground.Bits, Heights = heights, Quantum = ground.Quantum, Roads = ground.Roads, Buildings = ground.Buildings };
     }
 
@@ -148,7 +213,10 @@ public static class ForecourtLeaves
             if (s.PointCount < 2 || (s.Flags & RoadFlags.Tunnel) != 0) { segments.Add(s); continue; }
             // (one mapped on the ground at the deck's own height lies on it too: the ground would come up through the deck to it)
             bool upper = Upper(s);
-            segments.AddRange(Cut(s, k => { var (p, up) = Site(k, 0); return On(p, up) && (upper || Math.Abs(shape.High(p) - up) < Level); }));
+            foreach (var part in Cut(s, k => { var (p, up) = Site(k, 0); return On(p, up) && (upper || Math.Abs(shape.High(p) - up) < Level); }))
+                // (a ramp up to the deck that the map has on an upper layer: a bridge too, or the ground would come up to it)
+                segments.Add(upper && (part.Flags & RoadFlags.Bridge) == 0 && Enumerable.Range(0, part.PointCount).Any(k => shape.OnDeck(Site(part.Points, k).At, 1))
+                    ? With(part, part.Points, part.Flags | RoadFlags.Bridge, part.Slab) : part);
         }
         roads.Segments.Clear();
         roads.Segments.AddRange(segments);
@@ -296,6 +364,6 @@ public static class ForecourtLeaves
         }
         Forecourts.Raise(site.Landside.Kerbs, streets);
         return Forecourts.Of(solids, streets, site.Landside.Covers, site.Terminals,
-            [.. site.Landside.CarParks.Where(p => !bays.Any(b => SiteGeometry.Contains(p.Area, b)))]);
+            [.. site.Landside.CarParks.Where(p => !bays.Any(b => SiteGeometry.Contains(p.Area, b)))], site.Landside.Kerbs);
     }
 }

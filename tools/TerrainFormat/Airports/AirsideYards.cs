@@ -78,7 +78,7 @@ public static class AirsideYards
                     if (b.Kind != BuildingKind.UnderConstruction || !Reaches(site, Plan(key, b, site))) continue;
                     (list ??= [.. tile.Buildings])[i] = new Building
                     {
-                        Kind = BuildingKind.Other, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, Shaft = b.Shaft,
+                        Kind = BuildingKind.Other, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles, Shaft = b.Shaft, Dwellings = b.Dwellings,
                     };
                     finished++;
                 }

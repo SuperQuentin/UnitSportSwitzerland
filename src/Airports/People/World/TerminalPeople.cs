@@ -37,6 +37,12 @@ public partial class TerminalPeople : Node3D
         public bool Seen, Wanted;
         public float Dist, Yaw, Phase, Sit;
         public Vector2 Aside;
+        /// <summary>The seat they took when a player had theirs, and how far from their own place they are shown for it (#3255).</summary>
+        public TerminalSeat? Else;
+        public Vector2 Shift;
+        /// <summary>An officer who looks at a passport, until when and at whom (#3296).</summary>
+        public double StampsTo;
+        public Vector2 LooksAt;
         public SkinnedFigure? Figure;
         public double PosedAt;
         public Transform3D At, Luggage;
@@ -303,7 +309,7 @@ public partial class TerminalPeople : Node3D
             }
             a = _spare.Count > 0 ? _spare.Pop() : new Actor();
             (a.Person, a.Wanted, a.Seen, a.Hint, a.Look, a.Who) = (person, true, false, 0, CrowdLooks.Of(person), (int)(person.Track.Id % 997));
-            (a.Aside, a.PosedAt) = (Vector2.Zero, -1);
+            (a.Aside, a.Shift, a.Else, a.PosedAt) = (Vector2.Zero, Vector2.Zero, null, -1);
             _actors[id] = a;
             _shown.Add(a);
         }
@@ -461,7 +467,7 @@ public partial class TerminalPeople : Node3D
         if (_figures.Count > 0) f = _figures.Pop();
         else
         {
-            f = new SkinnedFigure { Name = "Traveller", MaterialOverride = _figureLook, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            f = new SkinnedFigure { Name = "Traveller", MaterialOverride = _figureLook, Layers = 1u | HallLight.Layer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(f);
         }
         f.Visible = false;   // until it is posed
@@ -530,6 +536,7 @@ public partial class TerminalPeople : Node3D
         double clock = GameClock.Now;
         long began = CpuClock.Now();
         foreach (var b in _batches) b.Begin();
+        Sitting();
         foreach (var a in _shown)
         {
             var track = a.Person.Track;
@@ -539,6 +546,8 @@ public partial class TerminalPeople : Node3D
             else if (a.Person.Role != CrowdRole.Staff) { a.Seen = false; continue; }
             a.Seen = a.Pose.Act != CrowdAct.Hidden;
             if (!a.Seen) continue;
+            Reseat(a, t, delta, was);
+            Stamps(a);
             a.Dist = a.Pose.At.DistanceTo(eye);
             a.Yaw = was ? Turned(a.Yaw, a.Pose.Yaw, 7 * delta) : a.Pose.Yaw;
         }
@@ -548,7 +557,7 @@ public partial class TerminalPeople : Node3D
         {
             if (!a.Seen) { if (a.Figure != null) a.Figure.Visible = false; continue; }
             var look = CrowdLooks.Person(a.Look);
-            var at = a.Pose.At + new Vector3(a.Aside.X, 0, a.Aside.Y);
+            var at = a.Pose.At + new Vector3(a.Aside.X + a.Shift.X, 0, a.Aside.Y + a.Shift.Y);
             a.At = new Transform3D(new Basis(Vector3.Up, a.Yaw + MathF.PI).Scaled(Vector3.One * look.Scale), at);
             if (a.Figure != null)
             {
@@ -620,7 +629,7 @@ public partial class TerminalPeople : Node3D
             case CrowdCarry.Case: Thing(LuggageKind.Case).Add(a.At * local, Tint(id)); break;
             case CrowdCarry.Cabin: Thing(LuggageKind.Cabin).Add(a.At * local, Tint(id + 1)); break;
             case CrowdCarry.Cart: Thing(LuggageKind.Cart).Add(a.At * local); break;
-            case CrowdCarry.Board: Thing(LuggageModel.BoardOf(id)).Add(a.At * local); break;
+            case CrowdCarry.Board: Thing(LuggageModel.BoardOf(a.Person.Board)).Add(a.At * local); break;
             case CrowdCarry.LoadedCart:
                 Thing(LuggageKind.Cart).Add(a.At * local);
                 Thing(LuggageKind.CaseFlat).Add(a.At * local * OnDeck, Tint(id));
@@ -662,7 +671,7 @@ public partial class TerminalPeople : Node3D
         {
             if (!a.Seen) continue;
             if (a.Dist > 25) { a.Aside = Vector2.Zero; continue; }
-            var at = new Vector2(a.Pose.At.X, a.Pose.At.Z);
+            var at = new Vector2(a.Pose.At.X, a.Pose.At.Z) + a.Shift;
             var want = Vector2.Zero;
             bool walks = a.Pose.Act == CrowdAct.Walk && a.Pose.Speed > 0.05f;
             foreach (var body in InteriorNode.BeamBodies)
@@ -672,7 +681,7 @@ public partial class TerminalPeople : Node3D
                 if (Math.Abs(b.Y - a.Pose.At.Y) > 1.3f) continue;
                 var off = at - new Vector2(b.X, b.Z);
                 float d = off.Length();
-                // somebody plays on this very seat
+                // a player is on this very seat, and there was no other
                 if (a.Pose.Act == CrowdAct.Sit) { if (d < 0.45f) a.Seen = false; continue; }
                 if (d < 0.8f && a.Pose.Act is not (CrowdAct.ClerkSits or CrowdAct.Ride)) want += (d > 0.05f ? off / d : new Vector2(MathF.Cos(a.Yaw), -MathF.Sin(a.Yaw))) * (0.8f - d);
             }
@@ -694,7 +703,7 @@ public partial class TerminalPeople : Node3D
                 want = want.LimitLength(0.6f);
                 // in a bridge there are walls at both hands
                 if (Bridged(a.Person)) { var side = new Vector2(MathF.Cos(a.Yaw), -MathF.Sin(a.Yaw)); want = side * Math.Clamp(want.Dot(side), -BridgeCrowd.Aside, BridgeCrowd.Aside); }
-                else if (!_places!.Walk.Free(LevelOf(a.Pose.At.Y), at + want)) want = Vector2.Zero;
+                else if (!_places!.Walk.Aside(LevelOf(a.Pose.At.Y), at, at + want)) want = Vector2.Zero;
             }
             a.Aside = a.Aside.Lerp(want, Math.Min(1, delta * 5));
             if (a.Aside.LengthSquared() < 1e-5f) a.Aside = Vector2.Zero;

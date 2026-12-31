@@ -89,6 +89,9 @@ public static class CollisionTargets
         foreach (var kind in Enum.GetValues<Terrain.ClutterKind>())
             if (Terrain.StreetClutter.Solid(kind))
                 yield return new("Street", kind.ToString(), (_, at) => Clutter(kind, at));
+        yield return new("Street", "PostBox Ontario", (_, at) => Clutter(Terrain.ClutterKind.PostBox, at, Terrain.Format.StreetLook.Ontario));
+        // the railing along a street's edge over an underpass's trench (#3343), drawn and collided as its leaf holds them
+        yield return new("Street", "Underpass railing", (_, at) => Mouth(at));
         // the village dressing's frontage and plot edges (S10, #2461), drawn and collided as a tile's site faces hold
         // them; a drive is drawn only, its ground collides
         foreach (var (name, item) in VillageSamples())
@@ -124,12 +127,22 @@ public static class CollisionTargets
         return body;
     }
 
-    /// <summary>A clutter piece as its tile's cell draws and collides it, its foot at <paramref name="at"/>.</summary>
-    private static Node3D Clutter(Terrain.ClutterKind kind, Transform3D at)
+    /// <summary>The works at an underpass's mouth as their leaf draws and collides them, the street's edge at <paramref name="at"/>.</summary>
+    private static Node3D Mouth(Transform3D at)
     {
-        var item = new Terrain.ClutterItem(kind, Vector3.Zero, Vector3.Back, kind == Terrain.ClutterKind.BikeRack ? 3 : 0);
+        var body = new StaticBody3D { Name = "underpass_railing", Transform = at };
+        body.AddChild(Terrain.MouthWorks.ExampleNode());
+        var faces = Terrain.MouthWorks.Example(out var edge).Collision(null);
+        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces.ConvertAll(p => p - edge).ToArray(), BackfaceCollision = true } });
+        return body;
+    }
+
+    /// <summary>A clutter piece as its tile's cell draws and collides it, its foot at <paramref name="at"/>.</summary>
+    private static Node3D Clutter(Terrain.ClutterKind kind, Transform3D at, Terrain.Format.StreetLook look = Terrain.Format.StreetLook.Swiss)
+    {
+        var item = new Terrain.ClutterItem(kind, Vector3.Zero, Vector3.Back, kind == Terrain.ClutterKind.BikeRack ? 3 : 0, look);
         var body = new StaticBody3D { Name = $"clutter_{kind}", Transform = at };
-        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = Terrain.StreetClutterShowcase.Mesh(kind, item.Variant) });
+        body.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = Terrain.StreetClutterShowcase.Mesh(kind, item.Variant, look) });
         // as the tile's site collision holds them: both windings solid (ChunkNode's bridge cells)
         body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = Terrain.StreetClutterPlan.CollisionFaces([item]), BackfaceCollision = true } });
         return body;
