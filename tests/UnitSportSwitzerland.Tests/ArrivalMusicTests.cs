@@ -97,6 +97,8 @@ public class ArrivalTriggerTests
             return r < 500 ? 85 * (1 + Math.Cos(Math.PI * r / 500)) : 0;
         }
         Assert.True(ArrivalView.Opens((e, n) => Hill(e, n, 0), east));        // the top
+        Assert.False(ArrivalView.Opens((e, n) => Hill(e, n, 0), east, (_, _) => true));  // in a forest or a street
+        Assert.True(ArrivalView.Opens((e, n) => Hill(e, n, 0), east, (_, north) => north > 0.7)); // one side walled
         Assert.False(ArrivalView.Opens((e, n) => Hill(e, n, -250), east));    // halfway up
         Assert.False(ArrivalView.Opens((e, n) => Hill(e, n, 250), east));     // halfway down
         Assert.False(ArrivalView.Opens((_, _) => 0, east));                    // flat

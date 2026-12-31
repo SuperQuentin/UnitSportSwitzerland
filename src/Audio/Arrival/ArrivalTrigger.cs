@@ -102,7 +102,9 @@ public static class ArrivalView
 
     /// <param name="ground">The ground's height relative to the feet at (east, north) metres from them; null: not loaded.</param>
     /// <param name="heading">The way the body goes, a unit vector (east, north).</param>
-    public static bool Opens(Func<double, double, double?> ground, (double East, double North) heading)
+    /// <param name="blocked">Whether a trunk or a wall stands close before the eyes in a direction (east, north).</param>
+    public static bool Opens(Func<double, double, double?> ground, (double East, double North) heading,
+        Func<double, double, bool>? blocked = null)
     {
         // a crest, not the middle of a slope: what lies behind is not clearly above the eyes
         if (ground(-heading.East * NearM, -heading.North * NearM) is not { } behind || behind > EyeM + BehindRiseM) return false;
@@ -113,7 +115,8 @@ public static class ArrivalView
             double a = bearing + turn * Math.PI / 180, e = Math.Sin(a), n = Math.Cos(a);
             if (ground(e * NearM, n * NearM) is { } near && near <= EyeM - NearDropM
                 && ground(e * MidM, n * MidM) is { } mid && mid <= EyeM - MidDropM
-                && (ground(e * FarM, n * FarM) ?? 0) <= EyeM)
+                && (ground(e * FarM, n * FarM) ?? 0) <= EyeM
+                && blocked?.Invoke(e, n) != true)
                 open++;
         }
         return open >= Needed;

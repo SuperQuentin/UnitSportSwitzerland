@@ -11,7 +11,8 @@ affair: no RPC, no key, no item. Bots: n/a.
   teleporter's own event) starts the effort again. One piece per 12 minutes.
 - The view: a pass, a summit, a lookout tower or a viewpoint of the POI catalogue close by; or a crest (the ground behind is not
   clearly above the eyes) with five of seven directions over 100 degrees ahead falling 8 m at 150 m and 25 m at
-  400 m, and nothing over eye level at 800 m. 22 heights of the loaded ground a second, only while an effort is made.
+  400 m, nothing over eye level at 800 m, and no trunk or wall within 80 m before the eyes (a level ray: the
+  ground alone fired inside the forest above Lavaux and facing a wall in Lausanne; a named place is not looked at). 22 heights of the loaded ground a second, only while an effort is made.
   A crest does not count while a pass or summit is ahead (within 60 degrees), under 1.5 km and over 20 m higher: the
   walk is not there yet (found on the way to Savoleyres).
 - Title: the nearest pass, summit or tower within 150 m and 40 m of height (else the nearest viewpoint), and its

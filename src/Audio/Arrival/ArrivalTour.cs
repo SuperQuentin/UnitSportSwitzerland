@@ -69,10 +69,12 @@ public partial class ArrivalCheck
             var origin = Me!.Global;
             if (rec) _sound = new List<Vector2>();
             int unloaded = 0;
+            double goalAlt = 0;
             for (double s = 0; s <= length + BeyondM; s += StepM)
             {
                 if (!Move(origin, e * s, n * s)) unloaded++;
                 await Seconds(StepS);
+                if (s <= length) goalAlt = Me!.Global.Alt;
                 if (Opens(e, n))
                 {
                     if (openFrom < 0) openFrom = s;
@@ -98,7 +100,7 @@ public partial class ArrivalCheck
             var end = Me!.Global;
             PoiCatalogueHost.Current.Near(end, 400, near);
             GD.Print(FormattableString.Invariant(
-                $"{Log} {label}: {(fired ? "done" : "NOT STARTED")}, climbed {music.Trigger.Climbed:F0} m, covered {music.Trigger.Covered:F0} m, view open between {openFrom:F0} and {openTo:F0} m of {length:F0}, unloaded steps {unloaded}; places within 400 m of the end: {Names(near, end)}"));
+                $"{Log} {label}: {(fired ? "done" : "NOT STARTED")}, climbed {music.Trigger.Climbed:F0} m, covered {music.Trigger.Covered:F0} m, alt at the goal {goalAlt:F0}, view open between {openFrom:F0} and {openTo:F0} m of {length:F0}, unloaded steps {unloaded}; places within 400 m of the end: {Names(near, end)}"));
             music.Teleported();
         }
         await Levels(music);

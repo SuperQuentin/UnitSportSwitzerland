@@ -36,6 +36,9 @@ public partial class ArrivalMusic : Node
     private float _level;
     private bool _stopping;
     private readonly Func<double, double, double?> _sampler;
+    private readonly Func<double, double, bool> _wall;
+    /// <summary>How far ahead a trunk or a wall hides the view, m (trunks are solid to 45 m round the body).</summary>
+    private const float SightM = 80f;
     private Vector3 _feet;
     private GlobalPos _at;
     private FootPlayer? _sampled;
@@ -55,6 +58,7 @@ public partial class ArrivalMusic : Node
         _player = player;
         _ground = ground;
         _sampler = Height;
+        _wall = Blocked;
         Name = "ArrivalMusic";
     }
 
@@ -146,13 +150,24 @@ public partial class ArrivalMusic : Node
         bool here = false;
         foreach (var p in _near) here |= ArrivalPlaces.IsArrival(p, at);
         (_sampled, _at, _feet) = (me, at, me.GlobalPosition);
-        if (!here && (ArrivalPlaces.StillBelow(_near, at, Trigger.Heading) || !ArrivalView.Opens(_sampler, Trigger.Heading))) return;
+        if (!here && (ArrivalPlaces.StillBelow(_near, at, Trigger.Heading) || !ArrivalView.Opens(_sampler, Trigger.Heading, _wall))) return;
 
         Trigger.Played(now);
         Started++;
         _words = ArrivalPlaces.Title(ArrivalPlaces.Nearest(_near, at), at.Alt);
         Current = _pending = piece;
         GD.Print($"[arrival] {piece.Title}: {(_words.Name.Length > 0 ? _words.Name + ", " : "")}{_words.Height}");
+    }
+
+    /// <summary>A level look from the eyes: the ground's shape says nothing of a forest or a street.</summary>
+    private bool Blocked(double east, double north)
+    {
+        var me = _sampled!;
+        var eye = _feet + Vector3.Up * 1.6f;
+        var way = me.Origin!.Frame.WorldOfEnu(_at, new Vector3((float)east, 0, (float)-north)).Normalized();
+        var ray = PhysicsRayQueryParameters3D.Create(eye, eye + way * SightM, 1u | World.TreeColliders.Layer,
+            new Godot.Collections.Array<Rid> { me.GetRid() });
+        return me.GetWorld3D().DirectSpaceState.IntersectRay(ray).Count > 0;
     }
 
     /// <summary>The loaded ground's height over the feet, at metres east and north of them.</summary>
