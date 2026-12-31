@@ -411,6 +411,8 @@ else if (args.Contains("--rewrite"))
     }
 
     Console.WriteLine(stats.Network.Format(stats.TilesWritten));
+    foreach (var line in TileRewriter.MouthHeightReport(tsv: ArgValue("--mouths-tsv")))   // #3298: every changed mouth with --mouths-tsv FILE
+        Console.WriteLine(line);
     Console.WriteLine(stats.Heights.Format());
     if (stats.Network.Shifted is { Samples: > 0 } sh)
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,

@@ -831,7 +831,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:LiftSeat", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1460,6 +1460,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a ski lift's rider (#915): placed on its carrier from the clock on every peer
         replication.AddProperty(".:LiftLine");
         replication.AddProperty(".:LiftCarrier");
+        replication.AddProperty(".:LiftSeat");
         // a coaster's rider (#2585): in its seat from the clock on every peer
         replication.AddProperty(".:CoasterSeat");
         // a train's legs (#71): resolved on every peer to put its cars on the same track
@@ -1898,6 +1899,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             NetTime = Time.GetTicksUsec() / 1e6
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
+            PlaceOwnOnLift();
             UpdateLiftSeat();
             UpdateCoasterSeat();
             if (_flightLeg != 0 && PhoneFlightLeg == 0) EndPhoneFlight();   // before the views below that never reach the phone's camera (#2400)
@@ -2976,6 +2978,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Ragdolled || Downed) return true;
         // in a fist fight (#495) or an aura battle (#907) the hands are busy
         if (InDuel) return true;
+        // a lift's control cabin (#3383), before boarding at its station
+        if (UnitSport.World.Ropeways.LiftControls.TryUse(this)) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
         // a coaster's platform (#2585): take a seat, or get out again
@@ -3631,6 +3635,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void Respawn(Vector3 at)
     {
         LeaveCoaster();
+        DropLift();
         Eliminated = false;
         _deadTimer = 0;
         _stunTimer = 0;
@@ -4246,7 +4251,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Carried())
         {
             // a ski lift (#912) carries a rider who is still on skis: the chase camera keeps following
-            if (_lift != null && _ride != null) UpdateRideCamera((float)delta);
+            if ((_lift != null || LiftLeaving) && _ride != null) UpdateRideCamera((float)delta);
             return;
         }
         // drop onto the terrain surface once its height data is available
@@ -4277,6 +4282,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             if (RescueFromVoid(delta)) return;
 
         float dt = (float)delta;
+        // on a chairlift's or a drag lift's loading line, or its carpet (#3383, FootPlayer.LiftBoarding.cs)
+        if (LoadOntoLift(dt)) return;
         // inside another player (a shared spawn): ease apart rather than be shoved out (#203)
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Separate, Bot)) SeparateFromPlayers(dt);
         // the sword in the hand (#1371, PlayerSword): its machine, the dodge and lunge steps, a blow's push

@@ -148,7 +148,19 @@ public partial class FootPlayer
     /// The extra layer the figure is drawn on while the face mirror shows it from third person (#2501), so the mirror's camera
     /// draws the figure without drawing the world a second time; none otherwise.
     /// </summary>
-    private uint MirrorLayers => _faceMirror is { Active: true } && !BodyFromEye ? OwnBody.MirrorLayer : 0u;
+    private uint MirrorLayers => (_faceMirror is { Active: true } && !BodyFromEye ? OwnBody.MirrorLayer : 0u) | HallLayer();
+
+    private uint _hallLayer;
+    private double _hallAsked = double.NegativeInfinity;
+
+    /// <summary>A terminal's light on this figure while it is in one (#3349); asked twice a second.</summary>
+    private uint HallLayer()
+    {
+        double now = Core.GameClock.Now;
+        if (now - _hallAsked < 0.5) return _hallLayer;
+        _hallAsked = now;
+        return _hallLayer = Airports.Terminal.HallLight.LayerAt(GlobalPosition);
+    }
 
     /// <summary>The whole figure's turn about itself while a special spin jump is on (<see cref="HumanMeshBuilder.SpinYaw"/>).</summary>
     private static Transform3D SpinPose(DanceParams? dance) =>

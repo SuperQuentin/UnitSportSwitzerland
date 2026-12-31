@@ -73,6 +73,24 @@ public partial class SnowRig : Node3D
 
     public static SnowRig Boarder(HumanPalette palette, SkiPalette gear, bool facingRight) => new(palette, gear, board: true, facingRight);
 
+    /// <summary>
+    /// A rider's skis (or board, the rider facing its right) without the rider, for one drawn apart (a lift's): the origin on the snow under the
+    /// boots, 0.26 m apart, the tips to -Z.
+    /// </summary>
+    public static Node3D Gear(SkiPalette gear, bool board)
+    {
+        var root = new Node3D { Name = board ? "Board" : "Skis" };
+        var material = HumanMeshBuilder.FigureMaterial();
+        if (board) root.AddChild(new MeshInstance3D { Mesh = SnowboardMeshBuilder.Board(gear, true), MaterialOverride = material });
+        else
+        {
+            var s = new MeshScratch();
+            foreach (float x in new[] { -0.13f, 0.13f }) AppendSki(s, gear, new SnowPose.Ski(new Vector3(x, 0, 0), 0f, 0f));
+            root.AddChild(new MeshInstance3D { Mesh = s.Build(), MaterialOverride = material });
+        }
+        return root;
+    }
+
     /// <summary>Draws <paramref name="look"/>; nothing happens when it is the pose already shown.</summary>
     public void Show(in SnowPose.Look look)
     {
@@ -155,7 +173,7 @@ public partial class SnowRig : Node3D
     // the ski: SkierMeshBuilder's 1.70 m, the boot behind centre, the tip rockered up
     private const float SkiWidth = 0.088f, SkiThickness = 0.022f, TailRun = 1.70f * 0.46f, TipRun = 1.70f * 0.54f;
 
-    private static void AppendSki(MeshScratch s, SkiPalette p, SnowPose.Ski ski)
+    internal static void AppendSki(MeshScratch s, SkiPalette p, SnowPose.Ski ski)
     {
         var turn = new Basis(Vector3.Up, ski.Yaw);
         var boot = ski.Boot + new Vector3(0, SkiThickness * 0.5f, 0);

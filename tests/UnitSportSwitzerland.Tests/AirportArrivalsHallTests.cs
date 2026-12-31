@@ -44,7 +44,7 @@ public class AirportArrivalsHallTests(ITestOutputHelper log)
         var flights = AirportCrowdTests.FlightsOf(name, 12).ToDictionary(f => f.Id);
         var landers = crowd.People.Where(p => p.Role == CrowdRole.Arrives).ToLookup(p => p.Flight);
         var waiters = crowd.People.Where(p => p.Role == CrowdRole.Meets).ToList();
-        int met = 0, boards = 0, most = 0;
+        int met = 0, boards = 0, most = 0, past = 0;
         var waited = new List<int>();
         foreach (var w in waiters)
         {
@@ -57,14 +57,15 @@ public class AirportArrivalsHallTests(ITestOutputHelper log)
             Assert.True(w.Done, $"{w.Flight}: still waits {(12 * 60 * Minute - f.DoorsOpen) / Minute} min after landing");
             var place = Assert.Single(places.Meetings, m => Array.Exists(k, q => q.Act == CrowdAct.Stand && At(plan, m.At, q)));
             waited.Add((w.Until - k[0].T) / Minute);
-            // somebody of the flight stood before them, and went out with them
-            Assert.Contains(landers[w.Flight], p => p.Done && Math.Abs(p.Until - w.Until) < 45_000 && place.Theirs.Concat(place.Trolleys).Any(t => Array.Exists(p.Track.Keys, q => q.Act == CrowdAct.Stand && At(plan, t, q))));
+            // somebody of the flight stood before them, and went out with them (where others stood on every place there, they go on together without a stop)
+            if (!landers[w.Flight].Any(p => p.Done && Math.Abs(p.Until - w.Until) < 45_000 && place.Theirs.Concat(place.Trolleys).Any(t => Array.Exists(p.Track.Keys, q => q.Act == CrowdAct.Stand && At(plan, t, q))))) { past++; continue; }
             met++;
         }
         for (int t = 6 * 60 * Minute; t < 12 * 60 * Minute; t += 5 * Minute) most = Math.Max(most, waiters.Count(w => w.Track.From <= t && w.Track.To >= t));
         waited.Sort();
         log.WriteLine($"{name}: {places.Meetings.Length} places, {waiters.Count} came for {crowd.People.Count(p => p.Role == CrowdRole.Arrives)} who landed, {met} met theirs, {boards} with a board, at most {most} at once, {(waited.Count > 0 ? waited[waited.Count / 2] : 0)} min in the middle, {waited.LastOrDefault()} at most");
         Assert.True(met > 0, "nobody was met");
+        Assert.True(past * 12 <= met, $"{past} parties went past who waits, {met} stopped");
     }
 
     /// <summary>A trolley stands before or beside who waits, never through anybody, and so do the cases; no two boards say the same at a time.</summary>

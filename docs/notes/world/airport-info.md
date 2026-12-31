@@ -11,6 +11,9 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 
 - **`InfoBoards`**: departures and arrivals (10 flights a page, 5 pages at most, 12 s each; a small airport's few flights in
   larger letters), the desks', gate and belt boards. A sheet has a `Key()`: a board is set in letters again only when it changed.
+- **A column that knows its longest texts holds them** (`InfoColumn.Holds`, #3403): flight numbers (`FlightPlanBook.LongestNumbers`, the longest of each
+  airline at this airport) and times always have room at the sheet's smallest letters; city, airline and remarks give way,
+  and of those one gives what its texts leave empty to one whose text does not fit (`InfoLayout.Shares`).
 - **`InfoPlace.Of(plan)`** joins the schedule to the building. A gate is named by its aircraft's *stand*, so a board and the door
   under it always agree; desks and belts beyond what stands here are counted round again.
 - **`WayPlan`**: signs from the walk grid. From every street door, every gate and the desks (one start for 8 m of a row, #3025), a walker who only reads signs is led to every
@@ -28,7 +31,8 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 - **`AirportInfoNode`** (client) gives each standing terminal a `TerminalInfo`, a child of its building. The signs are worked out
   and set on a worker, merged per 40 m; boards are looked at one every 50 ms within 55 m of the camera.
 - **`InfoPanels`** hangs the boards and signs once their size is known: a sign that would cut into another panel or a board, or hang
-  right before one, moves to the nearest free place, 1.5 m at most. A name over a door gives way to any panel it would cross; a gate's
+  right before one, moves to the nearest free place, 1.5 m at most. With no place beside, it hangs above what is in its way, under the
+  ceiling and clear of its rods (#3438). A name over a door gives way to any panel it would cross; a gate's
   number is moved instead. A sign needs 0.95 m of room (`WayPlan.Narrowest`), less leaves its letters too small.
 - **Boards stay under their ceiling**: `TerminalPlanner.Table` looks nearer to and further from the door for a place where no shop's
   lower ceiling reaches under the board or hides it from 4 m before it; where all of it is low, the board is smaller and lower.
@@ -38,6 +42,8 @@ the terminal's plan ([[airport-terminals]]), the flights ([[airport-flights]]) a
 - **`AirportVoice`**: an announcement (chime and babble, or a voice's clips once one is chosen: [[airport-voice]]) is made on a worker 25 s before it is due and played from
   the three nearest speakers; `AirportCaption` shows the words. It keeps clear of an open story talk, and of the prompt and the word above it.
 - The terminal's builder draws a board's box and glass, and barrier signs; every other sign is drawn here.
+- **The back of a sign** (#3375): a gate's number is on both sides of its panel; any other back is the front's panel colour in a slim frame, without words
+  (an arrow or "Exit" copied to it would point the wrong way). Frame and panel lie side by side in one plane, never one on the other. `--airportinfo` checks it.
 - **Another building's gates** (#2977) are one target of the signs, the cabin that goes there, called by their letter ("Gates E") or,
   where two buildings share it, from the first to the last ("A50–A59", `TerminalNames.Groups`). A board over the cabin's doors (`cabin N`) has the
   gates and the building's name; in the dock it says exit and baggage.

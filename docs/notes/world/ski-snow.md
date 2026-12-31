@@ -30,7 +30,7 @@
     with the ski day so a stale day is dropped.
 - **`/weather`** (`WeatherCommand`): anyone asks, an admin changes.
   - Words: `snow <cm>` overnight, `fall <cm>` during the day, `temp <°C>` the afternoon at 2000 m,
-    `clear`/`cloudy`, `reroll`, `hold` (keep every day), `auto`.
+    `wind <km/h>` the gusts at 2000 m, all day (#3383), `clear`/`cloudy`, `reroll`, `hold` (keep every day), `auto`.
   - A change lasts until 06:00 unless held.
   - Replicated as JSON (`Weather`), on change and on join.
   - `--weather "<words>"` on the command line sets it held, offline or as a server's start.
@@ -44,6 +44,9 @@
 - **Gotchas found drawing it**:
   - The lit styles light an albedo well past 1: snow there is 0.30-0.38, or slush and corduroy
     vanish in the white. PS1 keeps 0.8.
+  - The realistic styles have their own branch (`STYLE_REAL`): the same brightness, which photos of Verbier confirmed
+    (185-197 of 255), without the blue; grooves 4.5 cm apart near the eye instead of 1.25 m ribs, which drew contour lines at
+    a run's bends; a crystal's glint is 1 cm, not a 33 cm cell.
   - Corduroy must be a phase stored per texel. `dot(position, filtered direction)` with positions
     up to 1000 m swims by metres for a 0.01 rad wobble.
   - `fwidth` must be taken before any early return, where derivatives are still defined.

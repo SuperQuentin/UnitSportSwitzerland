@@ -25,6 +25,12 @@ public sealed class DriveBrain : IBotBrain
         if (BotDriving.Mounted(bot))
         {
             _drove = true;
+            // off an airfield where it may not drive, behind the security car (#3264)
+            if (Airports.Ramp.ApronSecurity.Instance?.Leads(bot.Body) is { } ahead)
+            {
+                BotDriving.Towards(bot, ahead, now);
+                return 0.15;
+            }
             if (bot.Drive.Stopping || BotDriving.Towards(bot, _goal, now) is BotDriving.Progress.Arrived or BotDriving.Progress.Failed)
                 if (BotDriving.GetOut(bot)) _done = true;
             return 0.15;

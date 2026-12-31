@@ -20,6 +20,6 @@ progress: `src/Adventure/StrandProgress.cs` (section `strand`); Journal tab "Lik
   likes, most for your zipline at Zermatt" (nearest town within 5 km, none without `places.json`).
 - **Seen**: a `Label3D` "Lea's zipline / 3 likes" on each (both posts of a zipline), `VisibilityRangeEnd` 12 m,
   changed only by `LikesAt`: nothing per frame. Offline nothing is counted or shown. Clients get names, never ids.
-- **Wire** (protocol 133): `World/Placed` `AskUse`, `AskThumb`, `LikesAt`, `LikeTold`, and `Snapshot`'s likes.
+- **Wire** (protocol 140): `World/Placed` `AskUse`, `AskThumb`, `LikesAt`, `LikeTold`, and `Snapshot`'s likes.
 - **Checks**: `tools/test.sh unit` (`LikesTests`), `tools/strandnetcheck.sh` (tier net, `--strandnet A|B|back|again`,
   server restart included; `WINDOWED=1` writes `test_output/strand_*.png`).

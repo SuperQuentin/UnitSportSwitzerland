@@ -17,6 +17,7 @@
 - Where players start and whether they may teleport (`net/arrival`, #799): `--spawn E,N` (LV95,
   default Riddes), `--no-teleport` (only admins jump: no place search, no `/city`, the fly camera
   brings you back to your body).
+- The lifts (`world/ski-lifts`, #3383): `--lift-hours`, `--lift-weather` (both off by default), `--lift-control admins` (default: everybody).
 - Online accounts (`net/accounts`, #1123): `--accounts off|optional|required` (default off) with `--nakama-url <url>`
   (the account server, `tools/nakama/up.sh`). Required refuses a player who is not signed in to that account server.
   A client signs in for a command-line run with `--account-email E --account-password P --account-url U --account-key K`.
