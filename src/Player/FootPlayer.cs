@@ -2529,6 +2529,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float blend = _itemArmBlend;
         // dancing, the hands are the dance's, unless the item is actually being aimed or used
         if (dance != null && ItemAction == 0) { arm = Avatar.ItemArmPose.None; blend = 0f; }
+        // hanging or on a ladder, both hands hold on: an item's arm would let go of the bar (#3293)
+        if (pose is PoseHang or PoseClimb) { arm = Avatar.ItemArmPose.None; blend = 0f; }
         bool armed = arm != Avatar.ItemArmPose.None && blend > 0.001f;
         if (!armed) { arm = Avatar.ItemArmPose.None; blend = 0f; }   // what the builder does with them anyway
         // Posed only when what it shows changes (#221), by its bones (#1202): a figure standing still

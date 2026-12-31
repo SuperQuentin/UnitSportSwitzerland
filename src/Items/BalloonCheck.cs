@@ -30,6 +30,7 @@ public partial class BalloonCheck : ChatProbe
         {
             if (OS.GetCmdlineUserArgs().Contains("lake")) await IntoShallows(Me!);
             else if (OS.GetCmdlineUserArgs().Contains("held")) await HeldCloseUp(Me!);
+            else if (OS.GetCmdlineUserArgs().Contains("real")) await RealPlace(Me!);
             else await Run(Me!, Balloons.Instance!);
         }
         catch (Exception e) { Expect(false, $"threw: {e}"); }
@@ -59,7 +60,13 @@ public partial class BalloonCheck : ChatProbe
         Expect(Up(me) is > 0.05f and < 1f, $"filling: the feet just off the ground ({Up(me):F2} m)");
         Expect(me.GetNodeOrNull<BalloonRig>(BalloonRig.NodeName) != null && me.PoseKind == FootPlayer.PoseHang, "hanging under a balloon");
         if (Shots) { me.LookPitch = 0.15f; await Seconds(0.4); Shot("inflating"); }
+        // something else taken in hand meanwhile: both hands stay on the bar, the item is put away
+        _items.Give(new ItemStack(ItemId.WaterBottle, 1));
+        _items.Inventory.Select(SlotOf(ItemId.WaterBottle));
         Expect(await Until(() => me.BalloonState == FootPlayer.BalloonRising, 3), "yanked");
+        var held = me.GetNodeOrNull<HeldItemVisual>("HeldItem");
+        Expect(held != null && me.HeldItemId == (int)ItemId.WaterBottle && !held.GetChildren().OfType<MeshInstance3D>().Any(m => m.IsVisibleInTree()),
+            "no item in the hands that hold the bar");
         Expect(await Until(() => Up(me) > 60, 8), $"rising ({Up(me):F0} m)");
         if (Shots) { me.LookPitch = 0.1f; await Seconds(0.1); Shot("rising"); me.LookPitch = 0.9f; await Seconds(0.3); Shot("rising_up"); me.LookPitch = 0.1f; }
         if (Shots) { await Until(() => Up(me) > 600, 30); me.LookPitch = -0.35f; await Seconds(0.3); Shot("high"); me.LookPitch = 0.1f; }
@@ -179,6 +186,76 @@ public partial class BalloonCheck : ChatProbe
         }
         camera.QueueFree();
         Expect(true, "pictured");
+    }
+
+    /// <summary>
+    /// <c>--ballooncheck real [cut]</c> (windowed, built tiles, <c>--at E,N</c>): one flight from where the game starts, pictures at
+    /// launch, top and landing, and what happened: the height over the ground, the landing and the health it cost.
+    /// <c>cut</c> lets go with Jump 250 m up.
+    /// </summary>
+    private async Task RealPlace(FootPlayer me)
+    {
+        string Where(FootPlayer p) => p.Global.Lv95 is var at ? $"LV95 {at.E:F0},{at.N:F0} alt {p.Global.Alt:F0}" : "";
+        float Over() => me.Terrain!.TryGetSurface(me.GlobalPosition, out float g) ? me.GlobalPosition.Y - g : float.NaN;
+        await Seconds(12);   // the tiles and buildings round the start
+        await Until(() => me.IsOnFloor() && me.Velocity.Length() < 0.5f, 60);
+        float health = me.Health;
+        double altitude = me.Global.Alt;
+        GD.Print($"{Log} start {Where(me)}, {Over():F2} m over the ground, floor slope {Mathf.RadToDeg(me.GetFloorNormal().AngleTo(Vector3.Up)):F0} deg");
+        me.LookPitch = -0.15f;
+        await Seconds(0.5);
+        Shot("launch");
+        int slot = Give();
+        await Seconds(0.3);
+        _items.UseSlot(me, slot);
+        if (me.BalloonState == 0) { Expect(false, $"not tied: {Balloons.Instance!.LastAnswer}"); return; }
+        await Seconds(1.6);
+        Shot("filling");
+        bool cut = OS.GetCmdlineUserArgs().Contains("cut");
+        double top = 0;
+        float leastOver = float.MaxValue;
+        await Until(() =>
+        {
+            top = Math.Max(top, me.Global.Alt - altitude);
+            if (me.BalloonState == FootPlayer.BalloonRising && me.Global.Alt - altitude > 30) leastOver = Mathf.Min(leastOver, Over());
+            return me.BalloonState == 0 || me.Global.Alt - altitude > (cut ? 250 : BalloonRules.TopM - 25);
+        }, 60);
+        GD.Print($"{Log} up {me.Global.Alt - altitude:F0} m, {Over():F0} m over the ground under me (least {leastOver:F0}) at {Where(me)}");
+        me.LookPitch = -0.45f;
+        await Seconds(0.05);
+        Shot("top");
+        var down = new Camera3D { Fov = 100f, Near = 1f, Far = 60000f };
+        AddChild(down);
+        down.GlobalPosition = me.GlobalPosition + Vector3.Down * 3f;
+        down.Rotation = new Vector3(-Mathf.Pi / 2f, 0, 0);
+        down.Current = true;
+        await Seconds(0.1);
+        Shot("top_down");
+        down.QueueFree();
+        me.Camera.Current = true;
+        if (cut) await Press(PlayerInput.Jump);
+        else Expect(await Until(() => { top = Math.Max(top, me.Global.Alt - altitude); return me.BalloonState == 0; }, 20), "it popped");
+        float fastest = 0;
+        bool landed = await Until(() => { fastest = Mathf.Max(fastest, -me.Velocity.Y); return me.IsOnFloor() && me.Velocity.Y > -1f || me.IsSwimming; }, 150);
+        float first = health - me.Health;
+        GD.Print($"{Log} touched down: {landed}, fastest {fastest:F0} m/s, {Over():F2} m over the ground, slope "
+            + $"{Mathf.RadToDeg(me.GetFloorNormal().AngleTo(Vector3.Up)):F0} deg, cost {first:F0}");
+        await Seconds(8);   // a steep slope would have it sliding and falling on
+        float over = Over();
+        var roof = new PhysicsRayQueryParameters3D
+        {
+            From = me.GlobalPosition + Vector3.Up * 2f, To = me.GlobalPosition + Vector3.Up * 40f, CollideWithAreas = false,
+            Exclude = new Godot.Collections.Array<Rid> { me.GetRid() },
+        };
+        bool under = me.GetWorld3D().DirectSpaceState.IntersectRay(roof).Count > 0;
+        GD.Print($"{Log} 8 s later {Where(me)}, {over:F2} m over the ground, moving {me.Velocity.Length():F1} m/s, something overhead: {under}, "
+            + $"health {health:F0} -> {me.Health:F0}, knocked out {me.KnockedOut}, swimming {me.IsSwimming}, top {top:F0} m");
+        me.LookPitch = -0.35f;
+        await Seconds(0.3);
+        Shot("landing");
+        Expect(landed, "came to the ground");
+        Expect(over > -0.5f, $"not through the ground ({over:F2} m)");
+        Expect(!me.KnockedOut && me.Health >= health - 0.01f, $"no damage ({health:F0} -> {me.Health:F0})");
     }
 
     private async Task Press(StringName action)
