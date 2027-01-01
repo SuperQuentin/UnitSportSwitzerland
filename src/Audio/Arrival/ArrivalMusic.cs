@@ -51,6 +51,9 @@ public partial class ArrivalMusic : Node
     public int Started { get; private set; }
     public string TitleText => $"{_words.Name}|{_words.Height}";
 
+    /// <summary>Where the title's name is drawn, for the check.</summary>
+    public Rect2 NameRect => _name.GetGlobalRect();
+
     public static ArrivalMusic? Instance { get; private set; }
 
     public ArrivalMusic(Func<FootPlayer?> player, Func<IWorldGround?> ground)
@@ -249,6 +252,8 @@ public partial class ArrivalMusic : Node
         alpha = Mathf.MoveToward(alpha, show ? 1 : 0, (float)delta * (show ? 0.8f : 1.5f));
         _title.Modulate = new Color(1, 1, 1, alpha);
         _title.Visible = show || alpha > 0;
+        // the radio's side panel (#3126): centred in what it leaves free
+        _title.OffsetRight = Items.RadioUi.Instance is { IsOpen: true } ? -Items.RadioUi.Taken : 0;
     }
 
     [SoundShowcase("Arrival music")]

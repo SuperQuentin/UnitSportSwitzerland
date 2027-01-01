@@ -83,6 +83,16 @@ public partial class ArrivalCheck : ChatProbe
             GD.Print($"{Log} shot {Shot("title_named")}");
         }
 
+        // the radio's side panel open: the longest name stays clear of it
+        music.ShowWords("Summit cross near Tsanton de Madzorin", "2 469 m");
+        RadioUi.Instance?.Preview(church: "preview");   // the panel as it opens, without a radio
+        await Seconds(1.5);
+        float free = GetViewport().GetVisibleRect().Size.X - RadioUi.Taken;
+        Expect(RadioUi.Instance is { IsOpen: true } && music.NameRect.Size.X > 100 && music.NameRect.End.X <= free,
+            $"the title beside the radio panel (open {RadioUi.Instance?.IsOpen}, ends at {music.NameRect.End.X:F0}, panel from {free:F0})");
+        if (DisplayServer.GetName() != "headless") GD.Print($"{Log} shot {Shot("title_radio_panel")}");
+        RadioUi.Instance?.Close();
+
         await WalkTo(foot + 200);
         await WalkTo(top);
         await Seconds(2.5);
@@ -119,7 +129,16 @@ public partial class ArrivalCheck : ChatProbe
         await WalkTo(top);
         await Seconds(2.5);
         Expect(music.Trigger.Effort && music.Started == 1, $"a radio playing: silent ({music.Started}, effort {music.Trigger.Effort})");
+        // a real radio with a CD, as the panel puts it on, takes over from the loudspeaker; headless has no speakers
+        var real = DisplayServer.GetName() == "headless" ? null : await Radio3m();
         radio.QueueFree();
+        if (DisplayServer.GetName() != "headless")
+        {
+            await Seconds(2.5);
+            Expect(real?.Speaker is { Playing: true } speaker && MusicFocus.Focus == speaker && music.Started == 1,
+                $"a real radio playing: silent (started {music.Started}, heard {MusicFocus.Focus?.GetType().Name ?? "nothing"})");
+            if (real != null) RadioManager.Instance!.Stop(real);
+        }
         Expect(await Until(() => music.Started == 2 && music.Sounding, 60), $"the radio gone: it starts ({music.Started})");
         GameSettings.Current.ArrivalMusic = false;
         Expect(await Until(() => !music.Sounding && music.Current == null, 8), "switched off in the settings: it fades out");
