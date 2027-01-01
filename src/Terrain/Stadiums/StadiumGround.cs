@@ -103,6 +103,8 @@ public sealed class StadiumGround
     private const float MostBetween = 0.3f;
     /// <summary>The steepest the forecourt is cut down along the facade: under 1 in 3, so that no metre of it reads as a step.</summary>
     public const float AlongSlope = 0.28f;
+    /// <summary>The forecourt's bends along the facade are rounded over this far each way.</summary>
+    private const float Round = 1.5f;
     private const float RingStep = 0.25f;
     /// <summary>Passes that even the ring's width out over some 3 m.</summary>
     private const int SmoothPasses = 200;
@@ -197,8 +199,10 @@ public sealed class StadiumGround
             var (p, nn) = At(i * _ds);
             float depth = Blend(shape.Depths, nn), level = Blend(_level, nn);
             float near = raw(p + nn * (depth + 0.5f)), x = near - level;
-            _hi[i] = level + x * Mathf.SmoothStep(0.5f, 1.5f, Math.Abs(x));
-            _ho[i] = raw(p + nn * (depth + _w[i])) + 0.04f;
+            float edge = raw(p + nn * (depth + _w[i]));
+            _hi[i] = Bridged(level + x * Mathf.SmoothStep(0.5f, 1.5f, Math.Abs(x)), edge, _w[i], level);
+            _ho[i] = edge + 0.04f;
+            float free = _hi[i];
             // at a gate: flush with a level opening, on the ground where a stair, a ramp or a high door stands
             foreach (var gate in Gates)
             {
@@ -217,7 +221,8 @@ public sealed class StadiumGround
                 pinHo[i] |= held && gate.Access == Access.Raised;
             }
             // up to high ground no steeper than a walker likes; the ground is eased on from its edge
-            _ho[i] = Math.Min(_ho[i], _hi[i] + _w[i] * Ease);
+            // (a gate's own height does not lift the edge: before the opening it stays in line with what is beside it)
+            _ho[i] = Math.Min(_ho[i], Math.Min(free, _hi[i]) + _w[i] * Ease);
         }
 
         // the stair doors, and the forecourt flush with the ones that open
@@ -308,7 +313,49 @@ public sealed class StadiumGround
         for (int pass = 0; pass < 400; pass++)
             for (int i = 0; i < k; i++)
                 if (!pinned[i] && bottom[i] > top[i]) v[i] = (v[(i + k - 1) % k] + v[(i + 1) % k]) / 2;
+        Rounded(v, pinned, apart);
     }
+
+    /// <summary>
+    /// No wedge: each bend of the ring rounded, twice, by a mean over <see cref="Round"/> metres of facade each way (so the
+    /// ring gets no steeper, however far apart its samples lie), fading out towards an opening.
+    /// </summary>
+    private static void Rounded(float[] v, bool[] pinned, float[] apart)
+    {
+        int k = v.Length;
+        var along = new float[k + 1];
+        for (int i = 1; i <= k; i++) along[i] = along[i - 1] + apart[i % k];
+        var gap = new float[k];
+        for (int i = 0; i < k; i++) gap[i] = pinned[i] ? 0 : float.PositiveInfinity;
+        for (int j = 0; j < 2 * k; j++) gap[j % k] = Math.Min(gap[j % k], gap[(j + k - 1) % k] + apart[j % k]);
+        for (int j = 2 * k - 1; j >= 0; j--) gap[j % k] = Math.Min(gap[j % k], gap[(j + 1) % k] + apart[(j + 1) % k]);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var was = (float[])v.Clone();
+            float At(float q)
+            {
+                q = Mathf.PosMod(q, along[k]);
+                int j = Array.BinarySearch(along, q);
+                j = Math.Min(j < 0 ? ~j - 1 : j, k - 1);
+                return Mathf.Lerp(was[j], was[(j + 1) % k], (q - along[j]) / Math.Max(1e-4f, along[j + 1] - along[j]));
+            }
+            for (int i = 0; i < k; i++)
+            {
+                if (pinned[i]) continue;
+                const int Half = 6;
+                float sum = 0;
+                for (int j = -Half; j <= Half; j++) sum += At(along[i] + j * Round / Half);
+                v[i] = Mathf.Lerp(was[i], sum / (2 * Half + 1), Math.Min(1, gap[i] / Round));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The forecourt's height at the facade, filled over a hollow against it (Palexpo's south-west, 6 m under the ground 8 m
+    /// out): where its edge would stand more than <see cref="Ease"/> over it, it is raised to meet the edge, never past the
+    /// side's level, and the ground outside is not cut down to the hollow.
+    /// </summary>
+    public static float Bridged(float inner, float edge, float width, float level) => Math.Max(inner, Math.Min(edge - width * Ease, level));
 
     /// <summary>
     /// A side door (#3144): straight in where the forecourt is at the concourse's level; else half the segment gets a flat

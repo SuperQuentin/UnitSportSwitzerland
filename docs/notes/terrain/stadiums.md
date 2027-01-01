@@ -85,7 +85,11 @@ sweep), `StadiumCheck` (`--stadiumcheck`). Plan and later phases (stage, lights,
 - **The forecourt follows the ground along the facade** and only a real step is cut, down into the higher side, at 0.28
   a metre (`AlongSlope`); an opening alone raises it. Never even it halfway between high and low: that sent kybunpark's
   flat paving up the wall. Past its edge the ground eases up 1 in 3 (`Ease`), else a gate stands in a trench.
-  `--stadiumground` fails on a wavy side, paving over the ground and a trench; it judges straight sides, not corners.
+  A hollow against the wall with higher ground 8 m out is filled to meet that ground (`Bridged`, Palexpo's south-west),
+  never past the side's level; bends are rounded over 1.5 m (`Rounded`). A gate's own height does not lift the paving's
+  outer edge: that made a grass hump before St. Jakob-Park's east gate.
+  `--stadiumground` fails on a wavy side, paving over the ground, a hump before an opening and a trench; it judges
+  straight sides, not corners.
 - `StadiumClip.CutRoads` takes streets and paths out of the facade outline as a leaf's roads are read
   (`EarthLeaves.DressRoads`), so ground, traffic and plan see the same. Segment indices stay: others name them.
 - `StadiumPitch` draws the pitch's lines; the goals stand whenever no stage does (`ConcertDirector.SyncGoals`).

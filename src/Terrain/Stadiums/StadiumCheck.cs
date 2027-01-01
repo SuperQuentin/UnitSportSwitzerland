@@ -435,7 +435,8 @@ public static class StadiumCheck
             {
                 var p = a + along * ((k + 0.5f) / steps);
                 if (near.Count > 0) round += near[^1].P.DistanceTo(p);
-                near.Add((p, round, Facade(p, plan.Raw(p + n * 0.5f)), plan.Raw(p + n * plan.Width(p))));
+                float w = plan.Width(p), edge = plan.Raw(p + n * w);
+                near.Add((p, round, StadiumGround.Bridged(Facade(p, plan.Raw(p + n * 0.5f)), edge, w, plan.LevelAt(p)), edge));
             }
         }
         round += near[^1].P.DistanceTo(near[0].P);
@@ -473,7 +474,7 @@ public static class StadiumCheck
                     float most = raw1, cut = near.Min(o => (t == 0 ? o.In : o.Out) + Way(at, o.S) * StadiumGround.AlongSlope);
                     // (the outer edge no higher over the facade's foot than 1 in 3 across the strip)
                     if (t > 0) cut = Math.Min(cut, near.Min(o => o.In + Way(at, o.S) * StadiumGround.AlongSlope) + w * StadiumGround.Ease);
-                    if (t == 0) most = raw1 = Facade(p, raw1);
+                    if (t == 0) most = raw1 = StadiumGround.Bridged(Facade(p, raw1), plan.Raw(p + n * w), w, plan.LevelAt(p));
                     float ask = Math.Min(raw1, cut);
                     foreach (var o in held)
                     {
@@ -495,6 +496,36 @@ public static class StadiumCheck
         }
         Count("a wavy forecourt", wavy);
         Count("forecourt over the ground", high);
+
+        // 9. no crest in the forecourt's edge before an opening: it stands no higher there than on both sides of it (by 0.3 m),
+        // unless the bare ground does, or it has to (1 in 3 down from the opening's own height across the strip)
+        var humps = new List<string>();
+        foreach (var (side, from, to, height) in plan.Gates.Where(g => g.Access is not (StadiumGround.Access.Closed or StadiumGround.Access.Raised))
+                     .Select(g => (g.Side, From: -plan.Of.GateWidth / 2, To: plan.Of.GateWidth / 2, Y: g.Access == StadiumGround.Access.Level ? g.Level : g.Outer))
+                     .Concat(plan.Doors.Where(d => d.Access != StadiumGround.Access.Closed)
+                         .Select(d => (d.Side, d.From, d.To, Y: d.Access == StadiumGround.Access.Level ? d.Level : d.Outer))))
+        {
+            var (centre, tan, n, half) = plan.Straight(side);
+            float lo = Math.Max(-half, from - 3), hi = Math.Min(half, to + 3);
+            (float Paved, float Ground) At1(float x)
+            {
+                var p = centre + tan * x + n * plan.Of.Depths[side];
+                return (plan.Apron(p + n * 0.05f, 1), plan.Raw(p + n * plan.Width(p)));
+            }
+            var (a, b) = (At1(lo), At1(hi));
+            float most = 0, where = 0;
+            for (float x = lo; x <= hi; x += 0.25f)
+            {
+                var (paved, ground) = At1(x);
+                var p = centre + tan * x + n * plan.Of.Depths[side];
+                float past = Math.Max(0f, Math.Max(from - 0.5f - x, x - to - 0.5f));
+                float needed = height - plan.Width(p) * StadiumGround.Ease - StadiumGround.AlongSlope * past;
+                float hump = paved - Math.Max(needed, Math.Max(a.Paved, b.Paved)) - Math.Max(0f, ground - Math.Max(a.Ground, b.Ground));
+                if (hump > most) (most, where) = (hump, x);
+            }
+            if (most > 0.3f) humps.Add($"side {side} " + FormattableString.Invariant($"{most:F2} m at {where:F1}"));
+        }
+        Count("a hump before an opening", humps);
 
         // 2. the concourse floor collided, the ground under it
         var holes = new List<string>();
