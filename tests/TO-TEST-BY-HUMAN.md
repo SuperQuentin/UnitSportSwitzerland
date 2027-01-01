@@ -16,6 +16,12 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] Press Ctrl+C in the middle of a build → it stops and the region built before still plays
 - [ ] A canton's own cadastral GeoPackage (`--cadastre FILE --canton XX`, first `--cadastre-check`) → its land cover shows, no class counted as unknown
 
+## Music on arrival ([#3295](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3295))
+
+- [ ] Listen to the three pieces (`--sounds`, category "Arrival music", or `test_output/arrivalmusic/*.wav` after `--arrivalmusiccheck`): warm, slow, no click, harsh note or muddy bass; do they sound like music you want to arrive to?
+- [ ] On real terrain walk or ride up to a real pass or summit: it starts near the top, not halfway and not at a bump on the flat; try a long walk in the valley too
+- [ ] The level beside the game's sounds, and the title's place, size and time (also on a phone and in the headset)
+
 ## Swiss restaurants, cafés and bars on the new map ([#3236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3236))
 
 On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) and at Carouge (`--at 2499830,1115690`):

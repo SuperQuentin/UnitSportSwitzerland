@@ -1829,3 +1829,6 @@ src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
 # #2501 part C (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/ConcertStageProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1
 # #2888 (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/StageDuetProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --time 22 --stageduetcheck <cds copy> --stagecd 39
+# #3295: music on arrival (walk up to a crest; renders the pieces to test_output/arrivalmusic)
+src/Audio/Arrival/        quick  --arrivalmusiccheck --world fixture --chunks fixture:summit --systems ui,physics,audio
+src/Audio/Arrival/        quick  --sounds,check

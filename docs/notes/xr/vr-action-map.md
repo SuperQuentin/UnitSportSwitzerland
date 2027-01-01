@@ -323,6 +323,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | fun world air rings (#1396) | fly through them: no key | ok: fly as ever; the ring panel is a 2D `CanvasLayer` (`gap`: not shown in the headset) | the panel on the cockpit or the wrist |
 | free_cursor (#654) | tap Alt / — | n/a: VR points with the laser, a pad has no cursor | keep |
 | map screen: pan / zoom / draw / tool / search (#515, #799) | arrows, drag, wheel, T, F / L stick, LB RB, A, Y, X | ok on the panel (#799): the ray is the pointer, trigger click puts the marker down, trigger drag pans, left stick pans, on-map + / − zoom (the shoulders are muted there: in VR they are the trigger), popular places instead of typing; draw tools pointable under Advanced | a table-top relief map you reach into (#535)
+| music on arrival (#3295): a piece and a title where the view opens | none (a setting in Settings > Audio) | ok: nothing to press; the title is on the VR panel like any HUD; headset check in `tests/TO-TEST-BY-HUMAN.md` | keep |
 
 ## Coherence findings (what violated the rules)
 

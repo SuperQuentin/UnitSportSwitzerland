@@ -53,7 +53,7 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
     private readonly WorldOrigin _origin;
 
     /// <summary>A trunk, relative to its tile's NW corner (east, altitude, south), as the .trees file has it.</summary>
-    private readonly record struct Trunk(float X, float Y, float Z, float Radius, float Height);
+    private readonly record struct Trunk(float X, float Y, float Z, float Radius, float Height, float Crown);
 
     private readonly Dictionary<TileId, Dictionary<(int X, int Z), List<Trunk>>?> _tiles = new();
     private readonly HashSet<TileId> _loading = new();
@@ -215,7 +215,7 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
             float r = Mathf.Clamp(t.Height * slender * 0.10f, 0.12f, 0.5f);
             var key = (Mathf.FloorToInt(t.X / Cell), Mathf.FloorToInt(t.Z / Cell));
             if (!cells.TryGetValue(key, out var list)) cells[key] = list = new();
-            list.Add(new Trunk(t.X, t.Y, t.Z, r, Mathf.Max(t.Height, 1.5f)));
+            list.Add(new Trunk(t.X, t.Y, t.Z, r, Mathf.Max(t.Height, 1.5f), t.Height * slender));
         }
         return cells;
     }
@@ -235,6 +235,49 @@ public partial class TreeColliders : Node3D, Core.IOriginContainer
         body.GlobalPosition = at + Vector3.Up * (t.Height * 0.5f - 0.3f);   // a little into the ground on a slope
         body.ProcessMode = ProcessModeEnum.Inherit;
         return body;
+    }
+
+    /// <summary>
+    /// Whether trees close the level sight line from <paramref name="eye"/> along <paramref name="way"/> (flat, unit) for
+    /// <paramref name="reach"/> metres: a drawn crown across it whose top is over the eye. Crowns have no collider and
+    /// trunks only near a body, so no ray can tell. Null while a tile's trees are still being read (asked for here). #3295.
+    /// </summary>
+    public bool? Screens(Vector3 eye, Vector3 way, float reach)
+    {
+        const float Widest = 8f;   // the largest drawn crown, m
+        var found = new List<TileId>();
+        _ground.NamesAround(eye + way * (reach * 0.5f), reach * 0.5f + Widest, found);
+        bool unread = false;
+        foreach (var tile in found)
+        {
+            if (!_tiles.TryGetValue(tile, out var cells))
+            {
+                Load(tile);
+                // asked before and answered with nothing (a bare leaf, #2670): no trees there
+                unread |= !_retryAt.ContainsKey(tile);
+                continue;
+            }
+            if (cells == null) continue;
+            var a = _origin.TileLocal(tile, eye);
+            var b = _origin.TileLocal(tile, eye + way * reach);
+            var to = new Vector2(b.X - a.X, b.Z - a.Z);
+            float length = to.Length();
+            var dir = to / length;
+            for (int i = Mathf.FloorToInt((Mathf.Min(a.X, b.X) - Widest) / Cell); i <= Mathf.FloorToInt((Mathf.Max(a.X, b.X) + Widest) / Cell); i++)
+                for (int j = Mathf.FloorToInt((Mathf.Min(a.Z, b.Z) - Widest) / Cell); j <= Mathf.FloorToInt((Mathf.Max(a.Z, b.Z) + Widest) / Cell); j++)
+                {
+                    if (!cells.TryGetValue((i, j), out var list)) continue;
+                    foreach (var t in list)
+                    {
+                        var rel = new Vector2(t.X - a.X, t.Z - a.Z);
+                        float along = rel.Dot(dir);
+                        // the outer twigs of a crown let the view by
+                        if (along < 0 || along > length || t.Y + t.Height <= a.Y || Mathf.Abs(rel.Cross(dir)) > t.Crown * 0.6f) continue;
+                        return true;
+                    }
+                }
+        }
+        return unread ? null : false;
     }
 
     /// <summary>The live trunk nearest a point, for checks.</summary>
