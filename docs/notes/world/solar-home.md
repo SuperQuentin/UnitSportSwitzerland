@@ -9,6 +9,7 @@ The solar equipment and the cutaway house of the explainer film "How does a sola
   their lowest point at the origin (the charger on its hanging cable).
 - `SolarHouse.Build()`: table model, origin at the centre of its base, open toward +Z, 0.95 x 0.55 x about 0.75 m with its pole.
 - `SolarHouse.Show(in EnergyState, time)`: every frame; the same inputs give the same picture.
+- `SolarHouse.SetBattery(size)`: 0 hides the battery and its cable (a home without one), 1 in place, between them as it pops in.
 - `EnergyState` and the meaning of the flows are in `EnergyFlow.cs` (pure, `EnergyFlowTests`).
 
 ## Flows
@@ -18,7 +19,7 @@ The solar equipment and the cutaway house of the explainer film "How does a sola
 | roof to inverter | `Solar` | amber |
 | inverter and battery | `ToBattery` / `FromBattery` (the bigger one) | amber toward the battery, green back, beads reversed |
 | trunk to fridge, lamp, TV | `House` | the biggest source: amber sun, green battery, grey-blue grid |
-| pole, meter, inverter | `Grid` | grey-blue |
+| pole, meter, inverter | `Grid` in, `ToGrid` out | grey-blue in; amber with beads reversed while the surplus is sold |
 
 A flow of 0 is a dim cable without beads. `Charge` lights the battery's bars, `Lights` the lamp and TV, `Sun` the panels' sheen.
 

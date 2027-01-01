@@ -3,7 +3,8 @@
     python trailer-voice.py LINES.json OUT_DIR
 
 LINES.json is the film's own lines ([{"id", "lang", "text"}]), written by the game from its script.
-OUT_DIR gets <id>.wav and manifest.json: per line its text, length and one span of speech a phrase.
+OUT_DIR gets <id>.wav and manifest.json: per line its text, length and one span of speech a phrase,
+and the sound effects the films cue (sfx_*.wav).
 
 The script is read in takes of up to 300 characters (whole lines) and then cut: a short line on its own comes out rushed, or with words
 missing ("Hi! I'm Murmel." lost all but "Hi"). The take is split at its pauses into as many spans as the text
@@ -218,10 +219,36 @@ def takes_of(lines):
         yield group
 
 
+def sfx(out, sr=44100):
+    """The films' few sound effects, synthesised (no download), about 12 dB under a line's level (RMS 0.1)."""
+    def at(seconds):
+        return np.arange(int(seconds * sr)) / sr
+
+    def tone(f):  # a sine of a changing frequency
+        return np.sin(2 * np.pi * np.cumsum(f) / sr)
+
+    t = at(0.09)
+    pop = tone(260 + 900 * np.exp(-t / 0.018)) * np.exp(-t / 0.025)
+    t = at(0.38)  # a coin: two high partials, the second note a little later
+    ding = (np.sin(2 * np.pi * 1975 * t) + 0.5 * np.sin(2 * np.pi * 5230 * t)) * np.exp(-t / 0.06)
+    late = t >= 0.07
+    ding[late] += 1.3 * np.sin(2 * np.pi * 2637 * (t[late] - 0.07)) * np.exp(-(t[late] - 0.07) / 0.11)
+    t = at(0.9)  # the mains going: a hum falling to nothing
+    f = 30 + 330 * np.exp(-t / 0.28)
+    down = (tone(f) + 0.4 * tone(2 * f) + 0.2 * tone(3 * f)) * np.clip((0.9 - t) / 0.45, 0, 1)
+    t = at(0.55)
+    ping = (np.sin(2 * np.pi * 1319 * t) + 0.35 * np.sin(2 * np.pi * 2637 * t)) * np.exp(-t / 0.13)
+    for name, x in [("pop", pop), ("ding", ding), ("down", down), ("ping", ping)]:
+        x = x * np.clip(np.arange(len(x)) / (0.002 * sr), 0, 1)
+        x *= min(0.025 / active(x), 0.2 / np.abs(x).max())
+        sf.write(os.path.join(out, f"sfx_{name}.wav"), x, sr)
+
+
 def main(lines_path, out):
     with open(lines_path, encoding="utf-8") as f:
         lines = json.load(f)
     os.makedirs(out, exist_ok=True)
+    sfx(out)
     manifest_path = os.path.join(out, "manifest.json")
     key = hashlib.sha256(json.dumps([[[l["text"], l["lang"]] for l in lines], SETTINGS]).encode()).hexdigest()
     old = {}

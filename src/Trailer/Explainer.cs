@@ -60,7 +60,8 @@ public static class Explainer
     public static readonly Color Ink = new("f4f1ea"), Paper = new("14262e"), Amber = new(0.98f, 0.72f, 0.10f),
         Stored = new("3ddc74"), GridBlue = new("8fb4e0");
 
-    private static readonly Font BoardFont = new SystemFont { FontNames = ["Montserrat Black", "Arial Black", "Segoe UI Black", "Arial"], FontWeight = 900 };
+    /// <summary>The explainers' lettering, on the board and on the table.</summary>
+    public static readonly Font Font = new SystemFont { FontNames = ["Montserrat Black", "Arial Black", "Segoe UI Black", "Arial"], FontWeight = 900 };
 
     /// <summary>A board drawn in <paramref name="step"/>s; <paramref name="show"/> redraws it only when the step changes.</summary>
     public static Control Board(Action<Control, int> draw, out Action<int> show)
@@ -83,7 +84,7 @@ public static class Explainer
 
     /// <summary>A line of board lettering centred on <paramref name="x"/>.</summary>
     public static void Text(Control c, string text, float x, float baseline, int size, Color colour) =>
-        c.DrawString(BoardFont, new Vector2(x - c.Size.X * 0.5f, baseline), text, HorizontalAlignment.Center, c.Size.X, size, colour);
+        c.DrawString(Font, new Vector2(x - c.Size.X * 0.5f, baseline), text, HorizontalAlignment.Center, c.Size.X, size, colour);
 
     public static void Sun(Control c, Vector2 at, float radius)
     {

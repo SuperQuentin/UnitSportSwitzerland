@@ -332,6 +332,11 @@ public sealed record Shot : ICameraMove
     public double KeysFrom { get; init; }
     /// <summary>The camera's damping, s (0: none): an eye on a bouncing car rides smoothly.</summary>
     public float Smooth { get; init; }
+    /// <summary>
+    /// An explainer's sound effects (#3123): at these seconds into the film of the shot, <c>sfx_&lt;Name&gt;.wav</c> of the recorded
+    /// voice's folder, laid under the cut like a line's clip.
+    /// </summary>
+    public IReadOnlyList<(double T, string Name)> Sounds { get; init; } = [];
     /// <summary>A handheld drift of the camera, degrees.</summary>
     public float Shake { get; init; }
     /// <summary>Seconds the actors move before the camera rolls (cars up to speed).</summary>

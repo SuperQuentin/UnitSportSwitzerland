@@ -7,7 +7,7 @@
 # FILM=tourist ("The Alien Tourist", docs/trailer/tourist.md, TouristScript.cs, #865) and
 # FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866) and
 # FILM=workshop (the explainer studio, docs/trailer/workshop.md, #3123: vertical 1080x1920, no music, its host's voice
-# recorded by `voice`, nothing downloaded), FILM=solar (its episode 1, "How does a solar home work at night?",
+# recorded by `voice`, nothing downloaded), FILM=solar (its episode 1, "Solar panels, and you still pay for power?",
 # SolarScript.cs; the same studio and voice),
 # FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
 # --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;

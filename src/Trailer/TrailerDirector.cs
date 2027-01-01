@@ -279,6 +279,8 @@ public partial class TrailerDirector : Node
         foreach (var line in shot.Cast.SelectMany(c => c.Lines ?? []))
             if (_voice.Find(line.Text) is { } clip)
                 File.Copy(clip.Path, Path.Combine(_recordDir!, $"{shot.FileStem}.voice{k++}_{(int)System.Math.Round(line.T * 1000)}.wav"));
+        foreach (var (t, name) in shot.Sounds)
+            File.Copy(Path.Combine(_voice.Dir, $"sfx_{name}.wav"), Path.Combine(_recordDir!, $"{shot.FileStem}.voice{k++}_{(int)System.Math.Round(t * 1000)}.wav"));
     }
 
     public override void _ExitTree()

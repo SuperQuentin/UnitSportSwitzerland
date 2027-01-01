@@ -19,6 +19,16 @@ public class EnergyFlowTests
     }
 
     [Fact]
+    public void TheGridLineRunsOutWhileTheSurplusIsSold()
+    {
+        Assert.Equal((0.5f, false), EnergyFlow.GridFlow(State(grid: 0.5f)));
+        Assert.Equal((1f, true), EnergyFlow.GridFlow(State() with { ToGrid = 1f }));
+        Assert.Equal((0f, false), EnergyFlow.GridFlow(State()));
+        // selling is not a source of the house
+        Assert.Equal(PowerSource.None, EnergyFlow.HouseSource(State() with { ToGrid = 1f }));
+    }
+
+    [Fact]
     public void BeadsDependOnTheTimeAlone()
     {
         Assert.Equal(EnergyFlow.BeadPhase(12.34), EnergyFlow.BeadPhase(12.34));

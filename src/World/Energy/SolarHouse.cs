@@ -38,6 +38,7 @@ public sealed partial class SolarHouse : Node3D
     private readonly Color[] _colour = new Color[4];
     private readonly List<StandardMaterial3D> _cells = new();
     private Node3D _battery = null!;
+    private readonly List<Node3D> _batteryCables = new();
     private StandardMaterial3D _shade = null!, _screen = null!;
     private OmniLight3D _lamp = null!;
     private float _lights = -1f, _sun = -1f;
@@ -62,7 +63,8 @@ public sealed partial class SolarHouse : Node3D
         Flow(Line.Solar, state.Solar, EnergyFlow.Amber, phase);
         Flow(Line.Battery, charging ? state.ToBattery : state.FromBattery, charging ? EnergyFlow.Amber : EnergyFlow.Green, charging ? phase : -phase);
         Flow(Line.House, source == PowerSource.None ? 0f : state.House, EnergyFlow.ColourOf(source), phase);
-        Flow(Line.Grid, state.Grid, EnergyFlow.GridBlue, phase);
+        var (grid, export) = EnergyFlow.GridFlow(state);
+        Flow(Line.Grid, grid, export ? EnergyFlow.Amber : EnergyFlow.GridBlue, export ? -phase : phase);
         SolarMeshes.SetCharge(_battery, state.Charge);
 
         float lights = Mathf.Clamp(state.Lights, 0f, 1f);
@@ -82,6 +84,20 @@ public sealed partial class SolarHouse : Node3D
             foreach (var m in _cells) m.Emission = sheen with { A = 1f };
         }
     }
+
+    /// <summary>The home battery and its cable: 0 hides them (a home without one), 1 is in place (between, its size as it pops in).</summary>
+    public void SetBattery(float size)
+    {
+        _battery.Visible = size > 0f;
+        if (size > 0f) _battery.Scale = Vector3.One * (BatteryScale * size);
+        foreach (var cable in _batteryCables) cable.Visible = size > 0f;
+    }
+
+    /// <summary>Where the battery's top front is, in the house.</summary>
+    public static readonly Vector3 BatteryAt = new(-0.235f, Ground, Back + 0.25f * BatteryScale * 0.5f);
+
+    /// <summary>The battery's scale in the house.</summary>
+    public const float BatterySize = BatteryScale;
 
     private void Flow(Line line, float strength, Color colour, float phase)
     {
@@ -218,7 +234,7 @@ public sealed partial class SolarHouse : Node3D
             AddChild(device);
         }
         _battery = SolarMeshes.Battery(0f, Layer / BatteryScale);
-        Place(_battery, BatteryScale, -0.235f, Ground, 0.25f);
+        Place(_battery, BatteryScale, BatteryAt.X, Ground, 0.25f);
         Place(SolarMeshes.Inverter(Layer / InverterScale), InverterScale, -0.04f, 0.06f, 0.2f);
         Place(SolarMeshes.Meter(Layer / MeterScale), MeterScale, 0.18f, 0.07f, 0.1f);
     }
@@ -261,7 +277,7 @@ public sealed partial class SolarHouse : Node3D
     private float Cable(Line line, float from, params Vector3[] way)
     {
         var mesh = Tube(way, from, out float end);
-        AddChild(new MeshInstance3D
+        var cable = new MeshInstance3D
         {
             Name = $"Cable{line}",
             Mesh = mesh,
@@ -269,7 +285,9 @@ public sealed partial class SolarHouse : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             // the beads swell past the mesh's box
             ExtraCullMargin = 0.02f,
-        });
+        };
+        AddChild(cable);
+        if (line == Line.Battery) _batteryCables.Add(cable);
         return end;
     }
 

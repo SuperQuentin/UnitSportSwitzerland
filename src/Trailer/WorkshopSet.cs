@@ -166,7 +166,7 @@ public static class WorkshopSet
     };
 
     /// <summary>A piece of the interiors' furniture on its own, its back to −Z, lit as the set is (the rooms' shader reads its own lamps).</summary>
-    private static MeshInstance3D Furniture(FurnitureType type, Vector3 foot, float w, float d, float h, int look = 0)
+    internal static MeshInstance3D Furniture(FurnitureType type, Vector3 foot, float w, float d, float h, int look = 0)
     {
         var layout = new InteriorLayout { StoreyHeight = 3f };
         layout.Furniture.Add(new FurniturePlan { Type = type, W = w, D = d, H = h, Look = look });

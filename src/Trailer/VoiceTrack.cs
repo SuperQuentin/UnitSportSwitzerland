@@ -20,7 +20,9 @@ public sealed class VoiceTrack
 
     private readonly Dictionary<string, VoiceClip> _clips;
 
-    private VoiceTrack(Dictionary<string, VoiceClip> clips) => _clips = clips;
+    private VoiceTrack(string dir, Dictionary<string, VoiceClip> clips) => (Dir, _clips) = (dir, clips);
+
+    public string Dir { get; }
 
     public static VoiceTrack Load(string dir)
     {
@@ -33,7 +35,7 @@ public sealed class VoiceTrack
             if (System.IO.File.Exists(clip))
                 clips[l.Text] = new(clip, l.Seconds, l.Speech.Select(s => (s[0], s[1])).ToList());
         }
-        return new(clips);
+        return new(dir, clips);
     }
 
     public VoiceClip? Find(string text) => _clips.GetValueOrDefault(text);
