@@ -17,6 +17,8 @@ public static class Icons
     public static Texture2D Refresh => Get("refresh", 18, Arc(9, 9, 6, 40, 320).Concat(new[] { (13.6f, 5.1f, 14.5f, 1.8f), (13.6f, 5.1f, 10.5f, 5.0f) }).ToArray());
     public static Texture2D Close => Get("close", 18, new[] { (4f, 4f, 14f, 14f), (14f, 4f, 4f, 14f) });
     public static Texture2D Play => GetFilled("play", 18, new[] { new Vector2(5, 3), new Vector2(15, 9), new Vector2(5, 15) });
+    public static Texture2D Stop => GetFilled("stop", 18, new[] { new Vector2(4, 4), new Vector2(14, 4), new Vector2(14, 14), new Vector2(4, 14) });
+    public static Texture2D Search => Get("search", 18, Arc(7.5f, 7.5f, 5f, 0, 360).Concat(new[] { (11f, 11f, 15.5f, 15.5f) }).ToArray());
     public static Texture2D StarFilled => GetFilled("star_on", 18, StarPoints());
     public static Texture2D Star => Get("star_off", 18, Loop(StarPoints()));
     public static Texture2D Network => Get("net", 18, new[] { (9f, 3f, 9f, 8f), (4f, 8f, 14f, 8f), (4f, 8f, 4f, 11f), (14f, 8f, 14f, 11f), (2f, 11f, 6f, 11f), (2f, 11f, 2f, 15f), (2f, 15f, 6f, 15f), (6f, 15f, 6f, 11f), (12f, 11f, 16f, 11f), (12f, 11f, 12f, 15f), (12f, 15f, 16f, 15f), (16f, 15f, 16f, 11f) });

@@ -2842,7 +2842,14 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 
 ## Song badges on the radio list ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
 
-- [ ] On a server with read and tracked songs, open the radio library on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
+- [ ] On a server with read and tracked songs, open the radio panel on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
+
+## Radio side panel ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
+
+- [ ] On a phone (and `--mobile`), open a radio → the panel is inside the safe area, the whole of it scrolls if it is too short, every button is easy to hit, the list scrolls with a finger
+- [ ] On a pad: open a radio → focus on Play / Stop; D-pad reaches every control and row and back, Y goes to the search, B closes, also with + Song open
+- [ ] In VR: open a radio → the panel is readable and every button and row can be pointed at
+- [ ] In a car, at the wheel and riding along, with a station and a song → check what the panel hides (speed, map) while you drive; a passenger sees "Only the driver changes the music." and can still add a song
 
 ## Terminals: gates a storey over the apron ([#3177](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3177), PR [#3185](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3185))
 
