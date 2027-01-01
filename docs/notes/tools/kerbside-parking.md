@@ -85,9 +85,10 @@ A kerbside bay given to bicycles: racks across it, bikes parked, no car.
   (`KerbBaysLast`) is unchanged: a corral is a kerbside bay in its place.
 - **Paint** (SSV Art. 79 al. 4a: the "Fahrrad" symbol 5.31 reserves a field for bicycles; al. 5: such fields may be yellow,
   fedlex SR 741.21):
-  - the bay's own white or blue lines stay;
-  - a yellow outline `CorralInset` (0.15 m) inside them, a closed `YellowSolid` polyline: not triangles, which `CutKerbBays`
-    would take for a zebra;
+  - a yellow outline on the bay's own lines, a closed `YellowSolid` polyline: not triangles, which `CutKerbBays` would take
+    for a zebra. The zone's lines (white, blue, private yellow) stop at it: the run's lane-edge line ends at the corral and
+    neither divider of the corral is drawn in the zone's colour (#3243; before, a blue line and a yellow one 15 cm inside
+    stood side by side). Corrals stand only at a run's ends, so the edge line is shortened, never cut;
   - the yellow `BikeSymbol` in the middle, along the bay's long side.
 - **Runtime** (`src/Terrain/BikeCorrals.cs`, called by `StreetClutterPlan.Plan` after the sidewalk clutter): two of S6's
   `BikeRack`s (1-3 bikes each, hashed) are placed along the bay. A parallel bay's bikes stand across it, front wheel toward the

@@ -180,12 +180,74 @@ allows 0.6 m. A plain side door still reads as locked then; a shop's or a venue'
 - **`Recess`**: the room's wall comes in to the door, a recess square to it, 0.25 m wider than the doorway each side. The
   doorway stands at the door, else up to 1.5 m beside it along the facade (past another doorway, clear of a corner).
   The room becomes a shaped room (#1290). Only into a shop or a guest room, with `ShopDepthMin` left behind the door.
-- **else the nearest wall** within 6 m facing within 60° of the door, by `FitDoorway`'s own rules.
+- **else the nearest wall** within 7.5 m, a shop unit's depth (6 m until #3024), facing within 60° of the door, by `FitDoorway`'s own rules.
 - Both undo themselves when the plan validates worse. Six tiles: 44 to 0 without a doorway (41 recesses, 3 on a wall), no
   doorway crossing another opening, the same 5 invalid plans as before.
 - `--shopfrontsurvey ... --reasons --rooms` now FAILs on a shop's door with no doorway or a doorway crossing another
   opening, says why the planner refused one, and counts doorways outside the roof's outline (609 older ones are: their
-  rooms reach past it; none made here is).
+  rooms reach past it; one more since #3024, 2501_1117 #145's, 6.7 m in front of a door on a facade that steps back).
+
+## Whole city blocks: shops on all four sides (#3024)
+
+Rue des Eaux-Vives' two plain blocks (tile 2501_1117: EGID 1013562 and 295097771) are whole blocks drawn as one solid. The street
+looked at their end walls, and shops were planned along two opposite sides only.
+
+- **End shops** (`EndStrips`, `EndShops`, `Footprint.StreetLeft/StreetRight`): an end of the plan on a street gets shops up to 9 m deep
+  (`EndDepth`) along its whole wall. The flats keep the rest where at least 5 m is left (`EndRest`); a narrower end is all shops. An end
+  with a garage ramp gets none: the plan keeps the ramp's column solid behind it.
+- **Corridor wings** (`StripShops`, `StreetStrip`): a wing with flats either side of a corridor has shops on the side a street faces.
+- **Long plans** (`BuildingFootprint.SideMax`, `BlockMaxSide`): an Apartment or Other building of 3 storeys or more is planned whole up to
+  200 m, was 120 m. The rest of a longer block had no units.
+- **Tall houses with mapped shops** (`HoldsShops`): a House or Commercial building in a town, of 3 storeys and 200 m2 or more, holding a mapped
+  shop and at least two shops and dining venues together, gets shop units. It had its main door's front only.
+- **Street wings** (`PlanOutline.StreetWings`, `InteriorGenerator.StreetWings`): a building's plan took its four biggest wings, so the
+  10 x 42 m of the yellow block on Rue des Eaux-Vives itself were planned as nothing. A block with shops is planned first with the
+  smaller wings standing on its streets too (up to 7), then as before if that plan does not hold. Two wings may join by a 0.9 m door
+  where they share too little wall for a wider arch.
+- **The street first** (`OffStreet`): a unit running through to a courtyard shows its shop window on the street.
+- `--one-side-shops` turns off only these rules, the before half of a picture pair; `--plain-units` turns them off with #2715's. Client and
+  server need the same.
+- `--flatcheck` plans three city blocks with a street on all four sides (pictures `test_output/flats/city_*.svg`).
+- Measured Dec 27 2026, six Geneva tiles, `--one-side-shops` -> on: unit fronts 3,298 -> 4,893, offices 553 -> 971, mapped shops shown
+  835 -> 968 of 1,217, glass 23.9 -> 33.9 % of the town street front, invalid plans 7 -> 1, doors without a doorway 0 and 0.
+- Cost: doors of tile 2501_1117 1,703 ms before #2715, 2,109 ms now (+24 %; +11 % before the street wings), one run on a busy PC.
+- **Mapped shops still without a front, 249**: mostly more shops than the building has fronts (courtyards, malls and upper floors among them),
+  over 15 m inside the walls, cinemas and public buildings, or no street.
+- `TownWorks.Renders` (#3041) is not asked here: its answer depends on addresses and cover noted while a tile loads, so a server and a
+  client could give a block different doors.
+- Left for later: about 8.5 km of wall in blocks whose main door is too far from the planned wings ("no street door on a wing").
+- Plan version 52.
+
+## The count on the leaves (#3216)
+
+The counts above were made on the flat LV95 tiles. The game plans its doors on the cube leaves, where a building can have other storeys, another
+main door or another roll of the dice. **The leaf count decides**; the flat one only shows what a difference comes from.
+
+- `--shopfrontsurvey,<out> --reasons --leaves <dir> [--tiles E_N,...] [--rooms]`: the same count on the leaves lying over those tiles, for the
+  buildings standing in the tiles. With `--rooms` it also counts every building's own doors (main, shop, office, venue, plain unit) with no doorway.
+- With `--leaves`, instead of the count:
+  - `--pairs` sets each LV95 building beside its leaf's (same EGID, nearest centre): storeys, floor, plan box, doors, the main door against
+    the register's entrances. Once with the leaf's own seeds, once with the LV95 building's, once with its settlement classes too: a difference that
+    goes was the seeds' or the classes', one that stays is the ground's or the data's. `--pair E_N_I` lists one building's doors.
+  - `--plan <keys>` prints a building's plan with and without its venues; `--plandiff` counts the plans the dining rules of #3236 change.
+  - `--awnings` counts awnings with a lamp, a sign, a trunk or a poster column through them, as planned and as drawn, and FAILs on one drawn through a post (#3372).
+- Measured Dec 28 2026 on leaves with the build's settlement classes, before the third dining rule of #3236 on seven of the eleven tiles:
+
+| Tiles | Unit fronts | Offices | Mapped shops shown | Glass, of town street front |
+|---|---|---|---|---|
+| Geneva, the six | 4,842 | 927 | 976 of 1,215 | 33.4 % |
+| Lausanne centre, 2537_1152 and 2538_1152 | 1,516 | 247 | 399 of 602 | 22.8 % |
+| Renens, 2534_1153 and 2534_1154 | 418 | 82 | 74 of 83 | 22.7 % |
+| Nyon, 2507_1137 | 446 | 51 | 165 of 232 | 26.3 % |
+
+- Two of them again on Dec 29, with main and all of #3236 in: Pâquis (2499_1118) 1,066 fronts, before 1,077, with the same 248 of 303 mapped shops and
+  36.3 % glass; Nyon the same in every figure. No shop, office or main door of either without a doorway; one venue door in Nyon (of 62, #3268).
+- The flat map had 4,893 fronts, 968 of 1,217 mapped shops and 33.9 % glass in Geneva: nearly the same in sum, different house by house.
+- **Doors with no doorway**, door warden off: 0 of 5,841 shop doors, 0 of 1,381 office doors.
+- **Fewer storeys on the leaf is right**: Pâquis has 69 fronts fewer, 43 of them by storeys. The flat tiles' address files carry no building
+  class, so the flat map takes big city blocks for housing estates and cuts them into more, lower storeys.
+- **Works stay works**: five mapped shops in Carouge stand in works and show nowhere. On the flat map three of those buildings passed for blocks of flats.
+- Main doors that stand elsewhere on the leaf: #3267.
 
 ## Checks
 
@@ -206,7 +268,7 @@ allows 0.6 m. A plain side door still reads as locked then; a shop's or a venue'
 
 - The interior behind a main-door front is the building's own plan (a shop's room, or a house's hall); the units' rooms are
   the planner's shop units. See-through glass is #1321.
-- Awnings and goods have no collision (thin, by the wall).
+- Awnings and goods have no collision (thin, by the wall). An awning gives way to a post (`AwningRoom`, #3372, `terraces`); a neighbour leaf's posts at a leaf's edge are not seen.
 - No fallback Beiz: villages' restaurants come from OSM (18,642 mapped), as venues.
 - Older, not S7: on sloped streets (Lausanne centre, La Tzoumaz) the pavement runs above a building's base and the ground
   floor sinks in a dark band, with or without shops (`tests/TO-TEST-BY-HUMAN.md`).

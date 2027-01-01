@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using UnitSport.Audio.Cd.Motion;
 
@@ -19,6 +20,29 @@ public sealed record NewSong(string Source, bool ToSet, bool Track, string[] Vid
 
     public bool IsUpload => Source == Upload;
 
+    /// <summary>
+    /// Free memory needed to track while a new CD's singer is still being separated, bytes: each takes gigabytes, and a 16 GB server with
+    /// about 10 GB available has run both at once.
+    /// </summary>
+    public const long TrackBesideSeparation = 8L << 30;
+
+    /// <summary>Whether a waiting video is tracked now; <paramref name="free"/> null: unknown.</summary>
+    public static bool TrackNow(bool tracking, bool analysing, long? free) => !tracking && (!analysing || free >= TrackBesideSeparation);
+
+    /// <summary>What who asked is told when it is not: a line of the tracker's (<see cref="BurnProgress"/>).</summary>
+    public static string TrackWaits(bool tracking) => tracking
+        ? "Tracking waits: another video is being tracked first."
+        : "Tracking waits: a CD's singer is being separated, and there is not the memory for both.";
+
+    /// <summary>Linux's <c>MemAvailable</c> of <c>/proc/meminfo</c>, bytes; null when it is not there.</summary>
+    public static long? MemAvailable(IEnumerable<string> meminfo)
+    {
+        foreach (string line in meminfo)
+            if (line.StartsWith("MemAvailable:", StringComparison.Ordinal))
+                return long.TryParse(line.AsSpan(13).Trim().TrimEnd("kB").Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long kb) ? kb * 1024 : null;
+        return null;
+    }
+
     /// <summary>What the tracker is given.</summary>
     public string[] Inputs => Videos.Length > 0 ? Videos : new[] { Source };
 
@@ -37,10 +61,10 @@ public sealed record NewSong(string Source, bool ToSet, bool Track, string[] Vid
         {
             if (!track && w.Equals("set", StringComparison.OrdinalIgnoreCase)) set = true;
             else if (!track && w.Equals("track", StringComparison.OrdinalIgnoreCase)) track = true;
-            else if (track) videos.Add(w);
+            else if (track) videos.Add(SongLink.Expand(w));
             else { error = $"'{w}' is not understood. {Usage}"; return false; }
         }
-        string source = words[0].Equals(Upload, StringComparison.OrdinalIgnoreCase) ? Upload : words[0];
+        string source = words[0].Equals(Upload, StringComparison.OrdinalIgnoreCase) ? Upload : SongLink.Expand(words[0]);
         song = new NewSong(source, set, track, videos.ToArray());
         error = song.Fault(isFile) ?? "";
         return error.Length == 0;

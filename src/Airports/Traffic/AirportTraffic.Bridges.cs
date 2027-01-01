@@ -24,6 +24,8 @@ public sealed partial class AirportTraffic
 
     /// <summary>How long the bridge of a stand takes to an aircraft's door, s; null without one (<see cref="SiteBridges.Seconds"/>).</summary>
     public Func<string, AirFrame, float?>? BridgeTime { get; init; }
+    /// <summary>Whether stairs have room at the front door where that is null (<see cref="SiteBridges.RoomForStairs"/>).</summary>
+    public Func<string, AirFrame, bool>? StairsRoom { get; init; }
     /// <summary>The stands whose bridge has somebody in the doorway to the aircraft now.</summary>
     public IReadOnlySet<string> InDoorway { get; set; } = new HashSet<string>();
     /// <summary>Where the bridges stand (<see cref="SiteBridges.Posts"/>): who goes past something on a taxiway keeps clear of them.</summary>
@@ -65,7 +67,11 @@ public sealed partial class AirportTraffic
         {
             if (a.Phase != TrafficPhase.Parked) continue;
             a.BridgeTakes ??= BridgeTime(a.Stand.Id, a.Frame) ?? -1;
-            if (a.BridgeTakes is not (> 0 and var takes)) continue;
+            if (a.BridgeTakes is not (> 0 and var takes))
+            {
+                a.FrontStairs ??= StairsRoom?.Invoke(a.Stand.Id, a.Frame) ?? true;
+                continue;
+            }
             double now = Seconds(Now);
             var leaves = a.Departure is { } d ? d.Blocks > a.Earliest ? d.Blocks : a.Earliest : DateTime.MaxValue;
             double left = (leaves - Now).TotalSeconds, back = takes + BridgeBefore;

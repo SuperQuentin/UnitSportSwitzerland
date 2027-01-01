@@ -6,7 +6,7 @@ Fixed street-level spots, shot after every street-life phase so that one look ca
 ## Rerun
 
 `tools/streetlook.sh <out_dir> [spot ...]` shoots the 19 spots (Servette and Eaux-Vives, two shop streets, since #2715):
-- Cartoon, 2027-07-15 at 11:00 and 21:30, occasion none, clear weather, `--rings 3`;
+- Cartoon, 2027-07-15, occasion none, clear weather, `--rings 3`; day at 11:00 on the fixed day (compares with the earlier rounds), night in its own launch on `--sun real` at 23:00, and dusk at 21:45 for Pâquis and Saillon (`DUSK`);
 - eye height 1.7 m, plus 4.5 m (a first floor) at three spots;
 - the player settings: 120 walkers, 35 cars, detail high, full render scale, FXAA. The guard's test profile turns
   walkers off and the detail down, so it is overridden; `PLAYER=...` replaces it.
@@ -102,7 +102,7 @@ Guarda and Trub are not on D:. They were built on E: for the round, with `MapSet
 
 MapSetup gave them no buildings at first: `--buildings` points at the old `mapsetup_selection.gpkg` from October, which doesn't cover them. The fix was a second `--features-only` pass with `--buildings-gdb <sheet zip>` per new sheet.
 
-**Dusk needs `--sun real`.** Screenshot runs (`--shot`, `--shot-queue`) default to the fixed sun, which sets at 18:00 (`SunPath.DefaultModel`). A 21:15 shot is then deep night. The real sun gives the July sunset, which reads right. The table's 21:30 "night" is fine either way.
+**Night and dusk need `--sun real`.** Screenshot runs (`--shot`, `--shot-queue`) default to the fixed sun, which sets at 18:00 (`SunPath.DefaultModel`): its 21:30 is deep night, not a July evening (rounds before r7 took that for the real evening). The real sun at Geneva on 15 July: +2.7° at 21:00, −1.7° at 21:30, −3.8° at 21:45, −5.9° at 22:00, −13° at 23:00. Never compare a fixed-sun night with a real-sun one.
 
 Top gaps, villages first. S22 colours, S23 plot edges and S24 signs were already in flight and are left out.
 
@@ -239,3 +239,35 @@ fixture, and fails for a leaf without the section.
 `FacadeColours` rendered only homes, shops and public buildings. #3036's `TownWorks` renders such a block in a town row
 or among homes. The long yellow block on the left (1013562) already had its yellow, interwar dress and sills; they do not
 read at 100 m.
+
+## Round 7, Dec 27-28 2026: the staged rebuild (S3), then main
+
+Shots:
+- `E:/UnitSportSwitzerland/streetlook/r7-staged-548907723/`: the six spots that were the swap's picture check, on S3's staged leaves;
+- `r7-staged-2eaa7da10/`: the other spots on the same leaves, nights on the real sun;
+- `r7-main-25b6dd568/`: Chamoson, Isérables and Ovronnaz again on main, after #3317 and #3247.
+
+New spots in `streetlook-r7.sh`: works-eauxvives, mermillod (Cardinal-Mermillod 36-40), five lit junctions (`lights-*`),
+Isérables, the real Ovronnaz (Route des Bains; the old "ovronnaz" spots are La Tzoumaz), La Tzoumaz and Versoix.
+
+| Spot | What's wrong | Owner | State |
+|---|---|---|---|
+| gy | Two purple 0.5 m cubes floating beside a house and a tree crown. | The Cartoon fruit tree's plums. | fixed, #3233 |
+| iserables, new-nendaz | White dots and discs in the day sky. | `ThermalCues`, the glider's rising-air specks, shown to everyone. | fixed, #3247 (pilots only); gone on main |
+| ge-paquis (night) | The office block is a wall of light: every window lit, one colour. | Night windows by use. | #3288 |
+| ge-paquis (night) | A lamp's light pool on the road with no lamp in view. | S1 street lights (as in round 1). | open |
+| nyon-grandrue | The corner shop's lit windows stand behind a bare green slope that reaches the sill: no pavement before the shop. A dark grass patch in the square in front. | S2 paving. | S2's list |
+| epesses-place | Both sidewalks end in mid-air, 20 cm slabs over grass where the slope falls away. The lane meets the facade on grass. A roof seam stands up between two roofs of one house. | S1 slope bases, S2 paving; S3 joints. | open |
+| iserables | The valley-side sidewalk runs along the drop with no wall or railing under its edge. | S2 low walls. | S2's list |
+| new-nendaz | The right sidewalk ends square into grass where the street widens. | S2 paving. | open |
+| coppet-wall | A raised 15 cm slab before a garage door, square to the facade, not to the street. | F door steps. | open |
+| chamoson | The tall stone house on the right still shows broad bare-stone patches through its plaster on main (with #3317). A low wall stands loose on the grass beside the pavement. | Plaster; S2 low walls. | open |
+| saillon-bourg | One far house with bare stone through its plaster, about 1 in 12 houses in view (under the 1-in-8 line). | Plaster. | kept |
+| ~~works-eauxvives~~ | ~~The junction cap a lighter grey triangle than the street; a corner sidewalk's raised end face over the road.~~ | | struck |
+| lights-acacias, lights-2500530, lights-2499087 | No head facing the approach in view. | #3395: 13 such approaches counted; 4 now take a mast arm, the 9 others have a [WARN] line (#3415). | #3395 |
+| lights-acacias, lights-2538291 | The red cycle band runs mid-carriageway, and crosses the yellow zebra, with bike dashes over the yellow lines. | S3 crossing bands. | open |
+| lights-2500347 | Loose white paint shards (a wedge, stop-line pieces) by the tram pole. | RoadGen paint on a tram junction. | open |
+
+Clean: carouge (shop doors and awnings; one walker's bucket-shaped hat), mermillod, new-servette, paquis-bays,
+saillon-bourg, new-stcergue, new-genolier, ovronnaz (no yellow streak), versoix. Nights on the real sun read right: 23:00
+is night with stars and lit windows, Saillon at 21:45 is blue-grey dusk, Pâquis at 21:45 has a violet sky.

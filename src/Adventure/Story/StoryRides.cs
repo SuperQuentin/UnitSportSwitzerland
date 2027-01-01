@@ -14,7 +14,8 @@ public static class StoryRides
     /// <param name="peerBody">The body of another player by its peer id (the driver a passenger rides with), or null.</param>
     public static string? Of(FootPlayer body, Func<long, FootPlayer?> peerBody)
     {
-        if (body.LiftLine != 0) return "cablecar/" + body.LiftLine.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        int line = body.LiftLine != 0 ? body.LiftLine : World.Ropeways.CabinHost.Parse(body.DeckOn)?.Line ?? 0;   // on its chair, or stood in its cabin (#2341)
+        if (line != 0) return "cablecar/" + line.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var kind = body.Ride;
         if (kind == RideKind.OnFoot && body.RidingWith != 0 && peerBody(body.RidingWith) is { } driver) kind = driver.Ride;
         if (kind == RideKind.OnFoot && body.DeckOn.Length > 0)
@@ -37,6 +38,7 @@ public static class StoryRides
                 HeavyClass.CityBus or HeavyClass.ArticulatedBus or HeavyClass.Coach => "bus",
                 HeavyClass.FarmTractor or HeavyClass.Combine => "tractor",
                 HeavyClass.Pickup => "car",
+                HeavyClass.Airfield when kind == HeavyCatalog.FollowMeCar => "car",
                 _ => "truck",
             }) + "/" + heavy.Label;
         if (MotorbikeCatalog.For(kind) != null) return "moto/" + name;

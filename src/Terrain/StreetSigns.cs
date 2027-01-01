@@ -55,6 +55,12 @@ public static class StreetSignBuilder
     private static readonly Color Black = new Color(0.08f, 0.08f, 0.09f).SrgbToLinear() with { A = 0f };
     private static readonly Color Grey = new Color(0.55f, 0.56f, 0.57f).SrgbToLinear() with { A = 0f };
 
+    /// <summary>A door as the signs' plan sees it; an estate entrance has its number over its bells (#3145).</summary>
+    public static SignDoor DoorOf(Interiors.DoorSpot d) => new(d.Index, d.Position, d.Outward, d.Width, d.Height, d.Slot == 0, d.Vehicle)
+    {
+        NumberAt = d.Entrance is { } shape ? EstateEntrance.NumberAt(shape) : null,
+    };
+
     /// <summary>
     /// The plates, numbers and signs of one tile as two meshes a <see cref="ShopDress.CellM"/> cell (the plates and posts,
     /// the letters), so each cell is culled by its own distance: a visibility range is measured to a mesh's middle, and one
@@ -501,7 +507,7 @@ public partial class StreetSigns : Node
         int generation = _generation[node.GetInstanceId()] = _generation.GetValueOrDefault(node.GetInstanceId()) + 1;
         if (_ground.Content is not { } source) return;
         var id = _ground.ContentName(tile);
-        var signDoors = doors.Select(d => new SignDoor(d.Index, d.Position, d.Outward, d.Width, d.Height, d.Slot == 0, d.Vehicle)).ToArray();
+        var signDoors = doors.Select(StreetSignBuilder.DoorOf).ToArray();
         _ = PlanAsync(source, id, node, signDoors, generation);
     }
 

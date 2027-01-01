@@ -1,6 +1,7 @@
 using Godot;
 using UnitSport.Interiors;
 using UnitSport.Terrain.Format;
+using UnitSport.Terrain.Format.Airports;
 
 namespace UnitSport.Airports.Terminal;
 
@@ -34,7 +35,7 @@ public static class TerminalGround
 
     private static void Changed(TerminalPlace p)
     {
-        if (p.Street != null) _moved = new Moved(_moved.Times + 1, [.. _moved.Leaves, .. Leaves(p, 14)]);
+        if (p.Street != null || p.Site.Landside.Forecourts.Count > 0 || p.Site.Landside.Lots.Count > 0) _moved = new Moved(_moved.Times + 1, [.. _moved.Leaves, .. Leaves(p, 14)]);
     }
 
     /// <summary>The terminals the ground is laid for.</summary>
@@ -65,12 +66,26 @@ public static class TerminalGround
     /// <summary>Another world has other airports.</summary>
     public static void Clear() => _places = [];
 
-    /// <summary>The leaves a terminal's ground reaches.</summary>
+    /// <summary>
+    /// The leaves that change as a terminal's ground comes or goes: those it reaches, and with the first of an airport's terminals to
+    /// come and the last to go those of its open car parks (#3266), which are laid while any of them stands.
+    /// </summary>
     public static HashSet<CubeKey> Leaves(TerminalPlace p, int leafLevel)
+    {
+        var leaves = Reached(p, leafLevel);
+        if (Array.Find(_places, o => o.Site == p.Site) is not { } first || first == p) leaves.UnionWith(OpenParks.Leaves(p.Site, leafLevel));
+        return leaves;
+    }
+
+    /// <summary>The leaves a terminal's ground reaches.</summary>
+    private static HashSet<CubeKey> Reached(TerminalPlace p, int leafLevel)
     {
         var leaves = new HashSet<CubeKey>();
         var (lo, hi) = (p.Outline.Min - new Vector2(Blend, Blend), p.Outline.Max + new Vector2(Blend, Blend));
         if (p.Street is { } street) (lo, hi) = (lo.Min(street.Min), hi.Max(street.Max));
+        // a covered forecourt before it (#3192)
+        foreach (var q in p.Site.Landside.Forecourts.SelectMany(c => c.Decks.SelectMany(d => d.Outer).Append(c.At)))
+            if (p.In(q) is var at && at.Length() < p.Radius + 400) (lo, hi) = (lo.Min(at - new Vector2(Blend, Blend)), hi.Max(at + new Vector2(Blend, Blend)));
         int nx = (int)MathF.Ceiling((hi.X - lo.X) / 60), nz = (int)MathF.Ceiling((hi.Y - lo.Y) / 60);
         for (int j = 0; j <= nz; j++)
             for (int i = 0; i <= nx; i++)
@@ -137,7 +152,7 @@ public static class TerminalGround
         if (leaf.Heights is { } ground)
         {
             if (!cap && leaf.Cover is { } cover && Pave(ground, cover, p, into) is { } paved) leaf.Cover = paved;
-            if (!cap && leaf.Cover is { } spotted && Leaves(p, leaf.Key.Level).Contains(leaf.Key) && Whole(ground, spotted, p, into) is { } whole) leaf.Cover = whole;
+            if (!cap && leaf.Cover is { } spotted && Reached(p, leaf.Key.Level).Contains(leaf.Key) && Whole(ground, spotted, p, into) is { } whole) leaf.Cover = whole;
             if (Level(leaf, ground, p, into, cap) is { } level) leaf.Heights = level;
         }
         if (cap) return;
@@ -185,7 +200,7 @@ public static class TerminalGround
         var kept = new List<float>();
         for (int i = 0; i < n; i++) if (!drop[i]) kept.AddRange(t.AsSpan(i * 9, 9));
         if (tower.Contains(true)) Down(t, tower, kept);
-        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept], Shaft = whole && tower.Contains(true) };
+        return new Building { Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, FloorLift = b.FloorLift, Triangles = [.. kept], Shaft = whole && tower.Contains(true), Dwellings = b.Dwellings };
 
         static bool Round(Region o, Vector2 p) => o.Contains(p) || o.EdgeDistance(p) < TowerSkin;
     }

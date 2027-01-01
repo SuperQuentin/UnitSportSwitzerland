@@ -107,7 +107,7 @@ public partial class ConcertService : Node
     public override void _ExitTree()
     {
         Input?.Dispose();
-        if (_cds != null) _cds.TrackSaid -= TrackSaid;
+        if (_cds != null) Unfollow(_cds);
         ConcertMvrTool.Xchange(new[] { "off" }, null);
         if (Instance == this) Instance = null;
     }
@@ -281,7 +281,7 @@ public partial class ConcertService : Node
                     ? $"{name}: set {h.Seed} ({ConcertPlanner.Plan(StadiumCatalog.All[stadium], h.Seed).Artist}), operator {h.Operator}"
                     : $"{name}: tonight's show; '/concert host [seed]' takes it";
             default:
-                return "/concert join | host [seed] | release | status | song [list | library | next | prev | <n | title> | seek | up | down | add | remove | shuffle | stop | play | pa | auto] | track <link...>|off; on your own game: /concert input artnet|sacn|osc on|off, /concert patch";
+                return "/concert join | host [seed] | release | status | song [list | library | next | prev | <n | title> | seek | up | down | after | add | remove | shuffle | stop | play | pa | auto] | track [song] <link...> | track off|stop [song]; on your own game: /concert input artnet|sacn|osc on|off, /concert patch";
         }
     }
 
@@ -350,6 +350,7 @@ public partial class ConcertService : Node
         foreach (var (stadium, h) in _hosted)
             if (h.ScreenFx != ScreenFx.PickAuto) RpcId(peer, MethodName.Fired, stadium, ScreenFxCue + h.ScreenFx, ClockSync.ServerNow % 86400.0);
         SendSongsTo(peer);
+        SendTracks(peer);
         foreach (var ((stadium, cam), op) in _crew) RpcId(peer, MethodName.Operated, stadium, cam, op);
     }
 
@@ -690,6 +691,7 @@ public partial class ConcertService : Node
     {
         ConcertMvrTool.Pump();
         PumpNewSongs();
+        if (_server || !Online) PublishTracks();
         if (_server || Input == null) return;
         int stadium = LocalStadium();
         double now = RealClock.Now;

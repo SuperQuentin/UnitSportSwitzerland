@@ -9,7 +9,8 @@ namespace UnitSport.Concert;
 
 /// <summary>
 /// <c>/concert song new</c> (#3000, the desk's "New song"): a song nobody has burnt yet goes into the server's library, then into the set and
-/// to the video tracker when asked. What is asked for waits here, on the server, and one burn and one video run at a time.
+/// to the video tracker when asked. What is asked for waits here, on the server, and one burn and one video run at a time. A <c>/concert track</c>
+/// of a song already there (#3126) waits in the same line.
 /// The library burns (<see cref="CdLibrary.TryBurn"/>) and tracks (<see cref="CdLibrary.TryTrack"/>); this only keeps the order.
 /// </summary>
 public partial class ConcertService
@@ -26,8 +27,10 @@ public partial class ConcertService
         public required bool Admin;
         public required NewSong Ask;
         public double Since;
-        public bool Burning;
+        public bool Burning, SaidWaiting;
         public CdInfo? Cd;
+        /// <summary>Its videos may be files of this machine (the offline game's, the server console's).</summary>
+        public bool Local;
     }
 
     private readonly List<Waiting> _newSongs = new();
@@ -59,14 +62,9 @@ public partial class ConcertService
             ask = ask with { Track = false };
             untracked = $" It will not be tracked: {missing}";
         }
-        if (_burns != cds)
-        {
-            if (_burns != null) _burns.Burnt -= NewSongBurnt;
-            (_burns = cds).Burnt += NewSongBurnt;
-        }
-        FollowTracker(cds);
+        Follow(cds);
         int before = _newSongs.Count(w => w.Cd == null);
-        _newSongs.Add(new Waiting { Peer = peer, Stadium = stadium, Admin = admin, Ask = ask, Since = RealClock.Now });
+        _newSongs.Add(new Waiting { Peer = peer, Stadium = stadium, Admin = admin, Ask = ask, Since = RealClock.Now, Local = here });
         _pumpedAt = double.NegativeInfinity;
         string then = (ask.ToSet, ask.Track) switch
         {
@@ -79,12 +77,23 @@ public partial class ConcertService
         return $"New song: into the server's library{then}{wait}.{untracked}";
     }
 
+    /// <summary>Server (and offline): hears the library's burns and its tracker.</summary>
+    private void Follow(CdLibrary cds)
+    {
+        if (_burns != cds)
+        {
+            if (_burns != null) _burns.Burnt -= NewSongBurnt;
+            (_burns = cds).Burnt += NewSongBurnt;
+        }
+        FollowTracker(cds);
+    }
+
     /// <summary>Server (and offline), twice a second while songs wait: the next burn and the next video, each when the library is free.</summary>
     private void PumpNewSongs()
     {
         if (_newSongs.Count == 0 || RealClock.Now - _pumpedAt < 0.5) return;
         _pumpedAt = RealClock.Now;
-        if (_burns is not { } cds || !IsInstanceValid(cds) || cds != CdLibrary.Instance) { _newSongs.Clear(); return; }
+        if (_burns is not { } cds || !IsInstanceValid(cds) || cds != CdLibrary.Instance) { _newSongs.Clear(); _running = null; return; }
         _newSongs.RemoveAll(w => w.Ask.IsUpload && w.Cd == null && RealClock.Now - w.Since > UploadWait);
 
         if (_newSongs.All(w => !w.Burning) && _newSongs.Find(w => w.Cd == null && !w.Ask.IsUpload && cds.CanBurn(w.Peer)) is { } next)
@@ -92,12 +101,43 @@ public partial class ConcertService
             if (cds.TryBurn(next.Peer, next.Ask.Source, next.Peer == 0, out string refusal)) next.Burning = true;
             else { _newSongs.Remove(next); TellNew(next, refusal); }
         }
-        // the singer's separation of a new CD takes gigabytes: the tracker waits for it
-        if (!cds.Tracking && !cds.Analysing && _newSongs.Find(w => w.Cd != null) is { } seen)
+        // the singer's separation of a new CD takes gigabytes: beside it the tracker starts only when there is memory for both
+        if (_newSongs.Find(w => w.Cd != null) is { } seen
+            && NewSong.TrackNow(cds.Tracking, cds.Analysing, cds.Analysing ? FreeMemory() : null))
         {
             _newSongs.Remove(seen);
-            if (!cds.TryTrack(seen.Peer, seen.Cd!.Id, seen.Ask.Inputs, seen.Peer == 0, out string refusal)) TellNew(seen, $"\"{seen.Cd.Title}\" is not tracked: {refusal}");
+            int id = seen.Cd!.Id;
+            // waiting took minutes: the show may be another's by now
+            string refusal = cds.Find(id)?.Motion != null && !MayMoveSongs(seen.Peer == 0 ? 1 : seen.Peer, seen.Stadium, seen.Admin) ? NotYours : "";
+            if (refusal.Length == 0 && cds.TryTrack(seen.Peer, id, seen.Ask.Inputs, seen.Local, out refusal))
+            {
+                _running = seen;
+                _ended.Remove(id);
+            }
+            else
+            {
+                End(id, TrackState.Failed, refusal, seen.Peer);
+                TellNew(seen, $"\"{seen.Cd.Title}\" is not tracked: {refusal}");
+            }
         }
+        // who waits is told once, on the desk's bar
+        foreach (var w in _newSongs)
+            if (w.Cd != null && !w.SaidWaiting)
+            {
+                w.SaidWaiting = true;
+                cds.Report(w.Peer, NewSong.TrackWaits(cds.Tracking));
+            }
+    }
+
+    /// <summary>
+    /// The memory this machine could still give a program now, bytes; null: unknown. Godot's "free" is that on Windows; on Linux it leaves
+    /// out the file cache, and the kernel's MemAvailable is read instead.
+    /// </summary>
+    private static long? FreeMemory()
+    {
+        if (!OperatingSystem.IsLinux()) return OS.GetMemoryInfo()["free"].AsInt64() is > 0 and var free ? free : null;
+        try { return NewSong.MemAvailable(File.ReadLines("/proc/meminfo")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>A burn of the library ended: the song it was of, if it was one asked for here, goes on to the set and the tracker.</summary>
@@ -115,7 +155,8 @@ public partial class ConcertService
         if (w.Ask.Track)
         {
             w.Cd = cd;
-            said += "; its performance is tracked next, in a few minutes of work";
+            said += "; its performance is tracked as soon as the server has room for it, in a few minutes of work";
+            _pumpedAt = RealClock.Now;   // the tracker's lines come after the burner's "Burnt"
         }
         else _newSongs.Remove(w);
         TellNew(w, said + ".", status: false);

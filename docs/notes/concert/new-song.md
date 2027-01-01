@@ -1,21 +1,23 @@
 # New songs from the desk (#3000)
 
-The Music tab's **New song for the server**: a YouTube link or an audio file of this computer becomes a CD of the server's library,
-joins the set ("Add to the set", on) and has its performance tracked ("Track the performance", off). Files:
+The Songs tab's **New song**: a YouTube link or an audio file of this computer becomes a CD of the server's library,
+joins the set ("Add to the set", on) and has its performance tracked ("Track dance and lips", off). Files:
 `ConcertDeskUi.NewSong.cs` (the fields), `ConcertService.NewSongs.cs` (the server's queue), `Audio/Cd/NewSong.cs` and `SongLink.cs` (pure: the request, its faults, links).
 
 - **Command**: `/concert song new <link> [set] [track [video links]]`, the same thing typed. No video link: the song's own video is tracked. An audio
   file has no picture, so tracking one needs a link. A file's path works offline and from the server's console only.
-- **Links** are cut to `https://youtu.be/<id>` by the desk: several must fit a chat line (240), and a playlist or start time goes.
+- **Links** are cut to `https://youtu.be/<id>` by the desk: several must fit a chat line (240), and a playlist or start time goes. `yt:<id>` is read as that link too (`SongLink.Expand`, as by `/concert track`, `desk-tracking`).
 - **A file online** is `/concert song new upload [set] [track <links>]`, then the ordinary upload (`CdUpload`: 20 MB, virus scan). No RPC was
   added: the server ties the player's uploads to the `upload`s they announced, in order; one refused or never come (10 minutes) is dropped (`CdLibrary.UploadFailed`). A clean upload now waits for the
   burner; it was refused and deleted when another CD was burning.
-- **Queue** (server only): 12 songs, 6 a player; one burn at a time and one a minute each (the library's own rules), one video at a time,
-  after the new CD's singer is separated (both take gigabytes).
+- **Queue** (server only): 12 songs, 6 a player; one burn at a time and one a minute each (the library's own rules), one video at a time.
+  The video starts right after the burn, beside the separation of the CD's singer, when 8 GB are free (`NewSong.TrackBesideSeparation`;
+  `/proc/meminfo` MemAvailable, Godot's "free" elsewhere), else after it. Who waits is told once on the desk's bar. `/concert track` of a song
+  already there waits in the same line, in the place of one still waiting for that song, and every job's status goes to everyone (`tracked-performance`).
 - **Who**: burning is anyone's who may burn (`MayBurn`); `set` is the operator's or an admin's, asked again when the burn ends (the show may have changed hands).
 - **What is said**: the burner's, the upload's and the tracker's lines go to who asked (`CdLibrary.BurnStatus`), read by `BurnProgress` for the
   desk's bar and the radio's; the chat says what became of the song.
-- **Tracked is not switched on**: the dance, lips and place are the Tracking tab's switches (`tracked-performance`).
+- **Tracked is not switched on**: the dance, lips and place are the switches of Setup, Singer's moves (`tracked-performance`).
 
 ## The tracker on a server
 

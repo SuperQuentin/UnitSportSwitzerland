@@ -80,45 +80,73 @@ public static class LandsideReader
 
     /// <summary>The roads of the leaves within some metres of a point, for the road signs: with their junctions, and where signs and poles stand.</summary>
     /// <param name="roadsOf">A leaf's roads alone (<see cref="EarthLeaves.RoadsOf"/>): with all else a leaf holds, London's took minutes.</param>
-    public static (List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts) ReadRoads(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read)
+    public static AccessNetwork ReadRoads(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, Func<CubeKey, CubeTile?>? heightsOf = null)
     {
-        var (roads, junctions, posts) = (new List<AccessRoad>(), new List<AccessJunction>(), new List<SitePoint>());
+        var net = new AccessNetwork([], [], [], []);
+        var roads = net.Roads;
         int n = (int)Math.Ceiling(radius / Step);
         for (int j = -n; j <= n; j++)
             for (int i = -n; i <= n; i++)
             {
                 if (i * i + j * j > n * n) continue;
                 var g = site.ToGeo(round + new SitePoint(i * Step, j * Step));
-                ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, roads, junctions, posts);
+                ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, net);
             }
-        return (roads, junctions, posts);
+        ReadGround(site, net, heightsOf);
+        return net;
     }
 
     /// <summary>
     /// The leaves the large roads run on into, out to some metres from a point: a motorway is found by the road that leads to it. All
     /// leaves out there would be hundreds.
     /// </summary>
-    public static (List<AccessRoad> Roads, List<AccessJunction> Junctions, List<SitePoint> Posts) Follow(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, IReadOnlyList<AccessRoad> known)
+    public static AccessNetwork Follow(AirportSite site, SitePoint round, double radius, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, IReadOnlyList<AccessRoad> known, Func<CubeKey, CubeTile?>? heightsOf = null)
     {
-        var (roads, junctions, posts) = (new List<AccessRoad>(), new List<AccessJunction>(), new List<SitePoint>());
+        var net = new AccessNetwork([], [], [], []);
+        var roads = net.Roads;
         var ends = new Queue<SitePoint>(known.Where(r => AccessRoutes.Large(r.Class)).SelectMany(Past));
         while (ends.TryDequeue(out var end))
         {
             if (end.DistanceTo(round) > radius) continue;
             var g = site.ToGeo(end);
             int had = roads.Count;
-            ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, roads, junctions, posts);
+            ReadLeaf(site, LeafFrames.LeafAt(g.Lat, g.Lon), roadsOf, read, net);
             for (int i = had; i < roads.Count; i++)
                 if (AccessRoutes.Large(roads[i].Class)) foreach (var p in Past(roads[i])) ends.Enqueue(p);
         }
-        return (roads, junctions, posts);
+        ReadGround(site, net, heightsOf);
+        return net;
 
         // a little past either end
         static IEnumerable<SitePoint> Past(AccessRoad r) => [r.Line[0] + SitePoint.Dir(r.Line[1].HeadingTo(r.Line[0])) * 30, r.Line[^1] + SitePoint.Dir(r.Line[^2].HeadingTo(r.Line[^1])) * 30];
     }
 
-    private static void ReadLeaf(AirportSite site, CubeKey key, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, List<AccessRoad> roads, List<AccessJunction> junctions, List<SitePoint> posts)
+    /// <summary>
+    /// The ground beside the large roads, each cell from the leaf it lies in, which is often not the road's (#3386). Read here, with the
+    /// roads: whoever plans on a thread of the terminals' own must never wait for a leaf.
+    /// </summary>
+    private static void ReadGround(AirportSite site, AccessNetwork net, Func<CubeKey, CubeTile?>? heightsOf)
     {
+        if (heightsOf == null) return;
+        var plane = site.Frame();
+        var cells = net.Roads.Where(AccessSight.Matters).SelectMany(AccessSight.Along).ToHashSet();
+        foreach (var part in cells.GroupBy(c => { var g = site.ToGeo(new SitePoint(c.X * AccessSight.Cell, c.Y * AccessSight.Cell)); return LeafFrames.LeafAt(g.Lat, g.Lon); }))
+        {
+            if (heightsOf(part.Key) is not { } t) continue;
+            var anchor = part.Key.Anchor;
+            var leaf = new LeafSurface(CubeGeometry.Vertices(t.Key, t.Bits, t.Heights), t.Side);
+            foreach (var c in part)
+            {
+                var (x, _, z) = anchor.ToLocal(plane.ToEcef(c.X * AccessSight.Cell, 0, -c.Y * AccessSight.Cell));
+                float up = leaf.At((float)(x + LeafStandIn.Offset), (float)(z + LeafStandIn.Offset));
+                if (!float.IsNaN(up)) net.Sight.Cells[c] = (float)plane.ToLocal(anchor.ToEcef(x, up, z)).Item2;
+            }
+        }
+    }
+
+    private static void ReadLeaf(AirportSite site, CubeKey key, Func<CubeKey, RoadTile?> roadsOf, HashSet<CubeKey> read, AccessNetwork net)
+    {
+        var (roads, junctions, posts, paving) = net;
         if (!read.Add(key)) return;
         var plane = site.Frame();
         if (roadsOf(key) is not { } tile) return;
@@ -131,17 +159,62 @@ public static class LandsideReader
             var a = s.Attributes;
             roads.Add(new AccessRoad(line, s.Class, s.Width, a.OneWay, a.Layer, (s.Flags & RoadFlags.Restricted) != 0, a.Left.Reach, a.Right.Reach, (s.Flags & RoadFlags.Tunnel) != 0, (s.Flags & RoadFlags.Bridge) != 0));
         }
+        foreach (var t in tile.Transitions)
+            if (Drawn(t.Segment)) Beyond(t.Segment, t.Stations, t.CarriagewayAt);
+        foreach (var s in tile.Segments)
+            if (Drawn(s) && (s.Attributes.Flags & RoadAttrFlags.InTransition) == 0 && s.Attributes is var a && (a.Left.ShiftStartCm | a.Left.ShiftEndCm | a.Right.ShiftStartCm | a.Right.ShiftEndCm) != 0)
+                Beyond(s, [], at => (-s.Width / 2 - a.Left.ShiftAt(at / LengthOf(s)), s.Width / 2 + a.Right.ShiftAt(at / LengthOf(s))));
         foreach (var c in tile.Junctions)
         {
             if (c.VertexCount == 0) continue;
             var ring = Enumerable.Range(0, c.VertexCount).Select(k => P(c.Vertices[3 * k], c.Vertices[3 * k + 1], c.Vertices[3 * k + 2])).ToList();
             var middle = new SitePoint(ring.Average(p => p.X), ring.Average(p => p.Y));
-            var paving = new List<SitePoint[]>(c.Indices.Length / 3);
-            for (int k = 0; k + 2 < c.Indices.Length; k += 3) paving.Add([ring[c.Indices[k]], ring[c.Indices[k + 1]], ring[c.Indices[k + 2]]]);
-            junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer, paving));
+            var faces = new List<SitePoint[]>(c.Indices.Length / 3);
+            for (int k = 0; k + 2 < c.Indices.Length; k += 3) faces.Add([ring[c.Indices[k]], ring[c.Indices[k + 1]], ring[c.Indices[k + 2]]]);
+            junctions.Add(new AccessJunction(middle, ring.Max(p => p.DistanceTo(middle)), c.Layer, faces));
         }
         foreach (var p in tile.PointProps) posts.Add(P(p.X, p.Y, p.Z));
         foreach (var m in tile.MotorwaySigns) posts.Add(P(m.X, m.Y, m.Z));
+
+        // a turn lane's own surface beside its road
+        foreach (var a in tile.AreaProps.Where(a => a.Type == AreaPropType.Pavement))
+            for (int k = 0; k + 2 < a.Indices.Length; k += 3)
+                paving.Add(new(0, [.. new[] { a.Indices[k], a.Indices[k + 1], a.Indices[k + 2] }.Select(i => P(a.Vertices[3 * i], a.Vertices[3 * i + 1], a.Vertices[3 * i + 2]))]));
+        // railings and walls, by their tops
+        foreach (var l in tile.LinearProps)
+            for (int k = 0; k + 1 < l.PointCount; k++)
+            {
+                var (a, b) = (Top(k), Top(k + 1));
+                net.Sight.Screens.Add(new(a.At, b.At, a.Up, b.Up));
+                (SitePoint At, double Up) Top(int i)
+                {
+                    var (e, up, s) = plane.ToLocal(anchor.ToEcef(l.Points[4 * i], l.Points[4 * i + 1] + l.Points[4 * i + 3], l.Points[4 * i + 2]));
+                    return (new(Math.Round(e, 2), Math.Round(-s, 2)), up);
+                }
+            }
+
+        static bool Drawn(RoadSegment s) => s.Class is not (RoadClass.Track or RoadClass.Path) && s.Class <= RoadClass.Square && s.PointCount > 1;
+        static double LengthOf(RoadSegment s)
+        {
+            double len = 0;
+            for (int k = 1; k < s.PointCount; k++) len += Math.Sqrt(Math.Pow(s.Points[3 * k] - s.Points[3 * k - 3], 2) + Math.Pow(s.Points[3 * k + 2] - s.Points[3 * k - 1], 2));
+            return Math.Max(len, 0.01);
+        }
+        // the lanes outside a road's plain width, from station to station (#3386)
+        void Beyond(RoadSegment s, float[] stations, Func<double, (float Left, float Right)> edges)
+        {
+            const double step = 10, least = 0.1;
+            var line = Enumerable.Range(0, s.PointCount).Select(k => P(s.Points[3 * k], s.Points[3 * k + 1], s.Points[3 * k + 2])).ToList();
+            double length = LengthOf(s), half = s.Width / 2;
+            var at = stations.Select(x => (double)x).Concat(Enumerable.Range(0, (int)(length / step) + 1).Select(k => k * step)).Append(length).Where(x => x <= length).Distinct().Order().ToList();
+            SitePoint Beside(double x, double off) { var (p, heading) = AccessWalks.Along(line, x); return p + SitePoint.Dir(heading + 90) * off; }
+            for (int k = 1; k < at.Count; k++)
+            {
+                var (a, b) = (edges(at[k - 1]), edges(at[k]));
+                if (Math.Max(a.Right, b.Right) > half + least) paving.Add(new(s.Attributes.Layer, [Beside(at[k - 1], 0), Beside(at[k], 0), Beside(at[k], b.Right), Beside(at[k - 1], a.Right)]));
+                if (Math.Min(a.Left, b.Left) < -half - least) paving.Add(new(s.Attributes.Layer, [Beside(at[k - 1], a.Left), Beside(at[k], b.Left), Beside(at[k], 0), Beside(at[k - 1], 0)]));
+            }
+        }
     }
 
     /// <summary>
@@ -224,21 +297,27 @@ public static class LandsideReader
                 foreach (var p in roads.PointProps)
                     if (p.Type is PointPropType.BusStop or PointPropType.TramStop) poles.Add(P(E(p.X, p.Y, p.Z)));
             }
+            var standing = source is StandInChunkSource all ? await all.StandAsync(id) : null;
+            float Floor(float x, float z) { var (e, n) = standing!.Id.Global(x, z); return (float)standing.Grid.SampleMeshHeight(e, n); }
+            // a deck on columns (all of it a lining, #3240) is walked under: what stands of it is in the way, and what hangs too low
+            var open = new List<Vector3>();
             foreach (var b in buildings?.Buildings ?? [])
             {
                 var t = b.Triangles;
+                bool deck = standing != null && b.TriangleCount > 0 && b.Lining >= b.TriangleCount;
+                for (int k = 0; deck && k + 2 < t.Length; k += 3) open.Add(new(t[k], t[k + 1], t[k + 2]));
                 for (int k = 0; k + 8 < t.Length; k += 9)
                 {
                     float area = (t[k + 3] - t[k]) * (t[k + 8] - t[k + 2]) - (t[k + 5] - t[k + 2]) * (t[k + 6] - t[k]);
                     if (MathF.Abs(area) < 0.05f) continue;   // a wall, edge-on from above
+                    if (deck && Math.Min(t[k + 1], Math.Min(t[k + 4], t[k + 7])) - Floor((t[k] + t[k + 3] + t[k + 6]) / 3, (t[k + 2] + t[k + 5] + t[k + 8]) / 3) > SolidGround.Head) continue;
                     SitePoint[] ring = [P(E(t[k], t[k + 1], t[k + 2])), P(E(t[k + 3], t[k + 4], t[k + 5])), P(E(t[k + 6], t[k + 7], t[k + 8]))];
                     if (Near(ring[0])) data.Buildings.Add(ring);
                 }
             }
-            if (source is StandInChunkSource stands && await stands.StandAsync(id) is { } stand)
+            if (standing is { } stand)
             {
-                float Ground(float x, float z) { var (e, n) = stand.Id.Global(x, z); return (float)stand.Grid.SampleMeshHeight(e, n); }
-                foreach (var (a, b) in SolidGround.Lines(Solid(stand), p => Ground(p.X, p.Z)))
+                foreach (var (a, b) in SolidGround.Lines([.. Solid(stand), .. open], p => Floor(p.X, p.Z)))
                     if (P(E(a.X, a.Y, a.Z)) is var from && Near(from)) data.Solids.Add((from, P(E(b.X, b.Y, b.Z))));
                 // (the tile is larger than its leaf: past the leaf's edge its grid is level)
                 for (int z = 0; z < ChunkFormat.GridSize - 1; z++)

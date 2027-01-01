@@ -11,8 +11,16 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 - **Which gate has one**: the ones the network has (`AirportSite.JetBridges`), if the door can be reached. `BridgeRule.Of(place, plan)`
   chooses the link (straight, or along the wall for a high gate floor: steps down to the aircraft's height), the rotunda, two or
   three tunnels and the waiting place, tested against every aircraft's outline on this stand and its neighbours. A door it cannot
-  reach at a slope of 10 % or less has **no bridge**: stairs, as on a remote stand. The gates' floor may be at the apron's own height (Geneva T1, uphill: `airport-terminals`), and the link then climbs; the rotunda is always 1 m over the apron or more, and no link goes where the ground would come through its floor (`Sunk`: Zurich's Dock E has one floor on an apron that falls 3.3 m along it). Test airport 4 of 4, London 4 of 4, Geneva 8 of
-  15, Zurich 42 of 52. No airport's name anywhere. `Each_starts_over_its_apron` prints every gate, and why one has none.
+  reach at a slope of 10 % or less has **no bridge**: stairs, as on a remote stand. The gates' floor is a storey over the apron or at its own height (`airport-terminals`: the link then climbs); the rotunda is always 1 m over the apron or more, and no link goes where the ground would come through its floor (`Sunk`: Zurich's Dock E has one floor on an apron that falls 3.3 m along it). No airport's name
+  anywhere. `Each_starts_over_its_apron` prints every gate, and why one has none.
+- **Every bridge of the network is built or has a reason** (#3346, `MappedBridgesTests`, which prints them one by one): London 4 of 4, Geneva's 17 stands
+  all, Zurich 49 of 68. Reasons one accepts: its stand is painted over another that has the bridge (12 at Zurich; one of the two is used at a time), or its building is too small
+  for a plan (4). Without one at Zurich: A04 (8 m from the nose wheel to the wall), E51 (no way from where it waits), B32 (gone in newer data, `StandRules.UnderBuilding`).
+  - A mapped bridge says where its aircraft stops, and which way it faces where the painted line does not tell: `StandRules.StopAtBridges` (`airports`).
+  - A stand nobody ever uses, because one over it has the gate (`TerminalPlace.Served`), is in no bridge's way.
+  - A bridge nobody drew leaves 14 m left of the nose; but from a stub of the building close beside the body there is no room for one, and the
+    door goes in the wall before the nose (`TerminalPlace.BridgeDoor`).
+- **A gate over the apron without a bridge** has covered stairs instead, `BridgeRule.Stairs` (#3177, `airport-terminals`): a `BridgePlan` without tunnels (`Ends`).
 - **For which aircraft**: laid out for the largest of the stand's letter, and where it can be had, where every type of the table
   (`airport-fleet`) that may stand there is reached too, those one can walk into first. A type out of reach at such a stand (mostly the
   small ones with their own stairs, sill 1.2 to 1.6 m) gets no bridge, but stairs. `The_types_of_its_stand_are_reached` prints the table.
@@ -53,6 +61,9 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 - `SOLO=1 tools/jetbridgecheck.sh`: one game: in on an aircraft, out to the lounge, back in, a seat, then carried in the tunnel and in
   the doorway as a bridge leaves. `SHOTS=<dir>` writes pictures. `WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"`: a real airport. The walk takes the nearest terminal where
   a walkable aircraft is due at a bridge within 45 min, so `TIME` picks the terminal: Geneva on 2027-07-15, `11.0` is Terminal 1 (gate A2 at 11:11).
+- `STANDS=31+34,9+10 SOLO=1 SHOTS=<dir> tools/jetbridgecheck.sh`: only the arrival, at the next flight due at 31 or 34, then at 9 or 10, with pictures
+  of each in a folder of its own: from the apron, in the bridge, and out of the lounge on both sides of the gate. `TIME=` a few minutes before
+  a flight of the timetable; for a page to show add `--render-scale 1 --aa Msaa4x` to `WHERE` (checks run at half size).
 - `tools/jetbridgecheck.sh`: a server and two clients, B watches A; `jetbridgecheck.py` compares the bridges and orders of all three. The server
   counts: its bridges, its bots and an offline game go by its own copy of the cards, not by the controller. New and changed cards go in
   through `CraftCards.Take` on every peer; a change to the traffic step that skips it leaves the host's bridges behind (lost once in a merge).
@@ -60,5 +71,4 @@ the aircraft is on blocks, carries whoever stands in it, and is away before the 
 
 ## Not there
 
-No docking lights for a player's own aircraft. In Geneva the network's stop points
-lie about 14 m too far forward for the mapped bridges, so half of them are not built (`airports`, #2580).
+No docking lights for a player's own aircraft.

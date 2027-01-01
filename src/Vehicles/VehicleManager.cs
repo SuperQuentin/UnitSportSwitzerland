@@ -93,12 +93,14 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// <summary>
     /// Server: brings a vehicle back from a container (#689), or hands a leaving player's vehicle
     /// to the server: exactly where it stood, asleep, the server its authority, its oid kept. Under
-    /// its own name unless something holds that name now. Returns the name it got.
+    /// its own name unless something holds that name now; the body it stood as until this moment does not. Returns the name it got.
     /// </summary>
     public string? Restore(VehicleState state)
     {
         if (!Multiplayer.IsServer() || _spawner == null) return null;
         string name = state.Name;
+        // (freed, it would keep its name to the end of the frame, and a rented car is known by nothing else, #3226)
+        if (!string.IsNullOrEmpty(name) && GetNodeOrNull(name) is { } old && old.IsQueuedForDeletion()) RemoveChild(old);
         if (string.IsNullOrEmpty(name) || HasNode(name)) name = $"veh_r_{++_counter}";
         Spawn(state with { Owner = 0, Name = name }, keepOid: true);
         return name;
@@ -163,11 +165,12 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     /// The name a parked vehicle keeps: a Battle Royale match's (<c>br_v…</c>, #837), so the match still clears
     /// it at the end and the containers never keep it for good. Renamed <c>veh_…</c>, a match car a player
     /// had driven outlived the match as a permanent world car. A Moon colony's rover too (<c>moonrover_…</c>, #1976):
-    /// its depot knows it by that name, and a colonist parks it again after a drive. And a rented car (#2935). Null for any other, or one
+    /// its depot knows it by that name, and a colonist parks it again after a drive. And a rented car (#2935), and an airport
+    /// stand's aircraft (#3281): the stand stays empty while it is about; should there be another by then, one that the containers do not keep either. Null for any other, or one
     /// already taken.
     /// </summary>
-    private string? Kept(string name) =>
-        (name.StartsWith(BattleRoyale.BrLoot.VehiclePrefix) || name.StartsWith(World.Moon.MoonRoverDepot.Prefix) || Airports.Rental.RentalDesks.Instance?.Rented(name) == true) && GetNodeOrNull(name) == null ? name : null;
+    private string? Kept(string name) => World.AirportStands.IsStands(name) && GetNodeOrNull(name) != null ? $"{World.AirportStands.Prefix}left{++_counter}" :
+        (name.StartsWith(BattleRoyale.BrLoot.VehiclePrefix) || name.StartsWith(World.Moon.MoonRoverDepot.Prefix) || World.AirportStands.IsStands(name) || Airports.Rental.RentalDesks.Instance?.Rented(name) == true) && GetNodeOrNull(name) == null ? name : null;
 
     /// <summary>
     /// Server: a vehicle for a body the server runs (a bot, #837), with the claim's checks and none of its
@@ -370,14 +373,38 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
     public void ParkFor(long owner, VehicleState parked)
     {
         if (!Multiplayer.IsServer() || _spawner == null) return;
-        Spawn(parked with { Owner = owner, Name = $"veh_{owner}_{++_counter}", SpawnedAt = VehicleState.Now });
+        Spawn(parked with { Owner = owner, Name = Kept(parked.Name) ?? $"veh_{owner}_{++_counter}", SpawnedAt = VehicleState.Now });
     }
 
     /// <summary>
     /// Server: a vehicle being driven moved to another player (a passenger who goes on with it, #158),
     /// its last one having given it up (<see cref="GiveUp"/>): the right to put it back into the world goes with it.
     /// </summary>
-    public void HandDriving(long to, VehicleState state) => _driving.Add(to, state.Kind, state.Train);
+    public void HandDriving(long to, VehicleState state) => _driving.Add(to, state.Kind, state.Train, state.Name);
+
+    /// <summary>Server: whether the peer is at the wheel of the vehicle that had this name in the world. Its copy of the driver does not know the name.</summary>
+    public bool Drives(long peer, string name) => _driving.Drives(peer, name);
+
+    /// <summary>
+    /// Server: the vehicle a player who has just gone was driving, as its copy last had it (<see cref="Player.FootPlayer.VehicleStateOfCopy"/>), under
+    /// the name it had in the world.
+    /// </summary>
+    public VehicleState Named(long peer, VehicleState state) => state with { Name = _driving.NameOf(peer, state.Kind) };
+
+    /// <summary>
+    /// Server: whether a vehicle whose driver has dropped out alone stands on where it was (#3226): one taken out of the world, so it goes back
+    /// into it. Not one in the air, that would hang there; nor a train, whose place on the track only its driver knew.
+    /// </summary>
+    public bool StaysBehind(long peer, VehicleState state)
+    {
+        if (state.Kind == Player.RideKind.Train || !_driving.Holds(peer, state.Kind, state.Train)) return false;
+        if (Player.Rideable.Create(state.Kind) is not Player.Flyer) return true;
+        var at = Origin.ToWorld(state.Position);
+        return Terrain != null && Terrain.TryGetHeight(at, out float ground) && at.Y - ground < OnTheGround;
+    }
+
+    /// <summary>An aircraft whose origin is no higher over the ground than this stands on it, m.</summary>
+    private const float OnTheGround = 3;
 
     /// <summary>How near a parked vehicle's hull a driver may be to take another one behind theirs (a trailer, a boat): a train's length, m.</summary>
     private const float TrainReach = 30f;
@@ -429,7 +456,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         TrainTaken(vehicle, World.TransitService.Instance?.KeyOfPeer(sender));
         vehicle.QueueFree();   // the spawner removes it on every client
         _claimed.Remove(name);
-        _driving.Add(sender, state.Kind, state.Train);
+        _driving.Add(sender, state.Kind, state.Train, state.Name);
         RpcId(sender, MethodName.ClaimGranted, state.ToDict());
     }
 
@@ -504,7 +531,8 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
 
     /// <summary>
     /// Server: a player left, and nobody is simulating their vehicles any more. Where the object
-    /// containers keep them (#689) each stays where it stands, the server's now; else it goes.
+    /// containers keep them (#689) each stays where it stands, the server's now, and an airport's spare vehicle that was
+    /// driven away too (#3163: the clean-up takes it, once nobody is near), as an airport stand's aircraft (#3281); else it goes.
     /// </summary>
     public void ForgetOwner(long peer)
     {
@@ -513,7 +541,7 @@ public partial class VehicleManager : Node3D, Core.IOriginContainer
         foreach (var node in GetChildren())
             if (node is VehicleBody v && v.Owner == peer)
             {
-                if (!v.Wrecked && Keeps?.Invoke(v) == true) handOver.Add(v.Capture());
+                if (!v.Wrecked && (Keeps?.Invoke(v) == true || Airports.Ramp.AirRamp.LeftSpare(v.Kind, v.Name) || World.AirportStands.IsStands(v.Name))) handOver.Add(v.Capture());
                 v.QueueFree();
             }
         foreach (var state in handOver) Restore(state with { Velocity = Vector3.Zero, EngineOn = false });

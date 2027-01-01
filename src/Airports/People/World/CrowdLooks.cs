@@ -175,7 +175,7 @@ public static partial class CrowdLooks
                 one.Position = new Vector3((i - (n - 1) / 2f) * 1.1f, 0, 0);
                 if (p.Carry != CrowdCarry.None)
                 {
-                    var thing = ModelViewer.Shaded(LuggageModel.Mesh(p.Carry switch { CrowdCarry.Case => LuggageKind.Case, CrowdCarry.Cabin => LuggageKind.Cabin, _ => LuggageKind.Cart }));
+                    var thing = ModelViewer.Shaded(LuggageModel.Mesh(p.Carry switch { CrowdCarry.Case => LuggageKind.Case, CrowdCarry.Cabin => LuggageKind.Cabin, CrowdCarry.Board => LuggageModel.BoardOf(i), _ => LuggageKind.Cart }));
                     thing.Transform = at;
                     one.AddChild(thing);
                 }
@@ -186,5 +186,6 @@ public static partial class CrowdLooks
         yield return ("Airport staff at their posts", () => Row(Travellers, Uniforms * UniformBuilds, i => new CrowdPose { Act = i % 2 == 0 ? CrowdAct.ClerkSits : CrowdAct.ClerkStands }));
         yield return ("Travellers walking", () => Row(0, 6, i => new CrowdPose { Act = CrowdAct.Walk, Speed = 1.3f, Carry = (CrowdCarry)(i % 4) }));
         yield return ("Travellers waiting", () => Row(6, 6, i => new CrowdPose { Act = i % 2 == 0 ? CrowdAct.Sit : CrowdAct.Queue, Carry = (CrowdCarry)(i % 3) }));
+        yield return ("Waiting with a name board", () => Row(3, 4, _ => new CrowdPose { Act = CrowdAct.Stand, Carry = CrowdCarry.Board }));
     }
 }

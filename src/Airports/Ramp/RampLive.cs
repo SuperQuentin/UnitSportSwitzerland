@@ -103,6 +103,7 @@ public sealed class RampLive
         double left = Math.Max(far / Math.Max(speed, 2.5) + Math.Min(speed, 6) / 1.4, 1);
         double want = -Math.Min(left, RampCrew.Before);
         if (double.IsNaN(had)) return want;
+        dt = Math.Max(dt, 0);   // the clock is set right against the server's: it may go back a little
         return Math.Clamp(want, had + 0.2 * dt, had + 2.5 * dt);
     }
 

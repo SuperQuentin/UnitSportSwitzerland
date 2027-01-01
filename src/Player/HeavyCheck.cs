@@ -175,6 +175,14 @@ public static class HeavyCheck
             Check(spec.Class == HeavyClass.Combine ? solo is > 18f and < 40f : solo is > 12f and < 24f,
                 $"alone 0-{F(to, "F0")} km/h in {F(solo)} s at {alone.T.Train.Mass / 1000f:F1} t");
         }
+        else if (spec.Class == HeavyClass.Airfield)
+        {
+            // the airport's (#3163): a 39 t tender must be at 80 in under 40 s, a pickup is a pickup, a tow tractor sees 25 km/h
+            if (spec.Kind == HeavyCatalog.FireEngine) Check(t80 is > 15f and < 40f, $"0-80 km/h at {mass:F0} t in {F(t80)} s (a big 6x6 crash tender: under 40 s)");
+            else if (spec.Kind == HeavyCatalog.PloughLorry) Check(t80 is > 15f and < 50f, $"0-80 km/h at {mass:F0} t in {F(t80)} s (a 428 hp lorry of 23 t: ~25-35 s)");
+            else if (spec.Kind == HeavyCatalog.FollowMeCar) Check(t50 is > 2f and < 7f && t80 < 14f, $"0-50 km/h in {F(t50)} s, 0-80 in {F(t80)} s (a 204 hp pickup: ~4 and ~8 s)");
+            else Check(r.Time > 0f && top is > 22f and < 27f, $"{F(top, "F0")} km/h at {mass:F1} t (a baggage tractor: 25)");
+        }
         else if (spec.Class == HeavyClass.Offroader)
             Check(t50 is > 2.5f and < 9f, $"0-50 km/h in {F(t50)} s at {mass:F1} t (a G 300 CDI ~4-5 s)");
         else if (spec.Class == HeavyClass.Transporter)

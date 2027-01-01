@@ -44,6 +44,7 @@ public static class VillageShowcase
         yield return ("Vegetable patch", () => M(I(DressKind.VegetablePatch, 0, 3)));
         yield return ("Fruit tree (apple)", () => M(I(DressKind.FruitTree)));
         yield return ("Fruit tree (pear)", () => M(I(DressKind.FruitTree, 0, 1)));
+        yield return ("Fruit tree (plum)", () => M(I(DressKind.FruitTree, 0, 3)));
         yield return ("Laundry line", () => M(I(DressKind.LaundryLine, 4f, 2)));
         yield return ("Woodpile", () => M(I(DressKind.Woodpile, 3f)));
         yield return ("Woodpile (roofed)", () => M(I(DressKind.Woodpile, 3f, 1)));
@@ -69,6 +70,7 @@ public static class VillageShowcase
         // the plot edges along the streets (#2461)
         yield return ("Gravel drive", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.DriveWidth, 0.15f, false))));
         yield return ("Asphalt drive", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.DriveWidth, 0f, true))));
+        yield return ("Estate slab path", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.EstatePathWidth, 0f, false) | VillagePlan.DriveSlabs)));
         yield return ("Garden path", () => M(I(DressKind.Drive, 2f, VillagePlan.DriveVariant(VillagePlan.PathWidth, 0f, false))));
         yield return ("Letterbox (anthracite)", () => M(I(DressKind.Letterbox)));
         yield return ("Letterbox (red)", () => M(I(DressKind.Letterbox, 0, 3)));

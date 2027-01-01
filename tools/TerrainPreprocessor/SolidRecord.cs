@@ -88,6 +88,69 @@ public static class SolidRecord
         }
     }
 
+    /// <summary>The register's period of the houses built before 1919 (GBAUP 8011).</summary>
+    public const ushort OldPeriod = 8011;
+
+    /// <summary>A house built before this year is old (the register's first period ends with 1918).</summary>
+    public const int OldBefore = 1919;
+
+    /// <summary>
+    /// The share of the register's footprint under a roof that old dwellings must cover at least for the solid to be old
+    /// (#3151): a 1980 block with a small old house built onto it stays a 1980 block.
+    /// </summary>
+    public const double OldShare = 0.5;
+
+    /// <summary>
+    /// And in a small place (fewer dwellings within <see cref="Settlement.PlaceRadiusM"/> than <see cref="Settlement.TownFromDwellings"/>,
+    /// #3142), where a village's merged rows hold an old house in a third of them: Saillon's old town (0.36), Riddes (0.38), and no
+    /// more town blocks than at a half over the r7 boxes.
+    /// </summary>
+    public const double OldShareSmallPlace = 0.35;
+
+    /// <summary>
+    /// The oldest standing dwelling from before 1919 under the solid's roof (#3151), of <paramref name="near"/>; null where none
+    /// is. <paramref name="share"/> is what such dwellings cover of the footprint area of every standing record under the roof
+    /// (by count where no record has an area). swisstopo merges a row into one solid and one record speaks for it
+    /// (<see cref="Of"/>): an old house under a newer one's roof then left no trace on the leaf, and the game's old-core guard
+    /// (<c>BuildingAges</c>: a dwelling from before 1919 within 60 m keeps its neighbours' old looks) never saw it, so the
+    /// register's periods dated Saillon's, Riddes' and Hermance's old houses newer. A dwelling is what the game counts as a
+    /// home there: no garage, annex, barn or works.
+    /// </summary>
+    public static GwrPoint? OldestUnder(IReadOnlyList<double[]> rings, IReadOnlyList<GwrPoint> near, Func<uint, ushort> periodOf, out double share)
+    {
+        GwrPoint? oldest = null;
+        double oldArea = 0, allArea = 0;
+        int oldCount = 0, allCount = 0;
+        foreach (var p in near)
+        {
+            if (!p.Standing || RoofOver(rings, p.E, p.N) == null) continue;
+            allCount++;
+            allArea += p.Area ?? 0;
+            bool old = p.Year is > 1 and < OldBefore || p.Year is null or 0 && periodOf(p.Egid) == OldPeriod;
+            if (!old || Kind(p) is BuildingKind.Garage or BuildingKind.Annex or BuildingKind.Agricultural or BuildingKind.Industrial) continue;
+            oldCount++;
+            oldArea += p.Area ?? 0;
+            // the oldest dated one, else one of no year (the lower number, so the order read never matters)
+            if (oldest is not { } o || Year(p) < Year(o) || Year(p) == Year(o) && p.Egid < o.Egid) oldest = p;
+        }
+        share = allArea > 0 ? oldArea / allArea : allCount > 0 ? (double)oldCount / allCount : 0;
+        return oldest;
+
+        static int Year(GwrPoint p) => p.Year is > 1 ? p.Year.Value : OldBefore;
+    }
+
+    /// <summary>
+    /// The dwellings under the solid's roof (#3305, <see cref="Building.Dwellings"/>): of every standing record of
+    /// <paramref name="near"/> there, whichever names the solid or speaks for it. A record beside the roof is a neighbour's.
+    /// </summary>
+    public static int DwellingsUnder(IReadOnlyList<double[]> rings, IReadOnlyList<GwrPoint> near)
+    {
+        int sum = 0;
+        foreach (var p in near)
+            if (p.Standing && p.Dwellings is > 0 and var d && RoofOver(rings, p.E, p.N) != null) sum += d;
+        return sum;
+    }
+
     private static BuildingKind Kind(GwrPoint p) => BuildingFormat.Classify(null, p.Gklas, p.Dwellings);
 
     /// <summary>A kind drawn without windows, or as a hall when it is large (no use named).</summary>

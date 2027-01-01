@@ -10,7 +10,8 @@ missing with its own moves and lips.
     python tools/video-track.py --selfcheck       # under a minute, needs no model
 
 Needs ffmpeg, and Python with mediapipe, opencv, numpy, Pillow. A link needs yt-dlp; its video is deleted afterwards. Progress is
-`[track] 37% what`, a failure is one line and exit code 1. Beside the file: a `.txt` report (what was kept, and why the rest was not),
+`[track] 37% what`, a failure is one line and exit code 1. For each input, one line the server reads (`CdMotion.TryVideo`, #3126):
+`[video] {"i": 0, "used": false, "title": "...", "why": "the sound is not this song"}`; the title is yt-dlp's, empty for a file. Beside the file: a `.txt` report (what was kept, and why the rest was not),
 `--sheet` a `.jpg` of about 1500 tokens, `--preview` an `.mp4`; both are drawn from the file, on black.
 
 ## How

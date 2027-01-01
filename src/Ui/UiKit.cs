@@ -204,6 +204,88 @@ public static class UiKit
         return b;
     }
 
+    // ---- the music screens' controls (#3126): the radio's panel and the concert desk ---------------
+
+    public static StyleBoxFlat Box(Color bg, Color? border = null, int width = 0, int h = 8) => UiTheme.Flat(bg, 8, h, 8, border, width);
+
+    public static StyleBoxFlat SelectedBox => Box(new Color(UiTheme.Amber, 0.16f), UiTheme.Amber, 1, 4);
+    public static StyleBoxFlat PlainBox => Box(new Color(1, 1, 1, 0.045f), h: 4);
+
+    /// <summary>A button on a glass chip, 44 px high. With <paramref name="toggle"/> it stays pressed while it is the choice: amber, as the theme marks a selection.</summary>
+    public static Button Chip(string name, string text, string tip, int size = UiTheme.FontSmall, bool toggle = true)
+    {
+        var b = Button(text);
+        b.Name = name;
+        b.ToggleMode = toggle;
+        b.TooltipText = tip;
+        b.CustomMinimumSize = new Vector2(0, Touch(44, 48));
+        b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        b.AddThemeFontSizeOverride("font_size", UiTheme.Px(size));
+        b.AddThemeStyleboxOverride("normal", PlainBox);
+        b.AddThemeStyleboxOverride("hover", Box(new Color(1, 1, 1, 0.09f), h: 4));
+        b.AddThemeStyleboxOverride("pressed", SelectedBox);
+        b.AddThemeStyleboxOverride("hover_pressed", SelectedBox);
+        b.AddThemeStyleboxOverride("disabled", Box(new Color(1, 1, 1, 0.02f), h: 4));
+        b.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, Colors.White, 2, 4));
+        return b;
+    }
+
+    /// <summary>A transport key: an icon on a square chip.</summary>
+    public static Button IconKey(string name, Texture2D icon, string tip)
+    {
+        var b = Button("");
+        b.Name = name;
+        b.Icon = icon;
+        b.IconAlignment = HorizontalAlignment.Center;
+        b.TooltipText = tip;
+        b.CustomMinimumSize = new Vector2(Touch(44, 48), Touch(44, 48));
+        b.AddThemeStyleboxOverride("normal", PlainBox);
+        b.AddThemeStyleboxOverride("disabled", Box(new Color(1, 1, 1, 0.02f), h: 4));
+        b.AddThemeStyleboxOverride("hover", Box(new Color(1, 1, 1, 0.09f), h: 4));
+        b.AddThemeStyleboxOverride("pressed", Box(new Color(1, 1, 1, 0.13f), h: 4));
+        b.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, UiTheme.Amber, 1, 4));
+        return b;
+    }
+
+    /// <summary>The Play / Stop key: an <see cref="IconKey"/> filled amber.</summary>
+    public static Button PlayKey(string name)
+    {
+        var b = IconKey(name, Icons.Play, "Play");
+        foreach (var (state, bg) in new[] { ("normal", UiTheme.Amber), ("hover", UiTheme.Amber.Lightened(0.12f)), ("pressed", UiTheme.Amber.Darkened(0.1f)), ("disabled", new Color(UiTheme.Amber, 0.35f)) })
+            b.AddThemeStyleboxOverride(state, Box(bg));
+        b.AddThemeStyleboxOverride("focus", Box(Colors.Transparent, Colors.White, 2));
+        foreach (string c in new[] { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" })
+            b.AddThemeColorOverride(c, new Color(UiTheme.Glass, 1));
+        return b;
+    }
+
+    /// <summary>A 0..1 fader that takes the width it is given and the pad's left / right.</summary>
+    public static HSlider Fader(string name, string tip, double step) => new()
+    {
+        Name = name,
+        MinValue = 0, MaxValue = 1, Step = step,
+        SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+        CustomMinimumSize = new Vector2(0, Touch(22, 40)),
+        FocusMode = Control.FocusModeEnum.All,
+        TooltipText = tip,
+    };
+
+    /// <summary>A disabled control is not a stop for the pad either.</summary>
+    public static void Usable(BaseButton b, bool usable)
+    {
+        b.Disabled = !usable;
+        b.FocusMode = usable ? Control.FocusModeEnum.All : Control.FocusModeEnum.None;
+    }
+
+    /// <summary>Whether a title holds every word of a search, whatever the case.</summary>
+    public static bool Matches(string query, string title)
+    {
+        foreach (string word in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (!title.Contains(word, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
     // ---- setting rows ---------------------------------------------------------------------------
 
     internal const float ControlWidth = 300;

@@ -115,6 +115,9 @@ public static class CubeBuildingStage
         if (gdb.Count > 0) extractor = BuildingStage.OpenGdb(gdb, Path.Combine(temp ?? dir.TrimEnd('/', '\\') + "_temp", "buildgdb"), gwr);
         else if (gpkg != null) extractor = BuildingStage.OpenGeoPackage(gpkg, gwr);
         if ((gdb.Count > 0 || gpkg != null) && extractor == null) return 1;
+        // each solid with an old house under it, for measuring #3151's share (appended: one file over several boxes)
+        if (extractor != null && Environment.GetEnvironmentVariable("UNITSPORT_OLDUNDER_CSV") is { Length: > 0 } oldLog)
+            extractor.OldUnderLog = new StreamWriter(oldLog, append: true) { AutoFlush = true };
 
         // BD TOPO once for the box, as the LV95 stage fetches it; each frame keeps what it owns
         List<BdFeature> footprints = new();
@@ -143,6 +146,9 @@ public static class CubeBuildingStage
         var writer = new LeafWriter(dir, manifest.BundleLevel, LeafKinds.BuildingsStage);
         // the size of the place from the register (#3141): a small place's dense core is a village's on the leaves
         var placeSize = settlementTiles != null && gwr != null ? PlaceSize.Load(gwr) : null;
+        // the place's size also sets how much of a merged roof old houses need to keep it old (#3151)
+        if (extractor != null && placeSize != null)
+            extractor.SmallPlace = (e, n) => placeSize.Within(e, n) < Settlement.TownFromDwellings;
         var settlement = settlementTiles != null ? new FlatSettlement(settlementTiles, placeSize) : null;
         Console.WriteLine($"cube buildings: {wanted.Count} leaves in {driver.Frames.Count} frames, margin {margin} m; setup {sw.Elapsed.TotalSeconds:F1} s");
 
@@ -181,7 +187,7 @@ public static class CubeBuildingStage
             var sections = new ConcurrentDictionary<CubeKey, List<LeafSection>>();
             Parallel.ForEach(byLeaf.Where(kv => kv.Value.Count > 0), new ParallelOptions { MaxDegreeOfParallelism = jobs, CancellationToken = ct }, kv =>
             {
-                var list = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value, RegisterYears = extractor?.RegisterYears == true, Periods = extractor?.PeriodsOf(kv.Value) }) };
+                var list = new List<LeafSection> { LeafBuildings.Encode(new BuildingTile { Buildings = kv.Value, RegisterYears = extractor?.RegisterYears == true, Periods = extractor?.PeriodsOf(kv.Value), RegisterDwellings = extractor?.RegisterDwellings == true }) };
                 // the flat world's classes over the leaf (#2697): its buildings keep their flat class, lamps and walkers too
                 if (settlement != null) list.Add(LeafSettlement.Encode(LeafSettlement.Sample(kv.Key, settlement.Map, LeafSettlement.Own(kv.Value))));
                 sections[kv.Key] = list;
@@ -215,8 +221,8 @@ public static class CubeBuildingStage
         if (extractor != null)
         {
             double pct = extractor.Total == 0 ? 0 : 100.0 * extractor.Matched / extractor.Total;
-            Console.WriteLine($"  cadastre matched: {extractor.Matched}/{extractor.Total} ({pct:F0}%), {extractor.SpokenFor} told by a larger building in them; re-seated on the leaf mesh: {extractor.Reseated}, max shift {extractor.MaxLift:F1} m; "
-                + $"stray faces dropped: {extractor.StrayFaces} from {extractor.StrayBuildings} buildings");
+            Console.WriteLine($"  cadastre matched: {extractor.Matched}/{extractor.Total} ({pct:F0}%), {extractor.SpokenFor} told by a larger building in them, {extractor.MadeOld} kept old by a house from before 1919 under them; re-seated on the leaf mesh: {extractor.Reseated}, max shift {extractor.MaxLift:F1} m; "
+                + $"stray faces dropped: {extractor.StrayFaces} from {extractor.StrayBuildings} buildings; solids read twice dropped: {extractor.Twins}");
         }
         if (franceBox != null)
             Console.WriteLine($"  French: {franceStats.Built} built ({franceStats.Pitched} pitched, {franceStats.Flat} flat), {franceStats.NoHeight} with no usable height, {franceStats.Skipped} skipped, {franceStats.Reversed} rings turned round in their tile's frame");

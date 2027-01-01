@@ -67,6 +67,30 @@ public class StreetGradesTests
         Assert.Empty(StreetGrades.Of(Hump(), [], []));
     }
 
+    /// <summary>Most of a leaf's points are far from every lane: leaving those lanes out changes nothing (#3363).</summary>
+    [Fact]
+    public void Lanes_too_far_to_hold_the_ground_down_are_left_out_and_nothing_changes()
+    {
+        var rng = new Random(3363);
+        double In(double a, double b) => a + rng.NextDouble() * (b - a);
+        var lanes = Enumerable.Range(0, 12).Select(_ =>
+        {
+            var line = new List<SitePoint> { new(In(-200, 200), In(-200, 200)) };
+            for (int i = 0; i < 5; i++) line.Add(new(line[^1].X + In(-30, 30), line[^1].Y + In(-30, 30)));
+            return new SiteLane { Line = line, Up = [.. line.Select(_ => In(-5, 5))], Was = [.. line.Select(_ => 0.0)], Half = In(1, 6) };
+        }).ToList();
+        var caps = new LaneCaps(lanes);
+        int held = 0;
+        for (int i = 0; i < 5000; i++)
+        {
+            var (p, own) = (new SitePoint(In(-300, 300), In(-300, 300)), In(-10, 40));
+            double most = StreetGrades.Most(lanes, p, own);
+            Assert.Equal(most, caps.Most(p, own));
+            if (most < own) held++;
+        }
+        Assert.InRange(held, 500, 4500);
+    }
+
     /// <summary>What stopped the walk from a car park: a footbridge's slab, whose edge is a step too high where it begins, and further on over one's head.</summary>
     [Fact]
     public void A_footbridges_slab_stops_a_walker_beside_its_end_and_not_where_it_is_high_up()

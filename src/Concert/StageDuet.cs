@@ -89,7 +89,8 @@ public sealed class StageDuet
         {
             if (n < 0 || n >= _cells.Length || _cells[n] != move) continue;
             int far = n + (n - c);
-            _cells[n] = far >= 0 && far < _cells.Length && _cells[far] == StageMove.HeadNodGroove ? StageMove.ArmSweep : StageMove.HeadNodGroove;
+            // a neighbour whose free arm is up or moving: nodding to the groove, it hung beside the walk
+            _cells[n] = far >= 0 && far < _cells.Length && _cells[far] == StageMove.ArmSweep ? StageMove.PointOut : StageMove.ArmSweep;
         }
     }
 

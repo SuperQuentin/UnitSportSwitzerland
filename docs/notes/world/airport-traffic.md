@@ -35,14 +35,19 @@ except the `AirTraffic*` files. Nothing in it knows an airport by name.
   sent, so boards agree even where a client has no network file.
 - Height: a peer's own ground under the wheels, blended into the runways' level between 3 and 60 m up.
 - Looks, by distance to the camera: `FleetMeshBuilder.Far` and lamps → the whole `AirlinerRig` within 600 m (six at most) → a body.
+  Lamps (`AircraftLamps`, #2927) are points of a few pixels: landing lights only from in front, a small point by day; the rest from all round, gone beyond 5 km by day. Pictures: `--airtrafficshots <dir> --airtrafficviews lights_front,lights_side,lights_behind,lights_near`.
 - **A body** (`veh_air_<ICAO>_<number>_<airline scheme>`, `VehicleBody.Rail.cs`) is placed by the server when a player is within 150 m of a
   slow aircraft of a walkable type (A320, E175, 737-800): one can walk in, by the stairs or the bridge's door, and stay aboard; it then flies on until it is empty.
   Each peer moves it along the track itself (`RailMove`), so `NetPlace.HeldUntil` keeps the replicated place off it. It cannot be
   taken, damaged or put to sleep.
 - Without a body it is still solid (`Solids`) near a player. Players, bots and vehicles near its way stop it (`Obstacles`): below.
 - **What it looks like** is on its card (`AircraftCard`: flown ICAO type, airline scheme code, callsign) and `AircraftDress` makes of it
-  the type or its nearest relative and the airline's colours. Types with stairs in their door open it on any stand; the other closed types
-  keep their doors shut and get no stairs. Turboprops have their own engine sound.
+  the type or its nearest relative and the airline's colours. Types with stairs in their door open it on any stand. Turboprops have their own engine sound.
+- **Stairs where no bridge reaches** (#3154): `FrontDoor` opens with `DoorsOpen` on a remote stand, and on any other whose bridge there is none of or cannot reach this type,
+  unless that bridge waits just where the stairs would stand (`SiteBridges.RoomForStairs`: small aircraft on Zurich's wide stands). At a body they are vehicles
+  (`AirTrafficHost.Stairs`). At a closed type each peer draws them from the aircraft's own look (`AirTraffic.Stairs.cs`, `FleetMeshBuilder.Boarding`: two meshes, nothing
+  sent), at its first and its last left door (`RampLayout.StairsDoors`), with the boxes of the driven airstairs' deck on the aircraft's solid body. They never
+  come down on a player nor go from under one while the aircraft stands. Its doors are drawn open on a dark cabin; one cannot go in.
 - **Stop bars** (`world/airfield-look`): `TrafficLook.Leave` says it may pass the runway's holding position ahead; each peer puts out
   the bar in front of it (`AirfieldMap.BarAhead`) and lights it again behind.
 - The parked aircraft of `AirportStands` leave the stands to the flights, all but the heavy, military and space ones and one A320. Of those, one in the way of a stand
@@ -93,6 +98,13 @@ The airport goes on, nobody is run over, and all of it is decided by the control
 
 - `HOUR=1 tools/airtrafficcheck.sh`: an hour at the test airport at eight times the speed, or at a real one with `WHERE`
   (stand clear of its taxi lines: aircraft stop for you; or on one, to see them go round). It fails on an open door without its stairs.
+  By hand (`--airtrafficcheck hour`) give `--date` and `--time` too: without them flights follow the real clock, and the test airport has
+  none from 22:00 to 05:00. It is quiet at other times as well (none between 11:46 and 12:28): "0 due, 0 came, 0 left" was the quick
+  tier's own row, 20 minutes from 12:00, on any PC (#3148). The check also wants an aircraft of a walkable type within 150 m of the player:
+  from 8:06 three flights are on time and it still fails, they are an E195 and A220s. It runs from 13:00 now (a 737-800 parks at 13:05, a take-off
+  at 13:20), and `The_quick_check_has_flights_to_look_at` asks the row for all of it. The check says at once when the timetable has nothing
+  for its time. **The game parks aircraft on four of that airport's eleven stands**, and its timetable is made for the
+  seven left: `SiteFacilities.Of(site, null)` in a test gives another one.
 - `--airtrafficshots [dir]`, windowed: pictures of each thing an aircraft does, with its pitch and its place on the runway in the log. The
   player goes to the touchdown zone for a landing: the ground is drawn finely only around the player.
 - A clock more than 60 s ahead of the controller (a jump, a machine that stood still) has the traffic laid out anew, every

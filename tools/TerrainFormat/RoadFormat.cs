@@ -109,6 +109,12 @@ public sealed class RoadSegment
     /// <summary>A track's rail attributes (#2063, <c>RATR</c>); null on anything else and on a rail no network stage wrote.</summary>
     public RoadRail? Rail { get; init; }
 
+    /// <summary>A bridge's deck is no thicker than this, metres; 0 leaves it to the builder. Set as a leaf is read (#3112), in no file.</summary>
+    public float Slab { get; init; }
+
+    /// <summary>The <see cref="Slab"/> of a bridge that lies on a deck drawn by something else (a terminal's forecourt, #3192): its ribbon alone.</summary>
+    public const float OnDeck = -1;
+
     public int PointCount => Points.Length / 3;
 
     /// <summary>Point <paramref name="i"/> in LV95 (E, N); <paramref name="tile"/> is the tile this segment was read from.</summary>
@@ -634,9 +640,14 @@ public sealed class RoadTile
     public List<string> Names { get; init; } = new();
 
     /// <summary>The same records (shared, not copied) under another tile name: a leaf's stand-in tile (#1510). A new list goes here too.</summary>
-    public RoadTile WithId(TileId id) => new()
+    public RoadTile WithId(TileId id) => With(id, Segments);
+
+    /// <summary>The same records with other segments: one may be changed or added at the end, none left out, as others name them by index.</summary>
+    public RoadTile With(List<RoadSegment> segments) => With(Id, segments);
+
+    private RoadTile With(TileId id, List<RoadSegment> segments) => new()
     {
-        Id = id, Segments = Segments, Junctions = Junctions, Version = Version, Flags = Flags, Paint = Paint,
+        Id = id, Segments = segments, Junctions = Junctions, Version = Version, Flags = Flags, Paint = Paint,
         PointProps = PointProps, LinearProps = LinearProps, AreaProps = AreaProps, Signals = Signals, Approaches = Approaches,
         Transitions = Transitions, Parking = Parking, JunctionPaths = JunctionPaths, CatenarySupports = CatenarySupports,
         CatenaryWires = CatenaryWires, Switches = Switches, Stations = Stations, Platforms = Platforms,

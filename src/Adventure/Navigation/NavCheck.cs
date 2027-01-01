@@ -142,6 +142,17 @@ public partial class NavCheck : ChatProbe
         svc.TrackPlace("Here", at.Moved(3, 0), 0);
         Expect(await Until(() => svc.TrackedPlace == null, 3), "arrived at a tracked place: it is let go");
 
+        // the vehicle one got out of last is on the map until one gets into it again (#3231)
+        me.ApplyRide(RideKind.RoadBike, Vector3.Zero);
+        await Seconds(0.3);
+        me.ExitVehicle();
+        var marks = new List<MapMarker>();
+        AdventureMap.CollectMarkers(marks);
+        Expect(Vehicles.ParkedMark.Left is { } left && left.At.DistanceTo(me.Global) < 10 && marks.Exists(m => m.Label == left.Label), $"the parked vehicle is on the map ({Vehicles.ParkedMark.Left?.Label})");
+        svc.TrackPlace(Vehicles.ParkedMark.Left?.Label ?? "", me.Global.Moved(300, 0), 0);
+        Vehicles.ParkedMark.Enter(me.Global);
+        Expect(Vehicles.ParkedMark.Left == null && svc.TrackedPlace == null, "and off it, no longer tracked, once one is in it");
+
         svc.SaveAll();
         SaveQueue.Flush();
         try

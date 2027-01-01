@@ -38,6 +38,7 @@ public partial class ControlsHelp : CanvasLayer
             new("Run", PlayerInput.Sprint),
             new("Slide (while running)", PlayerInput.CrouchSlide),
             new("Interact: get in or out, search, door", PlayerInput.InteractMount),
+            new("A lift's control cabin: open, slow, stop or close the lift", PlayerInput.InteractMount),
             new("Elevator: call it at its button, choose a floor inside", PlayerInput.InteractMount),
             new("Travel menu: mounts and vehicles", PlayerInput.RideMenu, Pad: "{interact_mount} (nothing near)"),
             new("First / third person (driving: chase, cockpit, cockpit without your body)", PlayerInput.CameraToggle),
@@ -311,6 +312,8 @@ public partial class ControlsHelp : CanvasLayer
             new("Bus: destination display", PlayerInput.Destination),
             new("Tipper: tip the body up / down (stopped)", PlayerInput.Destination),
             new("Mixer: discharge / stop (stopped; the drum turns while the engine runs)", PlayerInput.Destination),
+            new("Airport crash tender: spray where you look (hold)", Keys: "{destination}", Pad: "{car_door}"),
+            new("Runway plough: blade down / up", Keys: "{destination}", Pad: "{car_door}"),
         }),
         ("Farm machines", new Row[]
         {
@@ -410,7 +413,7 @@ public partial class ControlsHelp : CanvasLayer
         ("Aboard an airline flight (#2935)", new Row[]
         {
             new("Walk about; E at a row sits, E again stands", PlayerInput.InteractMount),
-            new("To the destination now, once the doors are shut (asked once more)", PlayerInput.RequestStop),
+            new("To the destination now, from your seat (asked once more)", PlayerInput.RequestStop),
         }),
         ("Paddle steamer", new Row[]
         {

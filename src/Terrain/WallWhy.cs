@@ -49,21 +49,19 @@ public static class WallWhy
         // the walked ground (the terrain with the roads blended in, as the floor lift reads it)
         var walk = grid != null && grid.Stride == 1 ? new FloorLift.Walk(grid, roads != null ? TerrainMeshBuilder.ComputeRoadBlend(roads) : null) : null;
 
-        // the solids come first in the mesh, building by building, each one's triangles in order
-        int v = 0;
+        // the solids come first in the mesh, building by building; each triangle where the solids' pass says it starts (a row of
+        // houses writes more vertices than its triangles, #2711)
         for (int bi = 0; bi < tile.Buildings.Count; bi++)
         {
             var b = tile.Buildings[bi];
-            if (!BuildingMeshBuilder.Drawn(b)) continue;
-            int first = v;
-            v += b.TriangleCount * 3;
-            if (v > mesh.Vertices.Length) { sb.AppendLine($"#{bi}: the mesh is shorter than the solids (a ruin?); stopped"); break; }
+            if (!BuildingMeshBuilder.Drawn(b) || mesh.TriangleAt(bi, 0) < 0) continue;
             // the wall triangles facing the point, grouped by what the shader gets
             var walls = new Dictionary<string, (float Area, float Near)>();
             var above = new List<float>();   // the walked ground over the floor, at the feet of the walls facing the point
             for (int t = 0; t < b.TriangleCount; t++)
             {
-                int k = first + t * 3;
+                int k = mesh.TriangleAt(bi, t);
+                if (k < 0) continue;
                 Vector3 a = mesh.Vertices[k], c = mesh.Vertices[k + 1], d = mesh.Vertices[k + 2];
                 var normal = (c - a).Cross(d - a);
                 float area = normal.Length() * 0.5f;

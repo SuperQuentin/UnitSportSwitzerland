@@ -4,6 +4,7 @@ using System.Linq;
 using Godot;
 using UnitSport.Airports.Fleet;
 using UnitSport.Airports.Flights;
+using UnitSport.Avatar.Fleet;
 
 namespace UnitSport.Airports.Ramp;
 
@@ -223,12 +224,38 @@ public sealed class RampLayout
         {
             var d = Type.Doors[i];
             if (d.Side < 0 || i > 0 && (Stand.Bridge || Type.OwnStairs)) continue;
-            float z = s.Z(d.FromNose), side = Side(z), reach = Type.OwnStairs ? 4f : 9.6f;
-            var box = RampBox.Between(-side - reach, -side, z - 1.35f, z + 1.35f);
-            // no stairs to a door over the wing
-            if (!Type.OwnStairs && Body.Boxes.Any(b => b.Part != BodyPart.Fuselage && b.Box.Touches(box, 0.1f))) continue;
-            People.Add(box);
+            Keep(StairsRoom(Type, i));
         }
+        // nor is anything put where one would come out of the doors nobody boards by (#3275)
+        if (!Stand.Bridge) foreach (float exit in Type.Exits) Keep(StairsRoom(Type, exit));
+        void Keep(RampBox box)
+        {
+            // no stairs to a door over the wing
+            if (Type.OwnStairs || !Body.Boxes.Any(b => b.Part != BodyPart.Fuselage && b.Box.Touches(box, 0.1f))) People.Add(box);
+        }
+    }
+
+    /// <summary>What stairs at a left door take up, from the main wheels: its own, or the airport's.</summary>
+    public static RampBox StairsRoom(AircraftType t, int door) => StairsRoom(t, t.Doors[door].FromNose);
+
+    private static RampBox StairsRoom(AircraftType t, float fromNose)
+    {
+        var s = FleetShape.Of(t);
+        float z = s.Z(fromNose), side = s.Section(z).A;
+        return RampBox.Between(-side - (t.OwnStairs ? 4f : 9.6f), -side, z - 1.35f, z + 1.35f);
+    }
+
+    /// <summary>The doors the airport's stairs stand at where no bridge does (#3154): the first on the left, and the last of those with room before or behind the wing.</summary>
+    public static int[] StairsDoors(AircraftType t) => DoorsWithStairs.GetOrAdd(t.Code, static (_, t) => Free(t), t);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int[]> DoorsWithStairs = new(StringComparer.Ordinal);
+
+    private static int[] Free(AircraftType t)
+    {
+        if (t.OwnStairs) return [];
+        var body = RampBody.Of(t);
+        var free = Enumerable.Range(0, t.Doors.Length).Where(i => t.Doors[i].Side > 0 && StairsRoom(t, i) is var box
+            && !body.Boxes.Any(b => b.Part != BodyPart.Fuselage && b.Box.Touches(box, 0.1f))).ToList();
+        return free.Count == 0 ? [] : free.Count == 1 ? [free[0]] : [free[0], free[^1]];
     }
 
     private void Loader(RampHold h)

@@ -69,7 +69,7 @@ public sealed partial class EarthWorld
         {
             f.RoadCount = roads.Segments.Count;
             // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
-            if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
+            if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id), works: stand.Mouths) is { } roadData)
             {
                 // the ground beside its paths, for the realistic styles' overgrown edges (#2732)
                 if (content.Cover is { } cells && cells.Length >= side * side)
@@ -109,7 +109,8 @@ public sealed partial class EarthWorld
             f.ClutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, clutterProp) : null).ToArray();
         // what the street's stationary people read (#2318)
         if (stand.Buildings is { } standBuildings)
-            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads, stand.Dressing?.VillageItems);
+            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads, stand.Dressing?.VillageItems,
+                Interiors.StreetPosts.Of(stand.Roads, stand.StreetLights, stand.StreetTrees, content.Trees is { } own ? LeafStandIn.Trees(own) : null, stand.Clutter));
 
         // the village dressing (#2267) and the vineyards (#2530), planned with the stand-in (#2676)
         if (stand.Dressing is { } dressing && m.Prop is { } dressProp)

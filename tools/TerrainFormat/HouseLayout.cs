@@ -65,6 +65,12 @@ public sealed class HouseLayout
     /// <summary><see cref="Json"/> over the generated metadata (#2088): what this file's own reads and writes use.</summary>
     internal static readonly JsonSerializerOptions GeneratedJson = TerrainJson.Generated(Json);
 
+    /// <summary>LV95 of a point of the drawing's frame.</summary>
+    public (double E, double N) ToLv95(double x, double z) => BuildingOutline.ToLv95(E, N, YawDeg, x, z);
+
+    /// <summary>A point of LV95 in the drawing's frame.</summary>
+    public (double X, double Z) ToLocal((double E, double N) at) => BuildingOutline.ToLocal(E, N, YawDeg, at.E, at.N);
+
     public string ToJson() => JsonSerializer.Serialize(this, TerrainJson.Info<HouseLayout>(GeneratedJson));
 
     public static HouseLayout? FromJson(string json) => JsonSerializer.Deserialize(json, TerrainJson.Info<HouseLayout>(GeneratedJson));
@@ -485,7 +491,8 @@ public static class HouseLayouts
     private static Dictionary<uint, (HouseLayout Layout, string Hash)> _byEgid = new();
     private static string? _path;
     private static DateTime _stamp;
-    private static long _checked = long.MinValue;
+    // null: not looked at yet (long.MinValue overflowed in the age test below, and the file was never read)
+    private static long? _checked;
     // custom interiors are opened by name on lookup, misses included, so a packed build needs no folder listing
     private static string? _customDir;
     private static Dictionary<uint, Custom> _custom = new();
@@ -503,7 +510,7 @@ public static class HouseLayouts
     public static string? Path
     {
         get => _path;
-        set { lock (Gate) { _path = value; _stamp = default; _checked = long.MinValue; _byEgid = new(); _unused.Clear(); } }
+        set { lock (Gate) { _path = value; _stamp = default; _checked = null; _byEgid = new(); _unused.Clear(); } }
     }
 
     /// <summary>The folder of custom interiors (<c>&lt;egid&gt;.json</c> each); null for none. The game sets <c>res://assets/custom_interiors</c>.</summary>
@@ -563,6 +570,19 @@ public static class HouseLayouts
             if (hash == null || _unused.TryGetValue(egid, out var u) && u == hash) return false;
             _unused[egid] = hash;
             return true;
+        }
+    }
+
+    private static readonly HashSet<string> _unhoused = new();
+
+    /// <summary>The approved layouts <paramref name="lost"/> says have no building of their own, each version once, for the log.</summary>
+    public static List<HouseLayout> Unhoused(Func<HouseLayout, bool> lost)
+    {
+        lock (Gate)
+        {
+            Refresh();
+            if (_byEgid.Count == 0) return [];
+            return _byEgid.Values.Where(v => lost(v.Layout) && _unhoused.Add($"{v.Layout.Egid} {v.Hash}")).Select(v => v.Layout).ToList();
         }
     }
 

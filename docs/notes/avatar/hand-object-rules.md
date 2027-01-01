@@ -78,6 +78,8 @@ direction of the force and the thumb's place.
 - A street walker's carried bag (#2693: handbag, shopping bags) uses `HandGrip.Case` too: its handles are a bar along the fist's axis, the
   bag hung under it on a bone of its own (it hangs by its weight: rule 3's exception), checked by `--skincheck bags`.
 - `HandGrip.Case` (a suitcase's pulled handle, the item hand) and `HandGrip.Cart` (a trolley's bar, both hands) are the airport travellers' (#2609): `HumanMeshBuilder.PoseLuggage` solves the arm to the handle and gives the thing's frame.
+- A name board in an arrivals hall (#3251, `LuggageKind.BoardA` on) is held by two uprights with `HandGrip.Cart` too, where the trolley's are, before the chest
+  (chosen without looking at pictures of it, so rule 1 is still open). The name stands over the hands, no finger before it (`--gripcheck`, group "name board").
 - `HandGrip.Wand` (both fists) is an airport marshaller's lit wand (#2818): `HumanMeshBuilder.PoseWands` gives both nodes through `RodNodeAt`, which
   also places the drumsticks: use it for any rod in one fist.
 - **The fist is part of the look**, not of the pose: `FigureLook.Grip` builds the closed hand when the look is built (a figure rebuilt when WHAT is
@@ -88,6 +90,8 @@ direction of the force and the thumb's place.
   (`HandMap(bone, side)` = `(bone.X, bone.Y, -side * bone.Z)`) is a **mirror** for the rig's right hand (side +1), whose bone basis has
   its Z column flipped against the palm's inward normal, so mapping grip-local points through the raw bone basis displaces the grip
   origin off the fist (it did: the guitar neck floated 6.9 cm out of the fretting fist before this was fixed).
+- **Ski poles** (`GripId.SkiPoles`, `HandGrip.SkiPole`, #3383): a wrap in both hands. Waiting in a queue the poles stand upright beside the
+  skier, the hand on the grip between hip and chest; sliding along they trail back. `--gripcheck ski`.
 - **To declare a grip**: add a `GripId`, a `static readonly HandGrip` with the numbers measured on the object, a row in `HandGrip.Of` and
   `Closes` (which hand), set `FigureLook.Grip` where it is held, place the node with `GripFrame`, add its row to `--gripcheck`.
 - **To add a kind**: a `GripKind` value, its fingers and thumb in `HandGrip` (`RingPoints`, `ThumbPoints`), its parts in `FistGrip`, a unit test in

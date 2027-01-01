@@ -105,7 +105,21 @@ public sealed class RoadExtractor
     /// above sea level used only where it is a structure (bridge, tunnel), keyed for its overlay row like a TLM line.
     /// </summary>
     public sealed record SourceLine(GeoPackageReader.Polyline Line, RoadClass Cls, RoadSurface Surface, RoadFlags Flags,
-        float Width, RoadAttributes Attr, string Uuid, int Part);
+        float Width, RoadAttributes Attr, string Uuid, int Part)
+    {
+        /// <summary>
+        /// Windows where the drape is lowered to a straight line between two ground heights (#3309: under a deck the DTM keeps),
+        /// or raised to it (#3381: an approach across a lower line's cutting, at its bridge's end).
+        /// </summary>
+        public Notch[]? Notches { get; init; }
+    }
+
+    /// <summary>
+    /// A window of a draped line: from <see cref="From"/> to <see cref="To"/> metres along it, the line lies no higher (#3309), or
+    /// with <see cref="Raise"/> no lower (#3381), than straight between the ground heights <see cref="ZFrom"/> and
+    /// <see cref="ZTo"/> (plus the drape's lift).
+    /// </summary>
+    public readonly record struct Notch(double From, double To, double ZFrom, double ZTo, bool Raise = false);
 
     /// <summary>An extractor of other sources' lines alone (no swissTLM3D, #2217).</summary>
     public RoadExtractor() { }
@@ -182,7 +196,7 @@ public sealed class RoadExtractor
 
         /// <summary>One TLM line with its resolved attributes, held until the join index is built.</summary>
         private sealed record PendingLine(GeoPackageReader.Polyline Line, RoadClass Cls,
-            RoadSurface Surface, RoadFlags Flags, float Width, RoadAttributes Attr, string? Uuid, int Part)
+            RoadSurface Surface, RoadFlags Flags, float Width, RoadAttributes Attr, string? Uuid, int Part, Notch[]? Notches = null)
         {
             public bool IsStructure => (Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0;
         }
@@ -244,7 +258,7 @@ public sealed class RoadExtractor
             // other sources' lines (#2217), after TLM's: the same drape, structure ends, portals and keys
             foreach (var l in _lines ?? [])
                 if (l.Line.Count >= 2)
-                    _pending.Add(new PendingLine(l.Line, l.Cls, l.Surface, l.Flags, l.Width, l.Attr, l.Uuid, l.Part));
+                    _pending.Add(new PendingLine(l.Line, l.Cls, l.Surface, l.Flags, l.Width, l.Attr, l.Uuid, l.Part, l.Notches));
 
             // Where a deck or bore ends, note the height it ends at. The approach road is a
             // separate TLM feature, so this is the only way it can learn what to ramp up to —
@@ -443,6 +457,7 @@ public sealed class RoadExtractor
 
                     var draped = DrapeHeights(dense, _heightOf, DrapeOffset + ClassLift(cls));
                     LimitGrade(dense, draped, MaxGrade(cls, flags));
+                    if (p.Notches != null && !useOwnZ) Lower(p.Notches, from, along, draped, DrapeOffset + ClassLift(cls));
 
                     // A DRAPED road that ends where a deck or bore begins ramps up to meet it.
                     // Moving the approach, not the structure, is what keeps the deck flat: it is
@@ -533,6 +548,26 @@ public sealed class RoadExtractor
 
             _ => 0.35,
         };
+    }
+
+    /// <summary>A draped piece starting <paramref name="from"/> metres along its line, lowered or raised in each window it reaches (#3309, #3381).</summary>
+    internal static void Lower(Notch[] notches, double from, double[] along, double[] y, double lift)
+    {
+        // a window's ends are distances along the source line, this piece's are summed over its densified points:
+        // a line's last point can land a hair past a window that ends there, and must still be in it (#3396: an
+        // approach whose end at its bridge kept the old drape got the whole step back as its end blend, a bump)
+        const double Edge = 0.01;
+        for (int i = 0; i < y.Length; i++)
+        {
+            double m = from + along[i];
+            foreach (var n in notches)
+            {
+                if (m < n.From - Edge || m > n.To + Edge) continue;
+                double t = Math.Clamp((m - n.From) / Math.Max(n.To - n.From, 1e-6), 0, 1);
+                double z = n.ZFrom + (n.ZTo - n.ZFrom) * t + lift;
+                if (n.Raise ? z > y[i] : z < y[i]) y[i] = z;
+            }
+        }
     }
 
     /// <summary>

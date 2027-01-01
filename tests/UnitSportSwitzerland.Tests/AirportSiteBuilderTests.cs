@@ -42,6 +42,42 @@ public class AirportSiteBuilderTests
             }
     }
 
+    // ---- mapped bridges (#3346) --------------------------------------------------------------------
+
+    /// <summary>The line is painted on to 15 m before the wall, the aircraft's door and the bridge's cab are 13 m before its end.</summary>
+    [Fact]
+    public void A_stand_stops_where_its_bridge_is_at_the_door()
+    {
+        AirportFeature[] line = [AirportFeature.Line("way/10", [P(1000, -200), P(1000, -385)], ("aeroway", "parking_position"), ("ref", "7"))];
+        AirportFeature Bridge(double x, double y) => AirportFeature.Line("way/11", [P(1018, -400), P(1018, -380), P(x, y)], ("aeroway", "jet_bridge"), ("ref", "7"));
+        SiteStand At(params AirportFeature[] more) => Assert.Single(Build([.. Small(), .. line, .. more]).Stands, s => s.Id == "7");
+        Assert.Equal(-385, At().At.Y, 1);
+        Assert.Equal(-372, At(Bridge(1004, -372)).At.Y, 1);
+        // drawn across the nose, or waiting off the stand, it tells nothing; nor a few metres
+        Assert.Equal(-385, At(Bridge(997, -372)).At.Y, 1);
+        Assert.Equal(-385, At(Bridge(1014, -372)).At.Y, 1);
+        Assert.Equal(-385, At(Bridge(1004, -381)).At.Y, 1);
+        Assert.Equal(180, At(Bridge(1004, -372)).Heading, 1);
+    }
+
+    /// <summary>A line from one taxiway to another past a building: which way it is rolled along nothing tells but the bridge, which is on the aircraft's left.</summary>
+    [Theory]
+    [InlineData(-400, -308, 270)]
+    [InlineData(-230, -292, 90)]
+    public void A_bridge_tells_which_way_a_line_between_two_taxiways_is_rolled_along(double wall, double cab, double heading)
+    {
+        var site = Build([.. Small(),
+            AirportFeature.Line("way/10", [P(900, -200), P(900, -300)], ("aeroway", "taxiway")), AirportFeature.Line("way/12", [P(1100, -200), P(1100, -300)], ("aeroway", "taxiway")),
+            AirportFeature.Line("way/13", [P(900, -300), P(1100, -300)], ("aeroway", "parking_position"), ("ref", "8")),
+            AirportFeature.Area("way/14", Rect(985, -230, 1015, -212), ("aeroway", "terminal"), ("building", "yes")),
+            AirportFeature.Line("way/11", [P(1000, wall), P(1000, cab)], ("aeroway", "jet_bridge"), ("ref", "8"))]);
+        var s = Assert.Single(site.Stands, s => s.Id == "8");
+        Assert.Equal(heading, s.Heading, 1);
+        Assert.InRange(s.At.DistanceTo(P(1000, -300)), 0, 1);
+        Assert.Equal(StandKind.Contact, s.Kind);
+        Assert.Equal(wall < -300 ? "way/5" : "way/14", s.Terminal);
+    }
+
     // ---- runways ----------------------------------------------------------------------------------
 
     [Theory]

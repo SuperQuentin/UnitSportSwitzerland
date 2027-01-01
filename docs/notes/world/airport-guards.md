@@ -13,11 +13,30 @@ way out, and gives up on who does not follow. Keep it that way for every new rea
 | airside without a pass | who has checked in, flies or has just arrived; crew |
 | on the apron without a pass read at a gate | who has boarded or arrived; crew |
 
-- *Crew* is who came in an aircraft of their own, until they are landside or away.
-- **Only when seen**: staff at its place with a free line on the walk grid (`TerminalWalk.Sees`), 25 m inside, 70 m across the
+- *Crew* is who came in an aircraft of their own, until they are landside or away. Who sits in any vehicle is not spoken to. Both by what is replicated (`Ride`, `Down`):
+  a server's copy of a player has no `Vehicle` and is never `KnockedOut` (#3226).
+- **Only when seen**, by staff that is there (`StaffHours.There`, #3224: a closed desk or gate and a customs bench without its officer see nobody): staff at its place with a free line on the walk grid (`TerminalWalk.Sees`), 25 m inside, 70 m across the
   apron, for 1.5 s. Sneaking past stays possible.
 - Comes → Tells → Leads (waits for who lags) → Leaves. Quiet for 45 s after, 240 s after giving up, 8 s when nothing was said. The way out is back through the nearest arch when that is shorter to landside; the guard keeps the pace of who follows. One guard a player.
-- Ways come from the terminal's own walk grid on a worker thread; no airport by name. Bots are ignored: they buy passes.
+- Ways come from the terminal's own walk grid on a worker thread; no airport by name. Bots on foot are ignored: they buy passes.
 - The server decides and walks them, `Moved` (unreliable) and `Spoke` tell the clients; the figure wears the staff's security uniform.
 
 Check: `tools/airportstaycheck.sh`.
+
+## Driving on the apron (#3264): the security car
+
+Who sits in a vehicle is not the guards' but the airport's security car's: `src/Airports/Ramp/SecurityRules` (who, seen, said, the ways) and
+`SecurityCar` (its states) are plain C# (`SecurityTests`), `World/ApronSecurity` is the node on the server and every client.
+
+- **Who is meant**: whoever drives on aprons, taxiways or runways. Not pilots, passengers, or who is in a match. In one of the airport's own vehicles
+  (fire engine, plough, follow-me car, baggage tractor) one belongs there, except on a runway: there the tower says it by radio first, and the car
+  comes after 25 s; while a crash or an aircraft in trouble is open nobody minds.
+- **Only when seen**: from the tower, by the staff on the stands, less far at night; for 4 s, 1.5 s when they are known.
+- Comes -> Tells -> Leads -> Leaves, from its own parking place (`RampPool.Security`) and back to it. The way out is where they came in, else the nearest
+  terminal kerb. It drives **only forwards**: it stops where it finds a way home from. One car an airport; it waits for aircraft, for people before it
+  and at a runway in use. Who stops right before it while it leads counts as not following: it says so and gives up.
+- **A second time** within 30 min (by name and airport): other words, it waits longer for who does not follow, and comes again sooner. It never blocks.
+- **Bots** are told off alike and follow it (`ApronSecurity.Leads`, `DriveBrain`).
+- `Moved` (unreliable, 10 Hz while out) and `Spoke` tell the clients. The roads are planned on a worker when somebody first drives there.
+
+Check: `tools/apronsecuritynetcheck.sh`.

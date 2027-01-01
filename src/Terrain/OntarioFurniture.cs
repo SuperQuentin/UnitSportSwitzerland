@@ -100,7 +100,7 @@ public static class OntarioFurniture
     {
         RoadPointProp? last = null;
         List<Part>? wires = null;
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (PieceOf(p) is not { } piece) continue;
             var (foot, front, right) = Frame(p);
@@ -169,7 +169,7 @@ public static class OntarioFurniture
     /// <summary>The tile's placed furniture's collision: a column per piece (no wires).</summary>
     public static void CollisionFaces(RoadTile tile, List<Vector3> faces)
     {
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (PieceOf(p) is not { } piece || (p.Flags & PropFlags.Solid) == 0) continue;
             var (foot, front, right) = Frame(p);
@@ -320,7 +320,7 @@ public static class OntarioFurniture
     {
         var lights = new List<StreetLight>();
         if (tile == null) return lights;
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (PieceOf(p) is not { } piece || piece is not (OntarioPiece.WoodPoleLight or OntarioPiece.LightSingle or OntarioPiece.LightTwin)) continue;
             var (foot, front, right) = Frame(p);
@@ -378,7 +378,7 @@ public static class OntarioFurniture
     {
         // a charcoal steel post with a reflective band near its top
         p.Add(new Part(new Vector3(0, 0.5f, 0), new Vector3(0.15f, 1.0f, 0.15f), Charcoal));
-        p.Add(new Part(new Vector3(0, 0.85f, 0), new Vector3(0.16f, 0.08f, 0.16f), Reflective));
+        p.Add(new Part(new Vector3(0, 0.85f, 0), new Vector3(0.17f, 0.08f, 0.17f), Reflective));
         p.Add(new Part(new Vector3(0, 1.02f, 0), new Vector3(0.12f, 0.04f, 0.12f), Charcoal));
     }
 
@@ -389,13 +389,13 @@ public static class OntarioFurniture
         p.Add(new Part(new Vector3(0, 2.45f, 0.04f), new Vector3(0.45f, 0.60f, 0.02f), White));
         foreach (float face in (float[])[1f, -1f])
         {
-            float z = 0.04f + face * 0.012f;
-            p.Add(new Part(new Vector3(0, 2.68f, z), new Vector3(0.45f, 0.14f, 0.005f), TransitBlue));
+            float z = 0.04f + face * (0.01f + StopFurniture.Layer * 0.5f), over = z + face * StopFurniture.Layer;
+            p.Add(new Part(new Vector3(0, 2.68f, z), new Vector3(0.45f, 0.14f, StopFurniture.Layer), TransitBlue));
             // the bus: body, windows strip, wheels
-            p.Add(new Part(new Vector3(0, 2.38f, z), new Vector3(0.30f, 0.20f, 0.005f), TransitBlue));
-            p.Add(new Part(new Vector3(0, 2.42f, z + face * 0.002f), new Vector3(0.26f, 0.06f, 0.004f), White));
+            p.Add(new Part(new Vector3(0, 2.38f, z), new Vector3(0.30f, 0.20f, StopFurniture.Layer), TransitBlue));
+            p.Add(new Part(new Vector3(0, 2.42f, over), new Vector3(0.26f, 0.06f, StopFurniture.Layer), White));
             foreach (float x in (float[])[-0.09f, 0.09f])
-                p.Add(new Part(new Vector3(x, 2.27f, z + face * 0.002f), new Vector3(0.05f, 0.05f, 0.004f), Charcoal));
+                p.Add(new Part(new Vector3(x, 2.27f, over), new Vector3(0.05f, 0.05f, StopFurniture.Layer), Charcoal));
         }
     }
 

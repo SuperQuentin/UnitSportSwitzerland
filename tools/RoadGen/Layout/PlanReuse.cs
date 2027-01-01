@@ -100,6 +100,7 @@ public sealed class PlanReuse
             // (#2930) the mapped crossing the mouth is held at, and whether a failed core let it go
             w.Write(a.CrossingHold);
             w.Write(a.ReleaseHold);
+            w.Write(a.LoopPartner);   // (#3201)
             w.Write(a.EdgeLines is not null);
             if (a.EdgeLines is var (left, right)) { w.Write(left); w.Write(right); }
             w.Write(a.Toward.Count);
@@ -140,6 +141,8 @@ public sealed class PlanReuse
         w.Write(a.AtEnd);
         w.Write(a.Heading);
         w.Write(a.Major);
+        w.Write(a.Lane);   // (#3241)
+        w.Write(a.Twin);   // (#3241)
         w.Write(a.Axis?.Length ?? double.NaN);
         Write(w, a.Normal);
     }

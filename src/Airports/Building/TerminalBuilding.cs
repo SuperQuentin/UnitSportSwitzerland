@@ -53,6 +53,9 @@ public partial class TerminalBuilding : Node3D
     /// <summary>Nothing drawn: a server's, only its collision.</summary>
     public bool SolidOnly { get; init; }
 
+    /// <summary>What its halls' floors are made of in the realistic styles; read as each section is drawn.</summary>
+    public HallFloor Floor { get; set; } = HallFloor.Plain;
+
     public TerminalShape Shape => _shape;
     public IReadOnlyList<TerminalLift> Lifts => _lifts;
     /// <summary>The cabins to the airport's other buildings, as the plan's <see cref="TerminalPlan.Stations"/>.</summary>
@@ -72,6 +75,12 @@ public partial class TerminalBuilding : Node3D
         if (!solidOnly)
         {
             node.AddChild(new MeshInstance3D { Name = "Shell", Mesh = InteriorNode.BuildMesh(shell.Outside, Avatar.HumanMeshBuilder.Material()) });
+            if (shell.Shade.Vertices.Length > 0)
+                node.AddChild(node._shade = new MeshInstance3D
+                {
+                    Name = "Shade", Mesh = InteriorNode.BuildMesh(shell.Shade, new StandardMaterial3D { CullMode = BaseMaterial3D.CullModeEnum.Disabled }),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, Visible = Styles.StyleKit.Realistic,
+                });
             if (shell.Slab.Vertices.Length > 0) node.AddChild(Slab(shell, ground ?? Terrain.Earth.EarthWorld.NewGroundMaterial()));
             foreach (var (t, b) in shell.Blinds)
             {
@@ -107,8 +116,9 @@ public partial class TerminalBuilding : Node3D
                 node._busGates.Add(gate);
                 node.AddChild(gate);
             }
-        if (!solidOnly && shape.Bridges.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
+        if (!solidOnly && shape.Bridges.Count + shape.Stairs.Count > 0) node._liftLook ??= Lit(TerminalLights.Even, -1000);
         node.AddChild(node.Bridges);
+        node._toStairs = new Queue<UnitSport.Airports.Bridges.BridgePlan>(shape.Stairs);
         node._toBridge = new Queue<UnitSport.Airports.Bridges.SiteBridges.Built>(shape.Bridges);
         node.SetNotifyTransform(true);
         return node;
@@ -148,10 +158,11 @@ public partial class TerminalBuilding : Node3D
     public static (TerminalShape Shape, InteriorMeshBuilder.TerminalShellMesh Shell) Prepare(TerminalPlan plan, TerminalPlace? place = null,
         IReadOnlyList<UnitSport.Airports.Bridges.SiteBridges.Built>? bridges = null)
     {
+        var stairs = place == null ? [] : UnitSport.Airports.Bridges.BridgeRule.Stairs(place, plan, (bridges ?? []).Select(b => b.Bridge));
         var shape = new TerminalShape(plan) 
         {
-            Bridges = bridges ?? [],
-            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.People.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet()),
+            Bridges = bridges ?? [], Stairs = stairs,
+            Ways = place == null ? new Dictionary<string, UnitSport.Airports.People.GateWay>() : UnitSport.Airports.People.ApronWays.Of(place, plan, (bridges ?? []).Select(b => b.Bridge.Door).ToHashSet(), stairs),
         };
         var shell = InteriorMeshBuilder.TerminalShell(shape);
         if (place != null && shell.Slab.Vertices.Length > 0)
@@ -173,6 +184,7 @@ public partial class TerminalBuilding : Node3D
         return (shape, shell);
     }
 
+    private Queue<UnitSport.Airports.Bridges.BridgePlan> _toStairs = [];
     // its bridges still to stand, one a frame
     private Queue<UnitSport.Airports.Bridges.SiteBridges.Built> _toBridge = [];
 
@@ -181,7 +193,7 @@ public partial class TerminalBuilding : Node3D
 
     private static ShaderMaterial Lit(float[] lights, float floor)
     {
-        var lit = Styles.StyleKit.Material(Styles.MaterialRole.Interior);
+        var lit = Styles.StyleKit.Material(Styles.MaterialRole.Terminal);
         lit.SetShaderParameter("room_lights", TerminalLights.Texture(lights));
         lit.SetShaderParameter("floor_base", floor);
         lit.SetShaderParameter("storey_height", 100000f);
@@ -218,8 +230,13 @@ public partial class TerminalBuilding : Node3D
         return MathF.Sqrt(best);
     }
 
+    /// <summary>The inner walls' and floors' shadow, which only the realistic styles' figures and halls have a use for (#3349).</summary>
+    private MeshInstance3D? _shade;
+
     public override void _Process(double delta)
     {
+        bool shade = Styles.StyleKit.Realistic && Styles.LookLab.HallShade;
+        if (_shade != null && _shade.Visible != shade) _shade.Visible = shade;
         _eyes.Clear();
         if (Eyes != null) Eyes(_eyes);
         else if (GetViewport()?.GetCamera3D() is { } camera) _eyes.Add(camera.GlobalPosition);
@@ -229,7 +246,8 @@ public partial class TerminalBuilding : Node3D
         float moved = _eyes[0].DistanceTo(_lastEye);
         bool fast = !SolidOnly && moved > FastMs * (float)delta;
         _lastEye = _eyes[0];
-        if (_toBridge.TryDequeue(out var bridge)) Bridges.Add(JetBridge.Create(bridge, null, _liftLook, SolidOnly));
+        if (_toStairs.TryDequeue(out var stairs)) AddChild(GateStairs.Create(stairs, _liftLook, SolidOnly));
+        else if (_toBridge.TryDequeue(out var bridge)) Bridges.Add(JetBridge.Create(bridge, null, _liftLook, SolidOnly));
         Bridges.Near(_eyes);
         // what is ready is made in pieces while the frame's budget lasts, one at least; at most two sections on the workers,
         // the nearest first
@@ -342,6 +360,11 @@ public partial class TerminalBuilding : Node3D
         {
             var lit = Lit(s.Data.Lights, _shape.Y(t.Level));
             lit.SetShaderParameter("interior_frame", new Projection(GlobalTransform.AffineInverse()));
+            // (as plain numbers: Godot turns a Color given to a shader from sRGB to linear, and these are linear already)
+            static Vector4 Linear(Color c) => new(c.R, c.G, c.B, c.A);
+            lit.SetShaderParameter("floor_land", Linear(Floor.Land));
+            lit.SetShaderParameter("floor_air", Linear(Floor.Air));
+            lit.SetShaderParameter("seat_colour", Linear(Floor.Seat));
             s.Lit = lit;
             // the shell casts the building's shadow: nothing inside adds to it but passes to draw
             MeshInstance3D Piece(string name, InteriorMeshBuilder.MeshData mesh, Material look, Material? over)

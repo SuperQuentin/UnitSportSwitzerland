@@ -85,7 +85,7 @@ public static class RegionalLooks
         var look = PickBuilt(canton, altitude, place, b, pitched, seed, out village, engadin, tile, index);
         // an old look on a building of no exact year: its period may say it is newer (#2775)
         if (look == RegionalLook.None || b.YearBuilt != 0 || tile?.Periods == null || index < 0) return look;
-        ushort year = BuildingAges.YearOf(tile, index, look);
+        ushort year = BuildingAges.YearOf(tile, index, look, place);
         return year == 0 ? look : PickBuilt(canton, altitude, place, BuildingAges.Built(b, year), pitched, seed, out village, engadin, tile, index);
     }
 
@@ -127,10 +127,13 @@ public static class RegionalLooks
     /// </summary>
     public static bool Dressed(RegionalLook look) => look >= RegionalLook.VaudFarm;
 
-    /// <summary>S1's settlement class at a building's footprint middle (the tile's map, computed once per tile).</summary>
+    /// <summary>
+    /// S1's settlement class at a building's footprint middle (the tile's map, computed once per tile); a wing of a building in
+    /// several solids reads it at its largest wing's (<see cref="BuildingPlace.LeaderOf"/>, #3161).
+    /// </summary>
     public static SettlementClass PlaceOf(BuildingTile tile, Building b)
     {
-        var (x, z, _) = SettlementMap.Footprint(b);
+        var (x, z, _) = SettlementMap.Footprint(BuildingPlace.LeaderOf(tile, b));
         return SettlementMap.For(tile, tile.Id).At(x, z);
     }
 
