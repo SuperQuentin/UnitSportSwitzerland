@@ -68,4 +68,28 @@ public class SolidStraysTests
 
     [Fact]
     public void An_ordinary_house_has_none() => Assert.Null(SolidStrays.Find(Box(0, 0, 12, 10, 8)));
+
+    /// <summary>A Geneva tower's column (#3465): 254 vertices on one point from its floor down 320 m, joined to it.</summary>
+    private static List<double[]> TowerWithNeedle(out int body)
+    {
+        var faces = Box(0, 0, 40, 30, 33, parts: 20);
+        body = faces.Count;
+        for (double z = 0; z > -320; z -= 53)
+        {
+            faces.Add(Tri(5, 5, z, 5, 5, z - 53, 5.02, 5, z - 53));
+            faces.Add(Tri(5, 5, z, 5.02, 5, z - 53, 5.02, 5, z));
+        }
+        return faces;
+    }
+
+    [Fact]
+    public void A_needle_under_a_tower_goes_whole_though_the_vertical_limit_would_keep_its_top()
+    {
+        var stray = SolidStrays.Find(TowerWithNeedle(out int body))!;
+        Assert.All(Enumerable.Range(0, body), i => Assert.False(stray[i]));
+        Assert.All(Enumerable.Range(body, stray.Length - body), i => Assert.True(stray[i]));
+    }
+
+    [Fact]
+    public void Narrow_walls_standing_on_the_ground_stay() => Assert.Null(SolidStrays.Find(PierWithTower()));
 }

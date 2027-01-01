@@ -20,8 +20,8 @@ public static partial class StoryPrologue
     // ---- places ----------------------------------------------------------------------------------------------------------
     /// <summary>The railway platform at Betten Talstation, beside the cable car.</summary>
     public static readonly AreaTarget Platform = new("Betten Talstation", 2649135, 1135753.5, 14);
-    /// <summary>The foot of the cable to Bettmeralp.</summary>
-    private static readonly AreaTarget CableFoot = new("Betten Talstation, the cable car", 2649120, 1135760, 1);
+    /// <summary>The foot of the way-up cable to Bettmeralp.</summary>
+    private static readonly AreaTarget CableFoot = new("Betten Talstation, the cable car", 2649122.6, 1135761.7, 1);
     /// <summary>The cable car's top station; its radius takes in whoever walks, flies or jumps to the village's edge.</summary>
     public static readonly AreaTarget CableTop = new("Bettmeralp, by the cable car", 2647636, 1137408, 70);
     /// <summary>The paved ground in front of the Bettmergrat station, on the glacier's side.</summary>

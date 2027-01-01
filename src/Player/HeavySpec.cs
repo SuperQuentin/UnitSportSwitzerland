@@ -347,4 +347,6 @@ public sealed record TrailerSpec
     public float DepthCm { get; init; } = 25f;
     /// <summary>A mounted implement: rigid on the three-point linkage, raised and lowered with {kneel}.</summary>
     public bool Mounted => Couples == Coupling.ThreePoint;
+    /// <summary>A farm tractor's: what hangs on its linkage, works the ground or holds a harvest (<see cref="HeavySpec.Farm"/> is the machines').</summary>
+    public bool Farm => Mounted || Tool != FarmTool.None || TankItems > 0;
 }

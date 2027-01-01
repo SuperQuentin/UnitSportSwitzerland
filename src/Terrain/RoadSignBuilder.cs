@@ -34,7 +34,7 @@ public static partial class RoadSignBuilder
         List<Vector2> uv2s, List<int> indices)
     {
         MotorwaySignBuilder.Append(tile, vertices, colors, uvs, uv2s, indices);   // #2196
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (p.Type == PointPropType.Pxo) { AppendPxoOverhead(p, vertices, colors, uvs, uv2s, indices); continue; }   // #2242
             if (!IsSign(p)) continue;
@@ -142,7 +142,7 @@ public static partial class RoadSignBuilder
     public static Label[]? Labels(RoadTile tile)
     {
         List<Label>? labels = null;
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (p.Type == PointPropType.OtmSign) { OtmLabels(tile, p, labels ??= new()); continue; }   // #2223
             if (p.Type != PointPropType.CantonSign) continue;
@@ -178,7 +178,7 @@ public static partial class RoadSignBuilder
     public static Vector3[] BuildCollisionFaces(RoadTile tile)
     {
         var faces = new List<Vector3>();
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
         {
             if (!IsSign(p) || (p.Flags & PropFlags.Solid) == 0) continue;
             var (foot, front, right) = Frame(p);
@@ -196,7 +196,7 @@ public static partial class RoadSignBuilder
         }
         MotorwaySignBuilder.CollisionFaces(tile, faces);   // #2196: the motorway signs' posts
         // a crossover's overhead poles (#2242)
-        foreach (var p in tile.PointProps)
+        foreach (var p in DeckIslands.Props(tile))   // on a lifted deck island too (#3309)
             if (p.Type == PointPropType.Pxo)
                 foreach (var o in SignalBuilder.PxoOverheads(p))
                 {

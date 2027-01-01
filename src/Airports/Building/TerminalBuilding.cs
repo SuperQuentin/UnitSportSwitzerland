@@ -53,6 +53,9 @@ public partial class TerminalBuilding : Node3D
     /// <summary>Nothing drawn: a server's, only its collision.</summary>
     public bool SolidOnly { get; init; }
 
+    /// <summary>What its halls' floors are made of in the realistic styles; read as each section is drawn.</summary>
+    public HallFloor Floor { get; set; } = HallFloor.Plain;
+
     public TerminalShape Shape => _shape;
     public IReadOnlyList<TerminalLift> Lifts => _lifts;
     /// <summary>The cabins to the airport's other buildings, as the plan's <see cref="TerminalPlan.Stations"/>.</summary>
@@ -72,6 +75,12 @@ public partial class TerminalBuilding : Node3D
         if (!solidOnly)
         {
             node.AddChild(new MeshInstance3D { Name = "Shell", Mesh = InteriorNode.BuildMesh(shell.Outside, Avatar.HumanMeshBuilder.Material()) });
+            if (shell.Shade.Vertices.Length > 0)
+                node.AddChild(node._shade = new MeshInstance3D
+                {
+                    Name = "Shade", Mesh = InteriorNode.BuildMesh(shell.Shade, new StandardMaterial3D { CullMode = BaseMaterial3D.CullModeEnum.Disabled }),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, Visible = Styles.StyleKit.Realistic,
+                });
             if (shell.Slab.Vertices.Length > 0) node.AddChild(Slab(shell, ground ?? Terrain.Earth.EarthWorld.NewGroundMaterial()));
             foreach (var (t, b) in shell.Blinds)
             {
@@ -184,7 +193,7 @@ public partial class TerminalBuilding : Node3D
 
     private static ShaderMaterial Lit(float[] lights, float floor)
     {
-        var lit = Styles.StyleKit.Material(Styles.MaterialRole.Interior);
+        var lit = Styles.StyleKit.Material(Styles.MaterialRole.Terminal);
         lit.SetShaderParameter("room_lights", TerminalLights.Texture(lights));
         lit.SetShaderParameter("floor_base", floor);
         lit.SetShaderParameter("storey_height", 100000f);
@@ -221,8 +230,13 @@ public partial class TerminalBuilding : Node3D
         return MathF.Sqrt(best);
     }
 
+    /// <summary>The inner walls' and floors' shadow, which only the realistic styles' figures and halls have a use for (#3349).</summary>
+    private MeshInstance3D? _shade;
+
     public override void _Process(double delta)
     {
+        bool shade = Styles.StyleKit.Realistic && Styles.LookLab.HallShade;
+        if (_shade != null && _shade.Visible != shade) _shade.Visible = shade;
         _eyes.Clear();
         if (Eyes != null) Eyes(_eyes);
         else if (GetViewport()?.GetCamera3D() is { } camera) _eyes.Add(camera.GlobalPosition);
@@ -346,6 +360,11 @@ public partial class TerminalBuilding : Node3D
         {
             var lit = Lit(s.Data.Lights, _shape.Y(t.Level));
             lit.SetShaderParameter("interior_frame", new Projection(GlobalTransform.AffineInverse()));
+            // (as plain numbers: Godot turns a Color given to a shader from sRGB to linear, and these are linear already)
+            static Vector4 Linear(Color c) => new(c.R, c.G, c.B, c.A);
+            lit.SetShaderParameter("floor_land", Linear(Floor.Land));
+            lit.SetShaderParameter("floor_air", Linear(Floor.Air));
+            lit.SetShaderParameter("seat_colour", Linear(Floor.Seat));
             s.Lit = lit;
             // the shell casts the building's shadow: nothing inside adds to it but passes to draw
             MeshInstance3D Piece(string name, InteriorMeshBuilder.MeshData mesh, Material look, Material? over)

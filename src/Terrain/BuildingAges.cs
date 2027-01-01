@@ -17,6 +17,16 @@ public static class BuildingAges
     /// <summary>One dwelling from before 1919 this near keeps its neighbours' old looks (m): an old core, whatever its periods.</summary>
     public const float NeighbourM = 60f;
 
+    /// <summary>
+    /// The register's period of 1919-1945 (GBAUP 8012). Outside a town it keeps an old look (#3184): villages went on building
+    /// in stone, timber and lime render until the war, so a house the register gives only this period is no newer one there.
+    /// </summary>
+    public const ushort Interwar = 8012;
+
+    /// <summary>Whether a place is outside the town classes: a village's, a mountain village's, a hamlet's or open country.</summary>
+    public static bool Rural(SettlementClass place) =>
+        place is SettlementClass.Village or SettlementClass.MountainVillage or SettlementClass.Hamlet or SettlementClass.OpenCountry;
+
     /// <summary>A neighbour from this year on is modern.</summary>
     public const int ModernFrom = 1961;
 
@@ -65,6 +75,7 @@ public static class BuildingAges
     /// The year a building of no exact year, dressed in an old <paramref name="look"/>, counts as built in for its look, 0 to leave it old: its period's middle, unless
     /// <list type="bullet">
     /// <item>it has none, or one before 1919, or its commune's fill (<see cref="IsFill"/>);</item>
+    /// <item>its period is 1919-1945 (<see cref="Interwar"/>) and it stands outside a town (<see cref="Rural"/>);</item>
     /// <item>it is a whole core joined in one solid (<see cref="VillageHouses.JoinedCorePlanes"/>): the period is one house's. In
     /// the Valais a house near one stays too: its old houses are that one solid here, with one house's age (Saillon's street);</item>
     /// <item>a dwelling from before 1919 stands within <see cref="NeighbourM"/>;</item>
@@ -72,7 +83,7 @@ public static class BuildingAges
     /// <see cref="ModernFrom"/> on and most of its neighbours of known age are too (one alone stays).</item>
     /// </list>
     /// </summary>
-    public static ushort YearOf(BuildingTile tile, int index, RegionalLook look)
+    public static ushort YearOf(BuildingTile tile, int index, RegionalLook look, SettlementClass place)
     {
         bool valais = look is RegionalLook.ValaisStone or RegionalLook.ValaisTimber;
         bool byShape = look is RegionalLook.VaudFarm or RegionalLook.BerneseFarm or RegionalLook.EngadinFarm
@@ -80,7 +91,7 @@ public static class BuildingAges
         var b = tile.Buildings[index];
         if (tile.Periods == null || b.YearBuilt != 0 || b.Egid == 0 || !tile.Periods.TryGetValue(b.Egid, out ushort period)) return 0;
         ushort year = MiddleOf(period);
-        if (year < OldBefore || byShape && year < ModernFrom) return 0;
+        if (year < OldBefore || byShape && year < ModernFrom || period == Interwar && Rural(place)) return 0;
         var (e, n, _, _, _) = BuildingPlace.Of(tile, index);
         if (IsFill(period, e, n) || valais && Joined(b, period)) return 0;
         int known = 0, modern = 0;
@@ -133,6 +144,6 @@ public static class BuildingAges
     public static Building Built(Building b, ushort year) => new()
     {
         Kind = b.Kind, Egid = b.Egid, YearBuilt = year, Floors = b.Floors, MinY = b.MinY, MaxY = b.MaxY, Triangles = b.Triangles,
-        FloorLift = b.FloorLift, Shaft = b.Shaft,
+        FloorLift = b.FloorLift, Shaft = b.Shaft, Dwellings = b.Dwellings,
     };
 }

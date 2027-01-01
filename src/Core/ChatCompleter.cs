@@ -96,6 +96,7 @@ public sealed class ChatCompleter
         ("speed", false, true, "[<0.05 .. 8> | normal]", "World", "how fast the simulation runs"),
         ("movespeed", true, true, "[<factor> | normal] [player]", "Admin", "how fast you (or a player, a bot) move: any factor, 1 = normal"),
         ("weather", false, true, "[snow <cm> | fall <cm> | temp <°C> | clear | cloudy | reroll | hold | auto]", "World", "the weather and snow"),
+        ("lift", false, true, "[open | close | stop | slow | hours | weather | control]", "World", "the ski lift or cable car you stand at: how it runs, or run it (admin)"),
         ("games", false, true, "[list | play <piece> | bot | act <action> [numbers] | leave]", "Concerts & media", "the pool tables, dartboards and arcade games of the venue you are in: step up to one, add a bot, play by numbers"),
         ("pinball", false, true, "[list | play <machine> | start | robot | view]", "Concerts & media", "the pinball machines of the venue you are in: step up to one, a robot at the flippers, the top view"),
         ("cinema", false, true, "[play <link> | stop | relay on|off | fit <how> | ratio <r> | pool] | <hall> [lights full|dim|off] [film on|off]", "Concerts & media", "the hall you are in: its film; a hall's lights and film by number (admin)"),
@@ -475,9 +476,18 @@ public sealed class ChatCompleter
                     ? World.SeaStateCommand.Named.Select(n => n.Name) : [];
                 break;
 
+            case "lift":
+                options = Permissions.Online && !Permissions.IsAdmin ? [] : argIndex switch
+                {
+                    0 => ["open", "close", "stop", "slow", "hours", "weather", "control"],
+                    1 => ["on", "off", "everybody", "admins"],
+                    _ => [],
+                };
+                break;
+
             case "weather":
                 options = argIndex == 0 && (!Permissions.Online || Permissions.IsAdmin)
-                    ? ["snow", "fall", "temp", "clear", "cloudy", "reroll", "hold", "auto"] : [];
+                    ? ["snow", "fall", "temp", "wind", "clear", "cloudy", "reroll", "hold", "auto"] : [];
                 break;
 
             case "occasion":

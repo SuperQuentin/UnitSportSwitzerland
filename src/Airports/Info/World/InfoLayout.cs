@@ -32,17 +32,44 @@ public static class InfoLayout
     ];
     private static readonly Color Stripe = InfoMesh.Srgb(0.105f, 0.14f, 0.20f);
 
+    /// <summary>The least the letters of a whole sheet are shrunk to for its longest text; a longer one is shrunk alone.</summary>
+    private const float Smallest = 0.72f;
+
+    /// <summary>
+    /// The columns' shares of a sheet <paramref name="inner"/> metres wide in letters of <paramref name="size"/>: one that knows its longest
+    /// texts has room for them at the sheet's smallest letters (#3403), and the columns of free text give way. Of those, one gives
+    /// what its own texts leave empty to one whose texts do not fit.
+    /// </summary>
+    public static float[] Shares(InfoSheet sheet, float inner, float gap, float size)
+    {
+        var columns = sheet.Columns;
+        float Need(IEnumerable<string> texts) => (texts.Select(s => InfoMesh.Width(s, size)).DefaultIfEmpty(0).Max() * Smallest + gap) / inner;
+        float[] shares = [.. columns.Select(c => c.Holds is { Count: > 0 } all ? Math.Max(c.Share, Need(all)) : c.Share)];
+        int[] free = [.. Enumerable.Range(0, columns.Length).Where(c => columns[c].Holds == null)];
+        if (free.Length == 0) return shares;
+        float room = Math.Max(0.1f, 1 - shares.Where((_, c) => columns[c].Holds != null).Sum()), planned = free.Sum(c => shares[c]);
+        foreach (int c in free) shares[c] *= room / planned;
+        // (the last text of a shorter row runs on over the columns after it)
+        float[] need = [.. free.Select(c => Need(sheet.Rows.Where(r => c < r.Length - 1 || c == r.Length - 1 && c == columns.Length - 1).Select(r => r[c].Text)))];
+        float all = need.Sum(), missing = free.Select((c, i) => Math.Max(0, need[i] - shares[c])).Sum(), spare = free.Select((c, i) => Math.Max(0, shares[c] - need[i])).Sum();
+        if (missing <= 0) return shares;
+        for (int i = 0; i < free.Length; i++)
+            shares[free[i]] = all >= room ? need[i] * room / all : Math.Max(need[i], shares[free[i]] - Math.Max(0, shares[free[i]] - need[i]) * missing / spare);
+        return shares;
+    }
+
     /// <summary>A board's sheet on its glass, <paramref name="w"/> by <paramref name="h"/> metres.</summary>
     public static void Sheet(InfoMesh m, InfoMesh.Face f, float w, float h, InfoSheet sheet)
     {
         float edge = Math.Min(0.06f, h * 0.05f), row = (h - 2 * edge) / sheet.Lines, inner = w - 2 * edge, gap = Math.Min(0.05f, row * 0.35f);
-        float Wide(int c, bool last) => (last ? 1 - sheet.Columns.Take(c).Sum(o => o.Share) : sheet.Columns[c].Share) * inner - (last ? 0 : gap);
+        float[] shares = Shares(sheet, inner, gap, row * 0.94f);
+        float Wide(int c, bool last) => (last ? 1 - shares.Take(c).Sum() : shares[c]) * inner - (last ? 0 : gap);
         // one size of letters for the whole sheet, down to where a long name would make all the others small
         float same = 1;
         foreach (var cells in sheet.Rows)
             for (int c = 0; c < cells.Length; c++)
                 if (cells[c].Text.Length > 0) same = Math.Min(same, Wide(c, c == cells.Length - 1) / InfoMesh.Width(cells[c].Text, row * 0.94f));
-        same = Math.Max(same, 0.72f);
+        same = Math.Max(same, Smallest);
         for (int r = 0; r < sheet.Rows.Count; r++)
         {
             var cells = sheet.Rows[r];
@@ -52,7 +79,7 @@ public static class InfoLayout
             {
                 // the last text of a row has the rest of it
                 bool last = c == cells.Length - 1;
-                float wide = last ? w - edge - x : sheet.Columns[c].Share * inner;
+                float wide = last ? w - edge - x : shares[c] * inner;
                 string s = cells[c].Text;
                 if (s.Length > 0)
                 {
@@ -78,6 +105,8 @@ public static class InfoLayout
     private static readonly Color Case = InfoMesh.Srgb(0.34f, 0.35f, 0.37f);
     private static readonly Color Rod = InfoMesh.Srgb(0.45f, 0.46f, 0.48f);
     private const float Letters = 0.29f, Pad = 0.09f, Thick = 0.05f;
+    /// <summary>The frame round a back without words, m.</summary>
+    private const float Frame = 0.025f;
 
     /// <summary>A line's words: the place's own, those in English, the minutes.</summary>
     private static (string First, string Second, string Minutes) Words(WayRow r, StreetLanguage[] lang)
@@ -132,19 +161,20 @@ public static class InfoLayout
     /// A hanging sign with its arrows, words and minutes, its rods up to the ceiling. The two sides of one panel
     /// (<paramref name="behind"/>) are as large as the larger.
     /// </summary>
-    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, Vector2 moved, float floor, StreetLanguage[] lang, Look look)
+    public static void Sign(InfoMesh m, WaySign s, WaySign? behind, Vector3 moved, float floor, StreetLanguage[] lang, Look look)
     {
         int rows = s.Rows.Count;
         var words = s.Rows.Select(r => Words(r, lang)).ToArray();
         const float h = WayPlan.RowHeight, arrow = h + 0.04f;
         var (less, k, _, _) = Size(s, lang);
         var (_, at0, _, w, y0, y1, _) = PanelOf(s, behind, floor, lang);
-        at0 += moved;
         float tall = y1 - y0;
+        at0 += new Vector2(moved.X, moved.Z);
+        y0 += moved.Y;
         var right = new Vector3(s.Faces.Y, 0, -s.Faces.X);
         var outward = new Vector3(s.Faces.X, 0, s.Faces.Y);
         var f = new InfoMesh.Face(new Vector3(at0.X, y0, at0.Y) - right * (w / 2) + outward * Thick, right, Vector3.Up);
-        m.Box(f, w, tall, behind == null ? Thick * 2 : Thick, look.Panel, Case);
+        m.Box(f, w, tall, behind == null ? Thick * 2 : Thick, look.Panel, Case, behind == null ? look.Panel : null, Frame);
         if (behind == null || s.Id < behind.Id) Rods(m, f, w, tall, floor + s.Clear);
         for (int i = 0; i < rows; i++)
         {
@@ -176,10 +206,11 @@ public static class InfoLayout
     private const float NameHeight = NameSigns.High;
 
     /// <summary>How a name fits: the English when there is room, the letters' scale, the words' width, the panel's.</summary>
-    private static (string Second, float K, float Words, float W) Size(string first, string second, float room, bool mark)
+    /// <param name="lead">What the words leave free before them.</param>
+    private static (string Second, float K, float Words, float W) Size(string first, string second, float room, bool mark, float lead = 0)
     {
         if (second == first) second = "";
-        float One(float k) => InfoMesh.Width(first, Letters * k) + (second.Length > 0 ? 0.12f * k + InfoMesh.Width(second, Letters * 0.8f * k) : 0) + 2 * Pad * k;
+        float One(float k) => InfoMesh.Width(first, Letters * k) + (second.Length > 0 ? 0.12f * k + InfoMesh.Width(second, Letters * 0.8f * k) : 0) + (2 * Pad + lead) * k;
         float k = Math.Min(1, room / One(1));
         if (k < 0.6f && second.Length > 0) { second = ""; k = Math.Min(1, room / One(1)); }
         if (k < Least) Long[$"name: {first}"] = k;
@@ -189,17 +220,26 @@ public static class InfoLayout
     public static InfoPanel PanelOf(int level, Vector2 at, Vector2 faces, float y, float room, string first, string second, bool mark) =>
         new(level, at, faces, Size(first, second, room, mark).W, y, y + NameHeight, Thick);
 
-    /// <summary>A panel with one name: over a door, a room, a gate (<paramref name="mark"/>: in the colours a gate's number has).</summary>
-    public static void Name(InfoMesh m, Vector2 at, Vector2 faces, float y, float ceiling, float room, string first, string second, bool mark, Look look)
+    /// <summary>A panel with one name: over a door, a room, a gate (<paramref name="mark"/>: in the colours a gate's number has).
+    /// With <paramref name="noEntry"/> the red round sign stands before the words.</summary>
+    public static void Name(InfoMesh m, Vector2 at, Vector2 faces, float y, float ceiling, float room, string first, string second, bool mark, Look look, bool noEntry = false)
     {
-        const float h = NameHeight;
-        (second, float k, float words, float w) = Size(first, second, room, mark);
+        const float h = NameHeight, round = h * 0.42f;
+        float lead = noEntry ? 2 * round + 0.08f : 0;
+        (second, float k, float words, float w) = Size(first, second, room, mark, lead);
         var right = new Vector3(faces.Y, 0, -faces.X);
         var f = new InfoMesh.Face(new Vector3(at.X, y, at.Y) - right * (w / 2) + new Vector3(faces.X, 0, faces.Y) * Thick, right, Vector3.Up);
-        m.Box(f, w, h, Thick * 2, mark ? look.Mark : look.Panel, Case);
+        m.Box(f, w, h, Thick * 2, mark ? look.Mark : look.Panel, Case, mark ? look.Mark : look.Panel, mark ? 0 : Frame);
         Rods(m, f, w, h, ceiling);
         float size = Letters * k, x = (w - words) / 2 + Pad * k;
+        if (noEntry)
+        {
+            NoEntrySign.Round(m, f, x + round * k, h / 2, round * k);
+            x += lead * k;
+        }
         m.Text(f, x, (h - size) / 2, first, size, mark ? look.MarkWords : look.Words);
+        // a gate's number is as true from behind; any other word, and every arrow, would send one the wrong way there (#3375)
+        if (mark) m.Text(InfoMesh.Back(f, w, Thick * 2), x, (h - size) / 2, first, size, look.MarkWords);
         if (second.Length > 0) m.Text(f, x + InfoMesh.Width(first, size) + 0.12f * k, (h - size) / 2 + size * 0.05f, second, size * 0.8f, look.Second);
     }
 
@@ -207,7 +247,7 @@ public static class InfoLayout
     {
         float up = Math.Min(ceiling - f.Origin.Y - 0.02f, top + 6);
         if (up < top + 0.05f) return;
-        foreach (float x in new[] { w * 0.15f, w * 0.85f })
+        foreach (float x in new[] { w * (0.5f - InfoPanel.Rods), w * (0.5f + InfoPanel.Rods) })
             m.Box(new InfoMesh.Face(f.At(x - 0.015f, top, -Thick * 0.3f), f.Right, f.Up), 0.03f, up - top, 0.03f, Rod);
     }
 

@@ -109,6 +109,22 @@ public static class StreetTreeLayout
     /// <summary>The tree kinds of a tile's tree list (<see cref="TreeInstance.Kind"/>; 0-3 are the pipeline's) a street tree is drawn as.</summary>
     public const byte KindPlane = 4, KindLime = 5, KindMaple = 6, KindChestnut = 7, KindSmall = 8, KindStreetBroadleaf = 9, KindStreetConifer = 10;
 
+    /// <summary>How wide a tree is drawn, any kind: its crown's radius over its height.</summary>
+    public static float Slenderness(byte kind) => kind switch
+    {
+        1 => 0.42f,   // shrub
+        2 => 0.34f,   // fruit tree — small and dense
+        3 => 0.40f,   // solitary broadleaf — wide, nothing crowding it
+        // street trees (#2289): planes spread widest, limes dense and rounded, small trees compact
+        KindPlane => 0.42f,
+        KindLime => 0.36f,
+        KindMaple => 0.38f,
+        KindChestnut => 0.40f,
+        KindSmall => 0.40f,
+        KindStreetBroadleaf => 0.38f,
+        _ => 0.26f,   // conifer
+    };
+
     /// <summary>The tree kind a species is drawn as (a conifer looks as the forest's; its own kind says it is one, for a valley forest's tree need not be: <see cref="TreeKinds"/>).</summary>
     public static byte KindOf(StreetTreeSpecies s) => s switch
     {
@@ -169,7 +185,7 @@ public static class StreetTreeLayout
                 if (slots.Nearest(t.X, t.Z, 8f) is not { } at) continue;
                 if (at.Across > -1f && at.Across <= at.Point.WalkTo + 1f) perLine[at.Line]++;
                 slots.Block(t.X, t.Z, 2.5f);
-                if (at.OnSidewalk)
+                if (at.OnSidewalk && !slots.OnDrawnRoad(t.X, t.Z))
                     trees.Add(new StreetTree(t.X, t.Y, t.Z, StreetTreeSpecies.Broadleaf, t.Height, PitFor(ClassAt(map, t.X, t.Z)), false,
                         StreetTreeSource.Tile, -at.AZ, at.AX));
             }
@@ -203,6 +219,7 @@ public static class StreetTreeLayout
                     slots.Block(x, z, 2.5f);
                 }
                 if (!o.Own) continue;   // its own leaf plants it (#2879)
+                if (slots.OnDrawnRoad(x, z)) continue;   // where the road as drawn runs (#3335): not snapped, not planted
                 float h = o.Height > 0 ? o.Height : UsualHeight(o.Species) * Vary(x, z);
                 trees.Add(new StreetTree(x, y, z, o.Species, h, pit, true, StreetTreeSource.Osm, alongX, alongZ));
             }

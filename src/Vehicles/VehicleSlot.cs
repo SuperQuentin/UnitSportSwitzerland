@@ -293,9 +293,10 @@ public static class DormantSlots
     /// </summary>
     /// <param name="cars">Ordinary car <c>RideKind</c>s. <paramref name="heavies"/>: tractors and
     /// rigids. <paramref name="trailers"/>: <c>TrailerCatalog</c> codes, already loaded.</param>
+    /// <param name="accepts">Whether a puller (its kind) takes a trailer (its code): <c>YardFleet.Accepts</c>.</param>
     public static void ForSite(TileId id, IReadOnlyList<SiteYard> yards,
         IReadOnlyList<int> cars, IReadOnlyList<int> heavies, IReadOnlyList<int> trailers,
-        int trailerKind, List<VehicleSlot> into)
+        int trailerKind, Func<int, int, bool> accepts, List<VehicleSlot> into)
     {
         if (cars.Count == 0) return;
         foreach (var yard in yards)
@@ -346,7 +347,7 @@ public static class DormantSlots
                         (byte)(neat ? (h >> 36 & 7) : h >> 36 & 3),   // a forecourt is brighter
                         !neat && (h >> 40 & 7) == 0);
 
-                    if (heavy) slot = Heavy(slot, site, h, heavies, trailers, trailerKind);
+                    if (heavy) slot = Heavy(slot, site, h, heavies, trailers, trailerKind, accepts);
                     into.Add(slot);
                 }
         }
@@ -415,7 +416,7 @@ public static class DormantSlots
     /// yard holds between runs.
     /// </summary>
     private static VehicleSlot Heavy(VehicleSlot slot, SiteFleet site, ulong h,
-        IReadOnlyList<int> heavies, IReadOnlyList<int> trailers, int trailerKind)
+        IReadOnlyList<int> heavies, IReadOnlyList<int> trailers, int trailerKind, Func<int, int, bool> accepts)
     {
         int roll = (int)(h >> 44 & 0xFF);
         // a trailer's own identity, and how loaded it is, in one code (TrailerCatalog)
@@ -426,9 +427,20 @@ public static class DormantSlots
         // a warehouse's yard is trailers at the dock; a depot's is tractors and whole trains too
         int lone = site == SiteFleet.Warehouse ? 190 : 105;
         if (roll < lone) return slot with { KindId = trailerKind, Train = code, Load = 0f };
-        if (roll < lone + 70) return slot with { KindId = tractor, Train = code, Load = load };
+        if (roll < lone + 70) return slot with { KindId = tractor, Train = Coupled(tractor, trailers, (int)(h >> 24 & 0xFFFF), accepts), Load = load };
         if (roll < lone + 115) return slot with { KindId = tractor, Train = 0, Load = load };
         return slot;   // a car among them: somebody drove to work
+    }
+
+    /// <summary>
+    /// The trailer behind a puller: the first from <paramref name="from"/> on that hangs on it, so no pickup stands coupled to a
+    /// semi-trailer (#3356); 0, it stands alone, where the yard has none for it.
+    /// </summary>
+    private static int Coupled(int puller, IReadOnlyList<int> trailers, int from, Func<int, int, bool> accepts)
+    {
+        for (int i = 0; i < trailers.Count; i++)
+            if (trailers[(from + i) % trailers.Count] is var code && accepts(puller, code)) return code;
+        return 0;
     }
 
     /// <summary>

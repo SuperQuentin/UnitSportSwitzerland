@@ -380,6 +380,10 @@ public sealed class GameSettings : RealSettings
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public Airports.Flights.FlightClockMode FlightClock { get; set; } = Airports.Flights.FlightClockMode.Real;
 
+    /// <summary>Lifts keep opening hours, and wind slows or closes them (#3383): offline, and on a server hosted from the menu.</summary>
+    public bool LiftHours { get; set; }
+    public bool LiftWeather { get; set; }
+
     /// <summary>Cars around the player in daytime (about half at night); 0 turns traffic off.</summary>
     public int TrafficCars { get; set; } = 35;
     public bool Trains { get; set; } = true;
