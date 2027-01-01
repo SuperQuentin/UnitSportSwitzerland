@@ -111,6 +111,8 @@ public static partial class Preprocessor
 
     private static async Task<int> RunPassAsync(IReadOnlyList<string> args, LogWriter? writer, CancellationToken ct)
     {
+        // what the cadastral land cover reader makes of a file (#3565), writing nothing; before --cube-box's owners
+        if (CadastreCheck.Wants(args)) return CadastreCheck.Run(args);
         // a cube region against the LV95 build of the same ground (#1507); before --cube, which it also takes
         if (CubeCompare.Wants(args)) return CubeCompare.Run(args, ct);
         // the road stage on work frames (#1507, G2 B3 PR 2), over a --cube region's heights; before --cube
