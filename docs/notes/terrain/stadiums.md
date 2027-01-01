@@ -70,6 +70,32 @@ sweep), `StadiumCheck` (`--stadiumcheck`). Plan and later phases (stage, lights,
 - Sitting on the rows: `player/sitting`. Parked vehicles and trees inside the outline are dropped
   where they are read (`StadiumClip.InsideAny`, `StadiumClip.Trees`): the bowl stands on mapped car parks.
 
+## The ground under and round a bowl (#3144)
+
+- `StadiumGround` plans it once per bowl from the bare ground, the carriageways and the data's buildings round it
+  (`StadiumLeaves.TryPlace`): a pure function, so server and clients agree. It waits for every leaf within 150 m that
+  exists (`Ready`); the flat world and the model viewer have no plan. Open airs keep the ground as it is.
+- It gives each side a mode (level, raised, upper, cut), the concourse floor, a paved forecourt ring (narrower beside a
+  street or a building), and each gate's access: level, a landing with a stair and a ramp along the facade, a flight
+  inside, or a flight onto an upper walkway under the next tier (St. Jakob-Park's east gate, 13.9 m up). A gate with a
+  building before it closes; the last way in never does. A side door is level, has steps, or is a plain wall.
+- `Graded` levels the leaf's vertices (`StadiumLeaves.Grade`) for the drawn ground, the collision and the buildings' plan
+  grid. **A lattice triangle reaches 1.8 m past its corner**: vertices outside the paving's edge are held down too, else
+  grass comes up through it (it did at 23 of 26 bowls, up to 0.34 m at kybunpark).
+- **The forecourt follows the ground along the facade** and only a real step is cut, down into the higher side, at 0.28
+  a metre (`AlongSlope`); an opening alone raises it. Never even it halfway between high and low: that sent kybunpark's
+  flat paving up the wall. Past its edge the ground eases up 1 in 3 (`Ease`), else a gate stands in a trench.
+  A hollow against the wall with higher ground 8 m out is filled to meet that ground (`Bridged`, Palexpo's south-west),
+  never past the side's level; bends are rounded over 1.5 m (`Rounded`). A gate's own height does not lift the paving's
+  outer edge: that made a grass hump before St. Jakob-Park's east gate.
+  `--stadiumground` fails on a wavy side, paving over the ground, a hump before an opening and a trench; it judges
+  straight sides, not corners.
+- `StadiumClip.CutRoads` takes streets and paths out of the facade outline as a leaf's roads are read
+  (`EarthLeaves.DressRoads`), so ground, traffic and plan see the same. Segment indices stay: others name them.
+- `StadiumPitch` draws the pitch's lines; the goals stand whenever no stage does (`ConcertDirector.SyncGoals`).
+- Check: `--stadiumground --systems ui --leaves <terrain_chunks_cube>` plans and walks every bowl those leaves hold.
+  `terrain_chunks_cube` has streets for 5 bowls, `terrain_chunks_cube_ch` all 26: run both.
+
 ## Checking
 
 - `--stadiumcheck --systems ui` (quick tier): outline against the aerial, seats against the capacity,

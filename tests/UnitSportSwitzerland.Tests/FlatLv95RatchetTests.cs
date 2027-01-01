@@ -51,8 +51,9 @@ public class FlatLv95RatchetTests
             // interest buckets by cube cell; 4018 after #1684's follow-up: a stadium's place is StadiumSpec.Centre;
             // 4016 after #1735: a dormant slot placed by DormantVehicles.WorldOf; 4012 after #1837: /time's local hours
             // (#1804) and the earth debug readout (#1820) read a GlobalPos, not LV95 tuples; 4000 after the Moon (#2001):
-            // sites and colonies named their body-local metres East/North (they never were LV95)
-            Baseline: 4000, Instead: "GlobalPos.OffsetTo / Moved / BearingTo / Tile, a GlobalPos in the record (G2 A1)"),
+            // sites and colonies named their body-local metres East/North (they never were LV95); 3978 after #3144: a stadium's normals
+            // are Out, not N
+            Baseline: 3978, Instead: "GlobalPos.OffsetTo / Moved / BearingTo / Tile, a GlobalPos in the record (G2 A1)"),
         // the flat world's escape hatches out of IWorldGround (#1532, G2 C1): an LV95 tile key read off a
         // GroundTile or made into one, or the streamer behind the ground for its LV95 chunk source; 32 after #1532,
         // 0 since #1684: gameplay asks IWorldGround.ContentName / Content, and the flat world's own Flat / FlatId stay

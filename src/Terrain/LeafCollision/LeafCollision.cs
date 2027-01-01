@@ -112,8 +112,10 @@ public sealed class LeafCollision
         graded = System.Diagnostics.Stopwatch.GetTimestamp() - graded;
         // the roads blended, then the sites' pads graded over them (#1731): the ground as walked on, what the stand-in's grid
         // is made from (#1704); the drawn mesh does the same at its own clearance
+        // a stadium's ground graded last (#3144)
         var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0, leaf.Floored); }, drawn,
-            ReferenceEquals(bare, vertices0) ? null : vertices0, bands is null ? null : (x, z) => LeafRoadBlend.UnderRoad(bands, x, z));
+            ReferenceEquals(bare, vertices0) ? null : vertices0, bands is null ? null : (x, z) => LeafRoadBlend.UnderRoad(bands, x, z),
+            v => stadiums?.Grade(leaf.Key, v));
         var vertices = stand.Walked;
 
         var faces = new List<Vector3>[PerSide * PerSide];
@@ -335,7 +337,9 @@ public sealed class LeafCollisionSource(Func<CubeKey, CubeLeafContent?> leaves, 
         // the unpinned ones past the kept: dropped together (a pinned leaf is held by its own entry)
         if (_prepared.Count - _pinned.Count > KeptLeaves) Trim();
         var lazy = _prepared.GetOrAdd(leaf, k => new Lazy<LeafCollision?>(() =>
-            leaves(k) is { Heights: not null } content ? LeafCollision.Prepare(content, n => leaves(n)?.Roads, frames, Stadiums, Piers, Drawn, leaves) : null));
+            // a stadium reaching it waits for all its ground (#3144): asked again, like a leaf not come
+            leaves(k) is { Heights: not null } content && Stadiums?.Ready(k) != false
+                ? LeafCollision.Prepare(content, n => leaves(n)?.Roads, frames, Stadiums, Piers, Drawn, leaves) : null));
         var value = lazy.Value;
         if (value == null) _prepared.TryRemove(new KeyValuePair<CubeKey, Lazy<LeafCollision?>>(leaf, lazy));
         return value;

@@ -2887,6 +2887,13 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
 
+## Stadium foundations and access ([#3144](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3144), PR [#3174](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3174))
+
+- [ ] Walk round Maladière, kybunpark and St. Jakob-Park → no grass through the paving, no stair or ramp in a neighbouring building, every opening leads in
+- [ ] At St. Jakob-Park enter by the east gate, from the high ground → the way onto the upper walkway is clear and does not feel cramped
+- [ ] Ride a bike and drive a car up a gate's ramp → no snag at the foot or the landing
+- [ ] In a headset, take a gate's stair and a side door's steps → comfortable, nothing clips the view
+
 ## Passport control, information desk, prayer room ([#3296](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3296), PR [#3297](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3297))
 
 - [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?

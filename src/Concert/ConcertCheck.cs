@@ -172,6 +172,29 @@ public static class ConcertCheck
             }
             Expect(bad == null, $"{venue.Name}: {(venue.Kind == VenueKind.Stadium ? "boards for the crowd, grass under the stage" : "no protection floor")}{(bad != null ? ": " + bad : "")}");
         }
+        // #3144: the pitch of every stadium: lines flat on the grass inside the pitch, solid goals of
+        // 7.32 x 2.44 m on the goal lines and inside the seating front, a track only on an oval front
+        foreach (var venue in StadiumCatalog.All.Where(v => v.Kind == VenueKind.Stadium))
+        {
+            Vector3 At(Vector2 uv, float y) => new(uv.X, y, uv.Y);
+            var lines = new StadiumBuilder.Geo(mesh: true, collision: true);
+            StadiumPitch.Markings(venue, lines, At);
+            var goals = new StadiumBuilder.Geo(mesh: true, collision: true);
+            StadiumPitch.Goals(venue, goals, At);
+            int lanes = StadiumPitch.Lanes(venue);
+            float halfU = venue.PitchWidth / 2, halfV = venue.PitchLength / 2;
+            bool paint = lines.Faces.Count == 0 && lines.Vertices.All(p => (p.Y == StadiumPitch.LineY || p.Y == StadiumPitch.TrackY)
+                && MathF.Abs(p.X) <= venue.FrontHalfU && MathF.Abs(p.Z) <= venue.FrontHalfV
+                && (p.Y == StadiumPitch.TrackY || MathF.Abs(p.X) <= halfU + 0.001f && MathF.Abs(p.Z) <= halfV + 0.001f));
+            // the solid faces are the posts and bars: their inner sides give the goal's mouth
+            float mouth = goals.Faces.Where(p => p.Y < 1f).Min(p => MathF.Abs(p.X)) * 2f;
+            float under = goals.Faces.Where(p => p.Y > 2f && p.Y < 2.55f).Min(p => p.Y);
+            bool placed = goals.Faces.All(p => MathF.Abs(MathF.Abs(p.Z) - (halfV - 0.06f)) < 0.07f)
+                && goals.Vertices.All(p => MathF.Abs(p.Z) <= venue.FrontHalfV);
+            Expect(paint && placed && MathF.Abs(mouth - StadiumPitch.GoalWidth) < 0.01f && MathF.Abs(under - StadiumPitch.GoalHeight) < 0.01f
+                    && lanes == (venue == StadiumCatalog.Letzigrund ? 8 : 0),
+                $"{venue.Name}: pitch lines{(paint ? "" : " WRONG")}, goals {mouth:F2} x {under:F2} m{(placed ? "" : " MISPLACED")}, {lanes} lanes");
+        }
         // #985: the crew's ground. Every venue, every layout in two seeds: nobody of the crowd stands in a
         // crew zone, the zones hold front of house and the cameras' tracks and jib, barriers stand round
         // them, three work the desk and an operator stands at every crewed camera

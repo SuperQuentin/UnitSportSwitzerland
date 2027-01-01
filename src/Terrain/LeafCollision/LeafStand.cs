@@ -101,6 +101,9 @@ public sealed class LeafStand
     /// <summary>The leaf's vertices as walked on (anchor frame): the bare lattice, the roads blended at clearance 0, its sites graded.</summary>
     public float[] Walked { get; init; } = [];
 
+    /// <summary>Stopwatch ticks spent on the plan's own grid (<c>planBare</c>, #2673), for the grade's cost line.</summary>
+    public static long PlanTicks;
+
     /// <summary>Whether a point of a leaf's stand-in square is on the leaf itself.</summary>
     public static Func<float, float, bool> OnLeaf(CubeKey key)
     {
@@ -118,11 +121,9 @@ public sealed class LeafStand
     /// planned on it stand on the graded ground.
     /// </summary>
     /// <param name="drawn">Whether it will be drawn too: a server's leaves plan no vine rows (they do not collide).</param>
-    /// <summary>Stopwatch ticks spent on the plan's own grid (<c>planBare</c>, #2673), for the grade's cost line.</summary>
-    public static long PlanTicks;
-
+    /// <param name="grade">Graded after the sites' pads (a stadium's ground, #3144); the drawn mesh does the same.</param>
     public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true,
-        float[]? planBare = null, Func<float, float, bool>? underRoad = null)
+        float[]? planBare = null, Func<float, float, bool>? underRoad = null, Action<float[]>? grade = null)
     {
         var id = LeafStandIn.Id(leaf.Key);
         var nearest = new int[WaterTile.Size * WaterTile.Size];
@@ -146,6 +147,7 @@ public sealed class LeafStand
         blend?.Invoke(vertices);
         var pads = PadsOf(planned, vertices);
         SitePads.Apply(vertices, pads);
+        grade?.Invoke(vertices);
         bool planned0 = planBare != null && buildings != null;
         var grid = LeafStandIn.Grid(id, vertices, side, nearest, out var rastered, keep: planned0);
         // each ground floor lifted to the street walk in front of it (#2271), as the flat chain lifts a tile's (#3031): before
@@ -160,6 +162,7 @@ public sealed class LeafStand
             var plan = (float[])planBare.Clone();
             blend?.Invoke(plan);
             SitePads.Apply(plan, pads);
+            grade?.Invoke(plan);
             // the same grid as one built from the plan's vertices: only where the grade moved a point (#3169)
             var moved = new bool[side * side];
             bool any = false;

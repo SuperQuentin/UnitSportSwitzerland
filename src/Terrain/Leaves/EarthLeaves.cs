@@ -84,8 +84,8 @@ public sealed class EarthLeaves : ILeafSource
             StreetPassageLeaves.Open(leaf, real.RoadsOf);   // #3056, after what takes buildings away
         };
         var rails = new RailTunnelDepth(real.RawRoadsOf, real.HeightsOf);   // #3090
-        real.DressRoads ??= (key, tile) => rails.Lay(key, World.Ropeways.LiftLeaves.Roads(key,
-            Airports.Landside.OpenParkLeaves.Roads(key, Airports.Landside.ForecourtLeaves.Roads(key, Airports.Landside.LaneGround.Roads(key, Airports.Terminal.TerminalGround.Roads(key, tile, real.RawRoadsOf))), real.HeightsOf)));
+        real.DressRoads ??= (key, tile) => Stadiums.StadiumLeaves.CutRoads(key, rails.Lay(key, World.Ropeways.LiftLeaves.Roads(key,
+            Airports.Landside.OpenParkLeaves.Roads(key, Airports.Landside.ForecourtLeaves.Roads(key, Airports.Landside.LaneGround.Roads(key, Airports.Terminal.TerminalGround.Roads(key, tile, real.RawRoadsOf))), real.HeightsOf))));
 #endif
         _generated = generated;
         _roads = roads;

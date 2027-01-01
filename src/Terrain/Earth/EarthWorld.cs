@@ -272,7 +272,7 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         // the stadiums (#1723) on the ground the leaves draw, built leaf by leaf in the collision and the furniture alike
         _collisionSource = new LeafCollisionSource(leaves.Get)
         {
-            Stadiums = Stadiums.StadiumLeaves.OnLeaves(leaves.Get),
+            Stadiums = Stadiums.StadiumLeaves.OnLeaves(leaves.Get, leaves.Has),
             // the piers and jetty decks (#1736) from the region's landings, as the flat world's tiles build them
             Piers = new LeafPiers(() => World.Landings.Current),
         };
@@ -582,6 +582,8 @@ public sealed partial class EarthWorld : Node3D, IOriginContainer, IOriginShiftA
         if (prepared.Bands is { } bands) LeafRoadBlend.Apply(drawn, bands, TerrainMeshBuilder.VisualBlendClearance, content.Floored);
         // the building sites' graded ground, as the collision's (#1731)
         SitePads.Apply(drawn, prepared.Stand.Pads);
+        // and the stadiums' ground (#3144)
+        _collisionSource.Stadiums?.Grade(key, drawn);
         // the building sites' pits, cut into the drawn ground as into the collision (#1653)
         var pits = prepared.Stand.Pits.Count > 0 ? prepared.Stand.PitsInAnchor() : null;
         Godot.Collections.Dictionary? lods = null;

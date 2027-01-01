@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Core;
+using UnitSport.Styles;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Stadiums;
@@ -14,7 +15,9 @@ namespace UnitSport.Concert;
 /// the event is a pure function of the stadium and the date, so every peer builds the same one.
 /// <c>--concert N</c> plays the show of seed N at any hour, <c>--concert off</c> puts on none.
 /// The stage stands from the morning's build to the show's end (<see cref="ConcertEvent.Standing"/>):
-/// then it is struck, and the stadium stands empty until the next day's (#956).
+/// then it is struck, and the stadium stands empty until the next day's (#956). While no stage
+/// stands, a football stadium has its goals and corner flags out (#3144), hung and collided the same
+/// way: the client's alone, so the server knows neither them nor the stage.
 /// </summary>
 public partial class ConcertDirector : Node
 {
@@ -81,6 +84,7 @@ public partial class ConcertDirector : Node
         {
             if (!IsInstanceValid(t.Node)) continue;
             bool want = Wanted(index), has = t.Node.GetNodeOrNull(NodeName) != null;
+            SyncGoals(t.Id, t.Node, index, !want);
             if (want == has) continue;
             if (has) Strike(t.Node);
             else Hang(t.Id, t.Node, index);
@@ -108,7 +112,11 @@ public partial class ConcertDirector : Node
     {
         var id = _ground.ContentName(tile);
         node.GetNodeOrNull(NodeName)?.QueueFree();
-        foreach (var key in _tiles.Where(kv => kv.Value.Id == id).Select(kv => kv.Key).ToList()) _tiles.Remove(key);
+        foreach (var key in _tiles.Where(kv => kv.Value.Id == id).Select(kv => kv.Key).ToList())
+        {
+            SyncGoals(id, node, key, false);
+            _tiles.Remove(key);
+        }
     }
 
     /// <summary>A set hosted or released at a stadium: its rig goes, the new event's is hung in its place.</summary>
@@ -116,7 +124,9 @@ public partial class ConcertDirector : Node
     {
         if (!_tiles.TryGetValue(index, out var t) || !IsInstanceValid(t.Node)) return;
         Strike(t.Node);
-        if (Wanted(index)) Hang(t.Id, t.Node, index);
+        bool want = Wanted(index);
+        SyncGoals(t.Id, t.Node, index, !want);
+        if (want) Hang(t.Id, t.Node, index);
     }
 
     private void OnFurnished(GroundTile tile, ChunkNode node, Interiors.DoorSpot[] doors)
@@ -136,8 +146,36 @@ public partial class ConcertDirector : Node
                     node.AddChild(occ);
                 }
                 // a rebuild of the tile (a detail change) furnishes it again: one show is enough
-                if (node.GetNodeOrNull(NodeName) == null && Wanted(i)) Hang(id, node, i);
+                bool want = Wanted(i);
+                SyncGoals(id, node, i, !want);
+                if (node.GetNodeOrNull(NodeName) == null && want) Hang(id, node, i);
             }
+    }
+
+    /// <summary>A football stadium's goals and corner flags put out or taken in: they stand where a stage would.</summary>
+    private void SyncGoals(TileId id, ChunkNode node, int index, bool want)
+    {
+        var s = StadiumCatalog.All[index];
+        if (s.Kind != VenueKind.Stadium) return;
+        // named by index as asked: the list grows when a course adds its own stadium (UseWorld)
+        string name = $"Goals{index}";
+        var old = node.GetNodeOrNull(name);
+        if (want == (old != null)) return;
+        if (old != null)
+        {
+            old.Name = name + "Old";
+            old.QueueFree();
+            return;
+        }
+        if (Frame(id, node, s) is not { } frame) return;
+        var g = new StadiumBuilder.Geo(mesh: true, collision: true);
+        StadiumPitch.Goals(s, g, (uv, y) => new Vector3(uv.X, y, uv.Y));
+        var goals = new Node3D { Name = name, Transform = frame };
+        goals.AddChild(new MeshInstance3D { Mesh = ChunkNode.ToPropMesh(g.Data()!, StyleKit.Material(MaterialRole.Prop)) });
+        var body = new StaticBody3D();
+        body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = g.Faces.ToArray(), BackfaceCollision = true } });
+        goals.AddChild(body);
+        node.AddChild(goals);
     }
 
     /// <summary>
