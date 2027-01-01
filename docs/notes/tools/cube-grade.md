@@ -38,3 +38,14 @@ Exit 0 done, 2 bad arguments or a missing input, 3 refused (already graded; `pad
 - The manifest's sources get `ground graded <pass> (#3565)` before the first leaf is written: a second run is refused,
   and a run stopped half way leaves a region to build again.
 - RAM: the region's entries, one frame's decoded heights and cover, and per job a window and the blend's grids.
+
+## Sion numbers (box 2596000,1119000,2598000,1121000: 11 leaves, on copies of a classic build)
+
+- `pads`, 1.4 s at 6 jobs: 882 footprints, 726 re-seated (max 5.4 m), 385,225 vertices changed (max and p99 1.50 m).
+  Outline samples with the ground over 5 cm under the base: 4,159 to 307 of 42,355. Vertices 0.5-1.5 m outside a
+  wall over 0.3 m off the floor: 17,067 to 2,997 of 41,491.
+- `town`, 2 to 2.5 s, peak 1.1 GB: 699,604 vertices changed (max and p99 2.00 m); walked steps over 0.5 m between a
+  road and a facade (neighbouring vertices, ~1.2 m) 33,888 to 20,576, over 1 m 8,404 to 4,356. No road vertex's
+  ground moved over 5 cm.
+- Shared edges bit-identical, same bytes at 1 and 6 jobs. The two passes were measured apart, not chained through
+  the roads; nothing was looked at in the game.
