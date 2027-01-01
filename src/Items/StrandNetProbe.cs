@@ -161,7 +161,7 @@ public partial class StrandNetProbe : Node
         me.GlobalPosition = mat + Vector3.Up * 0.6f;
         Expect(await Until(() => Placed.LikesOn(tramp) == 1, 10), $"the bounce counted: {Placed.LikesOn(tramp)}");
         await Until(() => me.IsOnFloor(), 10);
-        me.GlobalPosition = mat + new Vector3(0, 0.2f, 3f);
+        me.GlobalPosition = mat + new Vector3(0, 0.2f, 3f); me.Velocity = Vector3.Zero;   // the bounce may still be carrying it
         me.LookYaw = 0f;
         await Seconds(1.5);
         Placed.ThumbsUp(me);
