@@ -8,6 +8,7 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 
 ## Architecture
 
+- `generated-surfaces` — **Read before generating a texture, a pattern or a skin of triangles**: 21 rules, from choosing the carrier to the pictures that end the work
 - `style-kit` — `VisualStyle` (client-only), `MaterialRole`, `StyleKit.Material(role)`, Cartoon the default and the base of the fallback chain (#849), `--style-report`, per-style looks (MeshDetail, finest stride, sun, environment), live `Restyle` + `RebuildVisuals`, `/style`; never load a `ps1_*` shader directly
 - `role-bodies` — shaders/body/ role bodies + thin per-style wrappers, shaders/common/ (world, retro, sightline, style), the `retro` uniform the kit turns off outside PS1, the STYLE_LIT path
 - `realistic-water` — #2792: the realistic styles' water: absorption by body, waves.png and its import, currents in the mesh (`WaterCurrents`), channels are drawn from their underside, underwater passes, the bench's lessons, the shore out of the picture (land map + panorama)

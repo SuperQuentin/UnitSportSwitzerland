@@ -28,7 +28,7 @@ touches its topic; search with `grep -ril <word> docs/notes/avatar`.
 - `skinned-figures` — A moving figure is a `SkinnedFigure` (#1202): its look built once at rest (`HumanMeshBuilder.Skin`), a pose sets bones only (`PoseStride`/`PoseDriver`/…); RS skeleton (mitred joints are not TRS), `Share` for twins and ghosts, `BoundsOf`/`Baked` for what measures meshes, skirt bones per drape point + `skirt_flutter`/`skirt_floor`; `--skincheck`
 - `finger-bones` — Hands that open and close: `FigureLook { Fingers = true }` + `SkinnedFigure.SetFingers(l, r)` (0 fist, 0.75 as everyone, 1 open); bare hands and gloves only, off by default, the concert lead has it
 - `realistic-people` — #309: the realistic styles' sculpted body (MakeHuman CC0) on the same bones, clothes cut from it by the outfit's own spine/arm/leg lengths; hitboxes stay today's figure's
-- `face-mirror` � #2495: first person, a picked face (`HeldFace`), an emote or a dance (zoomed out on the body) slides a small mirror window up at the bottom left (`Player/FaceMirror`, timing `FaceMirrorWindow`): a `SubViewport` on the player's world, a camera drawing `OwnBody.Layer` only, the head effects drawn on that layer for it; not in third person, a ride or VR; `--ownbodycheck`
+- `face-mirror` — #2495: first person, a picked face (`HeldFace`), an emote or a dance (zoomed out on the body) slides a small mirror window up at the bottom left (`Player/FaceMirror`, timing `FaceMirrorWindow`): a `SubViewport` on the player's world, a camera drawing `OwnBody.Layer` only, the head effects drawn on that layer for it; not in third person, a ride or VR; `--ownbodycheck`
 - `own-body-from-eye` — First person keeps your third-person figure (on foot, a cockpit's head) on `OwnBody.Layer`: eye cameras cull it, mirrors keep it; a `ShadowsOnly` twin on layer 1 casts the shadow (Godot drops shadows of culled layers); `--ownbodycheck` (#833)
 - `cockpit-kit` — Wheel, column, dials, needles, lamps, pedals and mirrors of cars and heavies come from `CockpitKit` + a per-vehicle `CockpitSpec`; never copy them into a cabin; no static field built from another partial's statics (#221)
 - `item-arm-poses` — Held items pose the arms (ItemArmPose, replicated ItemAction) and the held mesh follows the hand basis
@@ -43,6 +43,7 @@ touches its topic; search with `grep -ril <word> docs/notes/avatar`.
 
 ## Gotchas
 
+- (any new skin, hair, hat or cloth: the rules in `styles/generated-surfaces`)
 - `perf-pose-mesh-cache` — Never a new ArrayMesh per frame (#221); since #1202 figures are skinned (`skinned-figures`): pose keys and the 15 Hz remote throttle remain, the in-place rebuilds are history
 - `perf-shared-materials` — `HumanMeshBuilder.Material()` is one shared instance: never modify it, a variant is its own material (#221)
 - `stopped-figure-slow-walk` — A stopped figure is not a slow walk: `HumanMeshBuilder.Cadence` has a floor — it must, or a figure inching forward...
