@@ -21,8 +21,9 @@ both write the same `.cubl` leaves, so the game does not change.
 | heights, buildings | yes | yes | `--cube`, `--cube-buildings` |
 | pads | | yes | `--cube-grade pads` |
 | roads, sources, places, network | yes | yes | as `tools/build-swiss-region.sh` |
-| townground | | yes | `--cube-grade town` |
-| cover, water, covernet | yes | yes | as today |
+| cover | yes | yes | as today |
+| townground | | yes | `--cube-grade town`, which has to know the lakes and rivers: after cover, before water |
+| water, covernet | yes | yes | as today |
 | surfacecover | | yes | `--cube-surface-cover` (never writes or removes Water) |
 | trees | scatter | canopy | `--cube-trees` [`--surface-dsm DIR --alti DIR`] |
 | fields, addresses, pistes, files, check | yes | yes | as today |
@@ -55,7 +56,7 @@ Classic keeps today's stage order (roads before buildings) and is byte-identical
 - Build in `<root>/.staging/<name>`, run `--cube-check-only`, then publish by rename. The previous build of the same name is kept until the new
   one is in place. Only folders holding our own `terrain_build.json` marker are ever replaced or deleted; never through a link or junction.
 - One build per name (lock file with PID). Disk and free memory checked first. A cancelled build leaves the published region as it was.
-- Snapshots after each pass, keyed by the pass's arguments, its sources (size, time), the tool's build and the previous key: a second engine or a
+- Snapshots after the long passes, keyed by the pass's arguments, its sources (size, time), the tool's build and the previous key: a second engine or a
   changed option starts at the first pass that differs.
 
 ## Untrusted input (injection)

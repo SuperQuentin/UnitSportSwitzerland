@@ -28,4 +28,9 @@
     <Compile Include="..\..\src\World\Ropeways\Ropeway.cs;..\..\src\World\Ropeways\RopewayMotion.cs;..\..\src\World\Ropeways\LiftProfile.cs;..\..\src\World\Ropeways\LiftRun.cs;..\..\src\World\Ropeways\LiftStationPlan.cs;..\..\src\World\Ropeways\LiftHall.cs;..\..\src\World\Ropeways\LiftWalk.cs;..\..\src\World\Ropeways\LiftLanding.cs" LinkBase="Ropeways" />
   </ItemGroup>
 
+  <!-- the ground grading keeps the road cells the game's own blend holds (#3565) -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Terrain\TerrainMeshBuilder.RoadBlend.cs;..\..\src\Terrain\LeafCollision\LeafRoadBlend.cs" LinkBase="RoadBlend" />
+  </ItemGroup>
+
 </Project>

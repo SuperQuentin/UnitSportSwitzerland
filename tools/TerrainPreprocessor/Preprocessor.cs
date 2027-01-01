@@ -111,6 +111,8 @@ public static partial class Preprocessor
 
     private static async Task<int> RunPassAsync(IReadOnlyList<string> args, LogWriter? writer, CancellationToken ct)
     {
+        // what the cadastral land cover reader makes of a file (#3565), writing nothing; before --cube-box's owners
+        if (CadastreCheck.Wants(args)) return CadastreCheck.Run(args);
         // a cube region against the LV95 build of the same ground (#1507); before --cube, which it also takes
         if (CubeCompare.Wants(args)) return CubeCompare.Run(args, ct);
         // the road stage on work frames (#1507, G2 B3 PR 2), over a --cube region's heights; before --cube
@@ -122,6 +124,8 @@ public static partial class Preprocessor
         if (CubeCoverNetworkStage.Wants(args)) return CubeCoverNetworkStage.Run(args, ct);
         // trees on work frames (#1507, G2 B3 PR 5b), over a region's cover and roads
         if (CubeTreesStage.Wants(args)) return CubeTreesStage.Run(args, ct);
+        // the realistic engine's cover correction (#3565), after the cover passes and before the trees
+        if (CubeSurfaceCoverStage.Wants(args)) return CubeSurfaceCoverStage.Run(args, ct);
         if (CubeCoverStage.Wants(args)) return CubeCoverStage.Run(args, ct);
         // the farm fields on work frames (#1507, G2 B3 row 7)
         if (CubeFieldStage.Wants(args)) return CubeFieldStage.Run(args);
@@ -144,6 +148,8 @@ public static partial class Preprocessor
         if (CubeWaterStage.Wants(args)) return CubeWaterStage.Run(args, ct);
         // the cube-sphere tiler (#1443, G1): its own options, beside the LV95 build
         if (CubeBuildingStage.Wants(args)) return await CubeBuildingStage.RunAsync(args, ct);
+        // ground grading of the realistic engine (#3565): pads under buildings, the town ground between the roads
+        if (CubeGradeStage.Wants(args)) return CubeGradeStage.Run(args, ct);
         // venues, shops and place names from OSM for a region built from OSM (#2229, Ontario P7a)
         if (GeoLivingStage.Wants(args)) return GeoLivingStage.Run(args);
         // measured traffic (AADT) for such a region (#2229)

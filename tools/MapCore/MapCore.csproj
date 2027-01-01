@@ -30,6 +30,8 @@
          src/Terrain/swiss_relief.gz is embedded). WithCulture because MSBuild otherwise reads
          ".bin"-like infixes as a culture. -->
     <EmbeddedResource Include="switzerland.bin" LogicalName="switzerland.bin" WithCulture="false" />
+    <!-- the terrain engines (#3565): embedded, so a build's passes come from the tool and not from a file beside it -->
+    <EmbeddedResource Include="Engines\*.json" LogicalName="engine.%(Filename).json" WithCulture="false" />
   </ItemGroup>
 
 </Project>

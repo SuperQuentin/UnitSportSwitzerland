@@ -1,0 +1,11 @@
+{
+  "name": "realistic",
+  "summary": "level ground at buildings and streets, wood edges and trees where the surface survey shows them",
+  "passes": [
+    { "pass": "heights" }, { "pass": "buildings" }, { "pass": "pads", "set": { "strength": 1, "maxChange": 1.5 } }, { "pass": "roads" },
+    { "pass": "sources" }, { "pass": "places" }, { "pass": "network" }, { "pass": "cover" },
+    { "pass": "townground", "set": { "strength": 1, "maxChange": 2 } }, { "pass": "water" }, { "pass": "covernet" }, { "pass": "surfacecover", "set": { "edge": 15, "rockSlope": 50 } },
+    { "pass": "trees", "set": { "source": "canopy", "minHeight": 4, "maxHeight": 45, "crownRadius": 3.5, "maxPerHa": 0 } },
+    { "pass": "fields" }, { "pass": "addresses" }, { "pass": "pistes" }, { "pass": "files" }, { "pass": "check" }
+  ]
+}
