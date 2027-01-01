@@ -45,6 +45,14 @@ public static class ShopCheck
         var lootable = LootTables.Targets().ToHashSet();
         foreach (var id in ShopTables.VendingOnly.Append(ItemId.SwissArmyKnife).Append(ItemId.Camera))
             Expect(!lootable.Contains(id) && Recipes.NeverCrafted.Contains(id), $"{id} is only bought: in no loot table, never crafted");
+        // #3339: hire shoes are lent, never owned; a chest's set is a chest's; the sword is in a gun locker
+        var sold = ShopTables.Sold().ToHashSet();
+        foreach (var g in Avatar.Garments.All.Where(g => g.Style is Avatar.GarmentStyle.Lent or Avatar.GarmentStyle.Alpine))
+            Expect(LootTables.Chance(BuildingKind.House, FurnitureType.Wardrobe, 1f, g.Item) == 0 && !sold.Contains(g.Item),
+                $"{g.Item} ({g.Style}): in no wardrobe, sold nowhere");
+        Expect(Avatar.Garments.Get(ItemId.BowlingShoes) is { Style: Avatar.GarmentStyle.Lent }, "the bowling shoes are lent");
+        Expect(lootable.Contains(ItemId.Sword) && LootTables.Chance(BuildingKind.House, FurnitureType.GunLocker, 1f, ItemId.Sword) is > 0 and < 0.1,
+            "a gun locker holds the sword now and then");
         foreach (var id in ShopTables.VendingOnly)
             Expect(ItemDefs.Get(id) is { Use: ItemUse.Consume } def && def.Category is ItemCategory.Food or ItemCategory.Water,
                 $"{id} is eaten or drunk");

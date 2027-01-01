@@ -261,7 +261,7 @@ public enum ItemId
     BowlingShoes = 540,
 
     // ---- Festivals (#1269, docs/notes/occasions/festival-framework.md); 500-539 are this plan's (adventure-phase3) ----
-    /// <summary>The wrestler's jute over-trousers (#1269 Schwingen): worn in the Bottom slot, from the Älplerfest's chests and stalls.</summary>
+    /// <summary>The wrestler's jute over-trousers (#1269 Schwingen): worn in the Bottom slot, one of the Alpine set in the mountains' chests (<c>ChestLoot.Cosmetics</c>, #3339).</summary>
     Schwingerhosen = 500,
     // ---- the Christmas markets (#1348, docs/notes/occasions/festival-christmas.md) ----
     /// <summary>The market's mulled wine in a mug, bought with Batzen: 2 dl, 10 % (<see cref="ItemDef.DrinkMl"/>, <see cref="ItemDef.Abv"/>), warm for 4 minutes. The found <see cref="Gluehwein"/> stays an alcohol-free treat.</summary>
@@ -323,7 +323,7 @@ public enum ItemId
     /// <summary>A confetti egg from the Konfetti stall: Use throws it like a handful of Räppli (<see cref="ItemUse.Confetti"/>), the Zibelemärit's confetti fight.</summary>
     Konfettiei = 528,
     // Reserved, nothing uses them yet: the festival stall's wares (flower crown, Edelweiss shirts, Sennenkaeppi variants, Treichel for
-    // the wall, fireworks), masks and the Schwingerhosen come with the parts that build their games.
+    // the wall, fireworks), masks come with the parts that build their games.
 
     // ---- player birthdays (#1423, docs/notes/occasions/birthdays.md); 545-559 are its block ----
     /// <summary>The paper party hat: worn on your birthday by itself, and in every birthday gift to wear any day.</summary>

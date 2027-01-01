@@ -88,6 +88,16 @@ public class ShopTests
     }
 
     [Fact]
+    public void The_sword_is_sold_at_the_gun_shop_all_year_and_never_crafted()
+    {
+        Assert.Equal(new[] { ShopType.GunShop }, Shops.Where(t => ShopTables.Catalogue(t).Any(l => l.Id == ItemId.Sword)));
+        Assert.Equal(ItemId.Sword, ShopTables.Catalogue(ShopType.GunShop)[^1].Id);   // appended: a slot's index is its ledger key
+        foreach (bool season in new[] { true, false })
+            Assert.InRange(ShopTables.Chance(ShopType.GunShop, ItemId.Sword, season), 0.2, 0.5);
+        Assert.Contains(ItemId.Sword, Recipes.NeverCrafted);
+    }
+
+    [Fact]
     public void The_shotgun_is_sold_only_in_the_hunting_season()
     {
         for (int e = 0; e < 200; e++)

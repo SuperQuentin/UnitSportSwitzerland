@@ -66,7 +66,7 @@ not its strike rules. Built on the festival framework (`festival-framework`): th
 
 - The Anschwingen is not a bracket: two in the queue wrestle, and every ring bout pays. The Schlussgang is the longer bout from day 9, not "the two best", and no
   Schwingerkönig title or bull's bell yet. Spectators see the poses and hear the sounds but get no HUD (the ring has no `Watch` feed).
-- The Schwingerhosen (`ItemId.Schwingerhosen` = 500, Alpine set, Bottom slot) can be worn but are not required and not yet sold or found.
+- The Schwingerhosen (`ItemId.Schwingerhosen` = 500, Alpine set, Bottom slot) are found in the Adventure's chests with the rest of the set (`ChestLoot.Cosmetics`, #3339); worn, they are not required for a bout.
 - Gripping the belt for real in VR, and a Schwing challenge on the Activities screen, are later.
 
 ## How to check

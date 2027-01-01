@@ -18,7 +18,7 @@ later phases (#1370) and plug into the same service and machine.
 
 ## The moves
 
-Item `ItemId.Sword` (600, the combat block is 600-619), `ItemUse.Sword`. `/spawn sword`. Times in seconds.
+Item `ItemId.Sword` (600, the combat block is 600-619), `ItemUse.Sword`. Where it comes from (#3339): the gun shop (rural, 35 % of restocks, one, about 660-840 CHF), a gun locker now and then, `/spawn sword`; never crafted (a 600 CHF item made of scrap would sell back at a profit). Times in seconds.
 
 | Move | Input | Startup / active / recovery | Cancel | Reach m, cone | Damage | Push m/s | Hit-stop |
 |---|---|---|---|---|---|---|---|

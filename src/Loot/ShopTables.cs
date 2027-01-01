@@ -253,6 +253,8 @@ public static class ShopTables
         {
             L(ItemId.Shotgun, 0.9f, 1, 3), L(ItemId.Shells, 1.0f, 50, 150), L(ItemId.Binoculars, 0.6f, 1, 2),
             L(ItemId.SwissArmyKnife, 0.6f, 1, 3), L(ItemId.Backpack, 0.3f, 1, 2),
+            // the sword (#3339), appended: a slot's index is its ledger key
+            L(ItemId.Sword, 0.35f, 1, 1),
         },
         [ShopType.FarmCoop] = new[]
         {

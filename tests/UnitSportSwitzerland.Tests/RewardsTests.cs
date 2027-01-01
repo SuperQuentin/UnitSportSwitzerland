@@ -181,7 +181,9 @@ public class RewardPlacerTests
     public void The_rewards_items_keep_to_ids_400_to_419()
     {
         // ItemId 400-419 belong to the rewards plan (adventure-overview): crystal, gadgets, the Alpine set
-        var ours = ChestLoot.Cosmetics.Concat(ChestLoot.Gadgets).Append(ItemId.Bergkristall).Distinct().ToList();
+        // the Schwingerhosen (#3339) are the festivals' id 500, in the set but not in the block
+        Assert.Contains(ItemId.Schwingerhosen, ChestLoot.Cosmetics);
+        var ours = ChestLoot.Cosmetics.Where(id => id != ItemId.Schwingerhosen).Concat(ChestLoot.Gadgets).Append(ItemId.Bergkristall).Distinct().ToList();
         Assert.Equal(11, ours.Count);
         Assert.All(ours, id => Assert.InRange((int)id, 400, 419));
         Assert.All(Enum.GetValues<ItemId>().Where(id => (int)id is >= 400 and <= 419), id => Assert.Contains(id, ours));
