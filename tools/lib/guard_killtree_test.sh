@@ -62,7 +62,7 @@ check taken
 _guard_kill_tree "$holder"
 
 # need: a holder's first run waits for GUARD_NEED_MB before it starts, then gives up with 75, nothing started;
-# a run the RAM is there for starts, and later runs of the same hold do not wait again
+# a run the RAM is there for starts, and a later run of the same hold waits too but always starts (#3446)
 export GUARD_LOCK_DIR="$tmp/need.lock" GUARD_QUEUE_DIR="$tmp/need.queue" GUARD_POLL=1 GUARD_RAM_RESERVE_MB=0
 bash -c '. "'"$here"'/guard.sh"; guard_lock 60 600 || exit 1
   GUARD_NEED_MB=99999999 GUARD_NEED_WAIT=3 guard_run 10 "$TMPD/n1.log" touch "$TMPD/n1.ran"; echo "rc $?" > "$TMPD/n1.rc"
@@ -71,10 +71,10 @@ if grep -q "rc 75" "$tmp/n1.rc" && [ ! -e "$tmp/n1.ran" ] && grep -q "not starte
 else echo "[killtree] need-starved: FAILED ($(cat "$tmp/n1.rc"), $(cat "$tmp/n1.log"))"; fails=$(( fails + 1 )); fi
 bash -c '. "'"$here"'/guard.sh"; guard_lock 60 600 || exit 1
   GUARD_NEED_MB=1 guard_run 10 "$TMPD/n2.log" touch "$TMPD/n2.ran"
-  GUARD_NEED_MB=99999999 GUARD_NEED_WAIT=3 guard_run 10 "$TMPD/n3.log" touch "$TMPD/n3.ran"; echo "rc $?" > "$TMPD/n3.rc"
+  GUARD_NEED_MB=99999999 GUARD_LATER_WAIT=3 guard_run 10 "$TMPD/n3.log" touch "$TMPD/n3.ran"; echo "rc $?" > "$TMPD/n3.rc"
   guard_unlock' 2> /dev/null
-if [ -e "$tmp/n2.ran" ] && [ -e "$tmp/n3.ran" ] && grep -q "rc 0" "$tmp/n3.rc" && ! grep -q waiting "$tmp/n3.log"; then echo "[killtree] need-once: ok"
-else echo "[killtree] need-once: FAILED ($(cat "$tmp/n3.rc" 2>/dev/null), $(cat "$tmp/n3.log"))"; fails=$(( fails + 1 )); fi
+if [ -e "$tmp/n2.ran" ] && [ -e "$tmp/n3.ran" ] && grep -q "rc 0" "$tmp/n3.rc" && grep -q "a later launch" "$tmp/n3.log"; then echo "[killtree] need-later: ok"
+else echo "[killtree] need-later: FAILED ($(cat "$tmp/n3.rc" 2>/dev/null), $(cat "$tmp/n3.log"))"; fails=$(( fails + 1 )); fi
 # mixed code (#2305's first version wedged the slot): a holder whose run waited, released by code from before
 # #2305 (rm pid/info/beat, then rmdir), leaves no slot behind; the next hold waits again (the old marker is not its)
 bash -c '. "'"$here"'/guard.sh"; guard_lock 60 600 || exit 1

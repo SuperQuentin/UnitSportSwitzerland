@@ -11,6 +11,7 @@ Only what is good is kept; the game fills the rest with its own moves and lips. 
 Output: test_output/video-track/<name>/<name>.motion, a report .txt; --sheet and --preview draw it. Notes: docs/notes/concert/video-track.md
 """
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -25,15 +26,29 @@ from video_track import arms, clip as work, detect, draw, extend, fmt, hands, mi
 from video_track.common import FPS, ROOT, Fail, clock, probe, progress, seconds, spans
 
 
-def fetch(link, folder):
-    """The video behind a link, through yt-dlp, into a folder that is deleted afterwards."""
+def said(i, used, title="", why=""):
+    """One line about an input for the server (CdMotion.TryVideo); JSON, so an odd title breaks nothing."""
+    print("[video] " + json.dumps({"i": i, "used": used, "title": title[:120], "why": why}), flush=True)
+
+
+def left_because(note):
+    """Why a clip could not be placed, for a player."""
+    if "repeats" in note:
+        return "it fits more than one place in the song"
+    if "halves" in note:
+        return "its tempo or cut differs from the song's"
+    return "the sound is not this song"
+
+
+def fetch(link, folder, titled):
+    """The video behind a link, through yt-dlp, into a folder that is deleted afterwards; its title goes to `titled`."""
     tool = shutil.which("yt-dlp")
     if not tool:
         raise Fail("a link needs yt-dlp, which is not installed")
     progress(0, "downloading the video")
     qjs = shutil.which("qjs")    # a release ships it: yt-dlp needs a JavaScript runtime for YouTube
     js = ["--js-runtimes", f"quickjs:{qjs}"] if qjs else []
-    run = subprocess.run([tool, *js, "--quiet", "--no-playlist", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "-o", str(folder / "%(id)s.%(ext)s"), "--", link],
+    run = subprocess.run([tool, *js, "--quiet", "--no-playlist", "--no-simulate", "--print-to-file", "%(title)s", str(titled), "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "-o", str(folder / "%(id)s.%(ext)s"), "--", link],
                          capture_output=True, text=True, errors="replace")
     files = [f for f in folder.iterdir() if f.suffix not in (".part", ".ytdl")]
     if run.returncode or not files:
@@ -53,6 +68,7 @@ def set_in_song(clips, args):
             c.offset, c.placed = offsets[k], "as told"
         elif args.song:
             if not c.sound:
+                said(k, False, getattr(c, "title", ""), "no sound to place it by")
                 notes.append(f"{c.name}: left out, it has no sound to place it by (use --offset)")
                 continue
             progress(.02, f"finding {c.name} in the song")
@@ -60,6 +76,7 @@ def set_in_song(clips, args):
                 heard = sound.features(sound.load(args.song))
             c.offset, c.sure, note = sound.place(sound.features(sound.load(c.path)), heard)
             if c.sure < .5:
+                said(k, False, getattr(c, "title", ""), left_because(note))
                 notes.append(f"{c.name}: left out, not sure where it belongs (best {c.offset:.2f} s, confidence {c.sure:.2f}{'; ' + note if note else ''}); --offset says it")
                 continue
             c.placed = f"by its sound, confidence {c.sure:.2f}" + (f" ({note})" if note else "")
@@ -212,15 +229,23 @@ def main():
     with tempfile.TemporaryDirectory(prefix="video-track-", ignore_cleanup_errors=True) as tmp:
         clips = []
         for k, v in enumerate(args.video):
-            if re.match(r"https?://", v):
-                folder = Path(tmp) / str(k)
-                folder.mkdir()
-                path = fetch(v, folder)
-            else:
-                path = Path(v)
-                if not path.is_file():
-                    raise Fail(f"{v}: not found")
-            clips.append(work.Clip(path, f"clip {k + 1}" if len(args.video) > 1 else "clip"))
+            title = ""
+            try:
+                if re.match(r"https?://", v):
+                    folder, titled = Path(tmp) / str(k), Path(tmp) / f"{k}.title"
+                    folder.mkdir()
+                    path = fetch(v, folder, titled)
+                    if titled.is_file():
+                        title = (titled.read_text(encoding="utf-8", errors="replace").splitlines() or [""])[0]
+                else:
+                    path = Path(v)
+                    if not path.is_file():
+                        raise Fail(f"{v}: not found")
+                clips.append(work.Clip(path, f"clip {k + 1}" if len(args.video) > 1 else "clip"))
+            except Fail:
+                said(k, False, title, "it could not be downloaded or read")
+                raise
+            clips[-1].index, clips[-1].title = k, title
         name = re.sub(r"[^\w.-]+", "_", Path(args.video[0]).stem if not args.video[0].startswith("http") else Path(clips[0].path).stem)[:60]
         out = Path(args.out) if args.out else ROOT / "test_output" / "video-track" / name / f"{name}.motion"
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -231,6 +256,9 @@ def main():
             notes = notes + ["hands not looked at: their model is missing, --get-models downloads it"]
         notes = notes + finish(t, None if args.no_extend else audio)
         lines = report(t, clips, notes)
+        for c in clips:
+            used = bool(c.body.any() or c.lips_kept.any() or c.placed_.any())
+            said(c.index, used, c.title, "" if used else "the singer was not found in it")
         out.with_suffix(".txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines))
         if not (t["has"] & 15).any():
@@ -242,7 +270,8 @@ def main():
         if args.preview:
             progress(.97, "drawing the preview")
             draw.preview(back, out.with_suffix(".mp4"), audio)
-    progress(1, f"done in {time.monotonic() - began:.0f} s: {out}")
+    progress(1, f"done in {time.monotonic() - began:.0f} s")    # the step is shown to players: no path in it
+    print(out)
     return 0
 
 

@@ -9,7 +9,7 @@ public readonly record struct TerminalSeat(int Level, Vector2 Hip, Vector2 Stand
 
 /// <summary>
 /// The seats of a terminal (#2609, #3255): one description for the crowd that sits on them, for players and for bots. Those one cannot get to
-/// are left out: a bench at a wall has its back row in the room behind.
+/// are left out: a bench at a wall has its back row in the room behind, or right in its door.
 /// </summary>
 public sealed class TerminalSeats
 {
@@ -48,8 +48,9 @@ public sealed class TerminalSeats
             for (int i = 0; i < n; i++)
             {
                 float x = (i - (n - 1) / 2f) * a.W / n;
-                var at = a.Frame.Out(new Vector2(x, side * (a.D / 2 + 0.42f)));
-                if (!walk.Free(a.Level, at) || walk.Walled(a.Level, a.Frame.Out(new Vector2(a.Frame.In(at).X, 0)), at)) continue;
+                // (a row at a wall has room before it: so far off that no cell of the walk's map there is still the bench's)
+                var at = a.Frame.Out(new Vector2(x, side * (a.D / 2 + (a.D > 1 ? 0.42f : 0.59f))));
+                if (!walk.Free(a.Level, at) || walk.AtWall(a.Level, at) || walk.Walled(a.Level, a.Frame.Out(new Vector2(a.Frame.In(at).X, 0)), at)) continue;
                 yield return new(a.Level, a.Frame.Out(new Vector2(x, side * (a.D > 1 ? 0.31f : 0))), at, a.Yaw + (side > 0 ? 0 : MathF.PI), bench + (side > 0 ? 0 : 1), i);
             }
     }

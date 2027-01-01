@@ -16,6 +16,18 @@ In a window, third person, Cartoon then PS1:
 - [ ] Sit in a car and on a bike, first and third person, and once in VR → neck, shoulders and wrists have no gaps or flicker
 - [ ] Look at cyclists of the traffic from 20 to 150 m → no more flicker on them than before
 
+## Swiss restaurants, cafés and bars on the new map ([#3236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3236))
+
+On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) and at Carouge (`--at 2499830,1115690`):
+- [ ] Walk in at five restaurants or bars by their street door → the room behind the sign is theirs, furnished, kitchen and toilets reachable
+- [ ] The building at Rue Grenus (`--at 2500090,1118061`, seven venues in one house) → each sign's door leads to its own room
+- [ ] Sit on a terrace by day, then in the evening → chairs and tables stand on the pavement, not in walls, cars or the road; lights and signs read well
+- [ ] A second player sees you go in, sit and play at the bar's table
+
+## Your own drawn house on the new map ([#3269](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3269))
+
+- [ ] Walk into your own drawn house on the Earth map (its approved drawing, or `assets/custom_interiors/<egid>.json`) → your rooms, the right way round, and the street door where you expect it
+
 ## A big collapse does not freeze ([#3110](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3110))
 
 With sound on, hammer out, build something tall on one grounded piece (50 pieces or more), then take that piece back:
@@ -89,9 +101,9 @@ In a window (`--world fixture`), hammer in hand with 60+ planks, a raised platfo
 ## Concerts: the lead as in a video (branch feat/motion-play)
 
 At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
-- [ ] The desk's Music tab, on a real server you joined: Paste a YouTube link, tick "Track the performance", Add song, then add a second song at once → both burn in turn, the bar and the chat say how far, the songs join the set, and the Tracking tab has the first one's dance and lips (#3000)
-- [ ] The same tab with a pad (Paste, the ticks, Add song), in VR with the ray, and with File… for an mp3 of yours → every control is reached and the song arrives for everyone
-- [ ] On the Linux server, once it runs a release with #3155: add a song with "Track the performance" → the tracking starts right after "Burnt", or the desk says what it waits for; it runs once, and the song gets its dance and lips
+- [ ] The desk's Songs tab, New song, on a real server you joined: Paste a YouTube link, turn "Track dance and lips" on, Add, then add a second song at once → both burn in turn, the bar and the chat say how far, the songs join the set, and Setup, Singer's moves has the first one's dance and lips (#3000)
+- [ ] The same with a pad (New song, Paste, the toggles, Add), in VR with the ray, and with File… for an mp3 of yours → every control is reached and the song arrives for everyone
+- [ ] On the Linux server, once it runs a release with #3155: add a song with "Track dance and lips" → the tracking starts right after "Burnt", or the desk says what it waits for; it runs once, and the song gets its dance and lips
 - [ ] Dance a duet with the singer (#3155) → while you two walk the stage their free arm swings low and sweeps up, natural beside your own
 - [ ] `/concert track <link>` of that song's live video, then `/concert cue dance tracked`, `lips tracked`, `stage tracked` one by one → each part looks like the singer in the video and in time with the music; every gap goes over to the game's own with no snap
 - [ ] The same with two or three short clips → only those moments are the video's; the feet do not skate, the lead puts the hand microphone away at the hip and sings into a headset, both hands free; with the dance back to default they take it out again
@@ -143,7 +155,7 @@ Speeding up is the same in every compass direction now; at a slant to the world'
 ## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
 
 At a concert with a real CD playing (`--concert 11 --time 22` on the real tiles):
-- [ ] Record two or three minutes from the desk's Cameras tab, stop, play the MP4 → picture smooth, colours as in the program view, the music clean (no crackle or gaps) and in time with the beat and the singer's mouth
+- [ ] Record two or three minutes from the desk's Live tab, stop, play the MP4 → picture smooth, colours as in the program view, the music clean (no crackle or gaps) and in time with the beat and the singer's mouth
 - [ ] While recording, talk in voice chat, walk about and far from the stage, turn your own concert volume down → the file has the music alone, clean and at one level: no crowd, echo or voices (#2886); the game itself sounds as before
 - [ ] Press Record and Stop with a pad and with the VR laser; in VR, the REC mark is readable and not in the way
 
@@ -184,7 +196,7 @@ On the default Earth world, Realistic+ (`--style real+`, July):
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 
 At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --time 22` on the real tiles):
-- [ ] At the desk's Show tab, pick a screen effect with the mouse, then with a pad (D-pad to the picker, A), then in VR with the laser; `/concert cue fx <name>` too → every stage screen shows it for everyone (a lone centre wall too), "auto" hands it back to the show
+- [ ] On the desk's Live tab, pick a screen effect with the mouse, then with a pad (D-pad to the button, A), then in VR with the laser; `/concert cue fx <name>` too → every stage screen shows it for everyone (a lone centre wall too), "Auto" hands it back to the show
 - [ ] "Concert screen effects" Off / Gentle / Full in the settings → Off leaves the camera picture clean, Gentle never flashes or distorts a face
 - [ ] `/concert camera take 6` (a Steadicam), walk it round the singer with keys, then a pad, then in VR → it moves like a carried camera and the black-clad operator walks behind it; leave it mid-walk → the operator carries on from there with no jump
 - [ ] Watch the singer through a whole song from the crowd → the walk reads as a person's (no sliding, no hurrying, no stop-start), stage moves come at sensible moments and the microphone stays at the mouth while the voice is heard
@@ -627,25 +639,17 @@ In a window, a server with a real hardstyle CD burnt (a 150 BPM track with a bre
 - [ ] A rap and hardstyle hybrid CD (VALD "PROZACZOPIXAN RELOADED", 80 BPM grid) → the log lists drop1 and drop2 hard, drop3 and drop4 not; the fists pump on every kick (160, not every other) in the first two drops and the builds into them, and the half-time rap parts after 71 s dance as a non-hard song, with no jarring switch between the two.
 - [ ] Burn a few non-hard electronic CDs (house, techno at 128, DnB) → none is called hard in the log, or note which are (DnB and hard techno are expected edges).
 
-## Concert desk: tabs, camera switcher, info bubbles, open anywhere (PR [#2065](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2065), [#2060](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2060))
+## Concert desk: three tabs and the music bar ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
 
 At a concert (`--concert 11 --time 22`, real tiles), at the console and then 100 m away.
 
-- [ ] Mouse, at several window sizes and a phone-shaped one (`--mobile`): the desk fits the window, no tab needs a scroll bar at 16:9, the rows wrap when narrow; hover or click an (i) → its bubble says what the button does and its `/concert` command.
-- [ ] Pad: E / Y opens it; LB / RB step the tabs, the D-pad moves through the buttons and the sliders, A presses; a focused button shows its bubble beside it; B closes. Cameras tab: Cut on a card puts that camera on air (red border, ON AIR, the picture in its thumbnail); Operate takes it and closes the desk.
-- [ ] VR: grip the console or press Y; the ray clicks the tabs, buttons and cards, the bubbles show for the focused button; are the buttons and (i) markers big enough to hit?
-- [ ] Walk 100 m from the console, `/concert desk` and then F2 › Concert desk (pad: hold Back, aim, release) → it opens on the nearest show and stays open when you walk; Esc closes. Away from any concert the wedge says "No concert here".
-- [ ] Two players online: one operates a camera → the other's card says "Player N operates it" and its Operate is greyed with a tooltip; Leave frees it.
-
-## Concert desk: the Music tab, the setlist the server holds (PR [#2129](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2129), [#2127](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2127), [#2126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2126))
-
-At a concert (`--concert 11 --time 22`, real tiles), at the console, Music tab.
-
-- [ ] Listen while pressing Play on a few rows and Next / Previous: the song you hear is the one the "Now playing" line and the amber row name, every time (on a library whose files and titles disagree it is not: see the PR; `--concertsongcheck` names those CDs).
-- [ ] Up / Down / Remove / Add on the song playing and on others: the song you hear never jumps or restarts; the row marked playing follows it.
-- [ ] PA level down to 0 and back: the stadium quiets for everyone (a second player hears it too); My volume: only your ears change, and it is still there after a restart.
-- [ ] Pad: LB / RB to Music, the D-pad through the transport, the sliders and the rows' buttons; a focused row button shows its bubble; after a Remove or an Up the focus stays on a row and never jumps to the top. VR: the ray hits the rows' buttons.
-- [ ] Two players online, a third joining late: the operator's changes show on the others' Music tab and they hear the same song at the same moment.
+- [ ] A real show run from the desk, start to end: Run this show, choose songs (Add, Play next, up, down, remove), moods, effects, blackout, master, screen effects, cut and film cameras, record, give it back → nothing of the old desk is missed, and the set, lights and cameras do what was pressed
+- [ ] Pad only: E / Y opens it; LB / RB step the tabs; the D-pad reaches every button, row, fader and the music bar with sensible neighbours; B shuts the mix, New song, an open song and "All effects" first, then the desk; the focus comes back where it was
+- [ ] Phone (or `--mobile`): one column, the Library / Set switch, the safe areas clear, every target easy to hit
+- [ ] VR: grip the console or press Y; the ray clicks the tabs, rows, faders and camera buttons; are they big enough?
+- [ ] Play, seek, Next: the song heard is the one the bar and the amber row name; Mix on a CD with stems: Voice down for karaoke, Band down to hear the singer
+- [ ] Walk 100 m from the console, `/concert desk` and then F2 › Concert desk (pad: hold Back, aim, release) → it opens on the nearest show and stays open when you walk; away from any concert the wedge says "No concert here"
+- [ ] Two players online, a third joining late: the others see "<name> runs this show" and greyed cues with the reason; a camera one films says so on the other's button; the operator's changes show on the others' desk and they hear the same song at the same moment
 
 ## A phone joining a server ([#2137](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2137), PR [#2144](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2144))
 
@@ -2699,6 +2703,7 @@ Two players on a server:
 At Zurich, once a map with its airport is at hand:
 - [ ] Follow only the signs from the street past Terminal 2's security to a gate E by the cabin, and the row of cabins at Dock A → no moment where you do not know where to go, every board is read whole
 - [ ] The people in the cabin half way, and in the Airside Center's shops → how much it shows that those in the cabin are other people from there on; some go back to the cabin
+- [ ] Terminal 1's fifth cabin, to the small hall with four shops ([#3338](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3338)) → it takes you there and back; on a summer morning a handful of passengers are in it, neither empty nor crowded
 - [ ] The ramp on its sloping apron (Geneva's south too) → wheels on the ground, nothing floating
 
 At London (YXU), once a map with its airport is at hand:
@@ -2836,13 +2841,31 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] `/concert record` a minute of a song with nothing else running → the MP4 is smooth and the sound is on the picture
 - [ ] Play, click on another window, click back → 30 fps while it is behind (`--bgfps 0`: no cap), the full rate at once after; not capped while recording a concert
 
+## Concert desk: tracking a song ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
+
+At a concert, a song of the set opened, then Tracking.
+
+- [ ] With the real tracker installed: paste two YouTube links of the song, Start tracking → the percent, step and bar move, the row in the set says the same, then Tracked with Used / Not used for each, and the picture plays
+- [ ] Stop a running job, and track a link that fails → Stopped / Failed with a readable reason, the song keeps its old performance
+- [ ] On a server with a second player at the desk: they see the same status; a player who does not run the show cannot remove or replace
+- [ ] A song that is not playing: play and pause, click and drag on the timeline → the picture follows, nothing changes on the stage and nothing is heard
+- [ ] Pad only: every button, video row and the timeline (left / right) reachable, B goes back with the focus on Tracking
+- [ ] Phone (or `--mobile`) and VR: the page is readable, the timeline easy to hit, Paste works without typing
+
 ## Song badges on the radio list ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
 
-- [ ] On a server with read and tracked songs, open the radio library on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
+- [ ] On a server with read and tracked songs, open the radio panel on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
+
+## Radio side panel ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
+
+- [ ] On a phone (and `--mobile`), open a radio → the panel is inside the safe area, the whole of it scrolls if it is too short, every button is easy to hit, the list scrolls with a finger
+- [ ] On a pad: open a radio → focus on Play / Stop; D-pad reaches every control and row and back, Y goes to the search, B closes, also with + Song open
+- [ ] In VR: open a radio → the panel is readable and every button and row can be pointed at
+- [ ] In a car, at the wheel and riding along, with a station and a song → check what the panel hides (speed, map) while you drive; a passenger sees "Only the driver changes the music." and can still add a song
 
 ## Terminals: gates a storey over the apron ([#3177](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3177), PR [#3185](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3185))
 
-At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine contact gates):
+At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva's have one since #3346):
 - [ ] Go through the gate and down the covered stairs to the apron, then back up → the door opens by itself, no step snags, the stairs feel wide enough, and the way to the aircraft is clear
 - [ ] The same in a headset → the stairs are comfortable going down, nothing clips the view
 - [ ] Look from the gate's window at the apron → it reads as one floor up, and the bridge beside it leaves almost level
@@ -2851,6 +2874,12 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 
 - [ ] Walk through a few flats of a block in town, into the WC, the bathroom and the box room → they feel the size of real ones, the short niche of the hall in front of some of them reads as a hall, and nothing blocks a door
 - [ ] Look at a tall flat-roofed block from the street, then go up to its top floor → as many floors inside as rows of windows outside, and the top row is not cut by the roof
+
+## Airports: more aircraft to board ([#3275](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3275))
+
+- [ ] Board an A321, an A220 and an Embraer 195 by the bridge and by stairs, find the seat on the pass, sit, look out of the window: does each feel its size, is the A220's aisle beside the middle right?
+- [ ] At Zurich with many aircraft about: does the frame rate stay as before while walking along the gates?
+- [ ] Walk down a cabin at noon and at night, with a pass in hand ([#3344](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3344)): are the seats and the row numbers easy to read, is the light strip pleasant, not glaring?
 
 ## Airports: what the passenger is told and shown ([#3231](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3231))
 
@@ -2866,3 +2895,74 @@ At Geneva's Terminal 1, a flight whose gate has no bridge (four of its nine cont
 - [ ] In the crash tender hold N (pad: X) and look around, then at a wreck → the water follows the look, sounds right near and far, and the wreck goes out after some seconds
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
+
+## Passport control, information desk, prayer room ([#3296](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3296), PR [#3297](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3297))
+
+- [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?
+- [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
+- [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
+
+## Walk-in gondolas and cable cars ([#2341](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2341), PR [#3392](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3392))
+
+- [ ] Fun world, the gondola beside the snow hill: walk into a cabin as it passes, stand, look round, walk about, walk out at the top, ride another down → no key asked for; is there time enough to get in and out without hurrying?
+- [ ] The same in first person, with a pad and in VR → nothing shakes or slides under your feet, the view does not go through a wall
+- [ ] Walk at a cabin with its doors shut, at its back, and stand in its way → it pushes you aside, never into the ground or through its wall
+- [ ] Main story, "Ankunft", by the cable car at Betten → you find the way in by yourself without a prompt; the loudspeaker talks to you on the way up
+
+## Driving on the apron without right ([#3264](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3264))
+
+- [ ] At Geneva, drive your own car onto the apron by day → after some seconds the security car comes with its lights, tells you off and drives before you to the way out; it feels firm, never in your way
+- [ ] Do not follow, then drive in again → it gives up the first time, knows you the second time and waits longer
+- [ ] In the follow-me car drive about the apron, then onto a runway → nobody minds until the runway, there the tower calls you
+- [ ] In VR, sit in a car while it speaks → the bubble over the car and the message can be read from the seat
+
+## Lifts: control cabin, gates, boards, sounds ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3387](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3387))
+
+- [ ] At a gondola or chairlift, step into the control cabin and open the panel with the keyboard, a pad and in VR → the buttons are quick to reach, and the lift slows, stops and closes smoothly
+- [ ] The panel now stands at the left ([#3487](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3487)): use it in VR and with a gamepad → it reads well from the cabin, the lift stays in view beside it, and no button is out of reach
+- [ ] Walk up to the pass gates, on foot and on skis → they open in time, with a beep, and nothing feels in the way
+- [ ] Read the boards from where one decides to queue → clear at a glance, open or closed
+- [ ] Listen at a station, under a pylon and beside a cable car as it leaves → each sounds like the real thing and none is too loud
+- [ ] Settings > World: lift opening hours and wind on, then `/weather wind 90` → the lifts empty, stop and say why
+
+## Every mapped jet bridge ([#3346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3346), PR [#3347](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3347))
+
+Needs airport data made after this change (`--airport-sites` over the region):
+- [ ] At Geneva, look along Terminal 1 and round both satellites → every aircraft at a bridge stands where a real one would, the bridge meets its front left door, and no wing is near the next aircraft or bridge
+- [ ] Board a flight from a satellite → the walk through its long bridge is not steep, and one steps into the cabin without a snag
+
+## Chairlifts and drag lifts that pick you up ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3390](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3390))
+
+- [ ] With a real gamepad on foot: stand on a chairlift's loading line and press nothing, then ask with the interact button at the gates → both get you a seat; at the top you are set down and can walk on at once
+- [ ] In VR, on skis: ask by gripping at the gates, ride a chair, then a T-bar → the seat comes under you without a jolt, the bar and the station pass at a comfortable distance, sliding off at the top does not make you sick
+- [ ] With a friend, one on skis and one on foot, on one T-bar → you stand side by side, and your hands on the stem do not cross
+- [ ] On a snowboard: a chair and a drag lift → the board hangs across the chair, and stays under both feet on the snow
+
+## One cover for a bank ([#3166](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3166), PR [#3175](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3175))
+
+- [ ] Walk the sloping streets of Renens and Lausanne and along Onex's banks → a bank beside a street is grass, not stripes or triangles of paving and grass; every door still has paving before it
+- [ ] At a car park on a slope → its way in from the road is still paved
+
+## People at the ski lifts ([#3383](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3383), PR [#3489](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3489))
+
+- [ ] Stand 5 to 25 m from the queue of a busy four-seat chairlift and watch it move up, at 60 and at 30 frames a second → the walk is smooth, no figure stutters or slides, also as you walk towards it
+- [ ] Queue among them, on foot and in VR → they step aside, nobody stands in you, and there is a free seat before long
+
+## Roof eaves and corners ([#3484](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3484), PR [#3485](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3485))
+
+- [ ] In Bettmeralp (2648137,1137813), Cartoon style, look up at a few chalets' roofs and then down on one → no dark triangle sticks out at a corner, the eaves are as wide as before, and the tile or shingle courses run straight across each roof face and along the eave
+
+## The lawn edge ([#3454](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3454), PR [#3455](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3455))
+
+- [ ] Walk past a lawn beside a sidewalk or square in Renens or Lausanne → the paving stays grey up to the grass, no green fringe on the paving, the line about a step wide; walk away from it → no shimmer
+- [ ] Cross a leaf's edge where paving meets grass (from above) → no colour step along the leaf's edge
+
+## A tower no longer hangs over Meyrin ([#3465](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3465), PR [#3517](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3517))
+
+- [ ] In Meyrin, walk up to the 7-storey block at 2498195,1119076 and look at it from the street → it stands on the ground with its doors at street level, and nothing hangs in the sky above Servette
+
+## Overlapping junction caps on one surface ([#3408](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3408), PR [#3409](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3409))
+
+On London's leaves built with this PR (`--frame earth`), with a car, at speed:
+- [ ] Drive through Dundas at 43.002662,-81.182953 and the junction at 42.999312,-81.239938, both ways → no step, bump or seam where two junctions' surfaces meet; paint and crosswalks lie on the road
+- [ ] The motorway junction at 42.942601,-81.133112 at full speed → no hump or tilt you feel through the wheel

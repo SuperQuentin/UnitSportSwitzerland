@@ -74,7 +74,7 @@ public partial class AfricaTwinEgg : Node
         try
         {
             // off the main thread: a full grid and a tile's trees are tens of milliseconds to decode
-            _slots ??= await Task.Run(() => FindSlots(source, _e, _n));
+            _slots ??= await Task.Run(() => FindSlots(source, _ground.ContentName(tile), _e, _n));
             if (!IsInsideTree() || _slots.Count == 0 || !Decides) return;
             if (vehicles.GetNodeOrNull(EggName) is { } old) old.Free();   // a wreck, or long gone
 
@@ -116,9 +116,9 @@ public partial class AfricaTwinEgg : Node
     /// Every good place for the bike in front of the building at (e, n), best first; empty if the
     /// tile is missing. Pure data: runs on a worker.
     /// </summary>
-    public static List<Slot> FindSlots(IChunkSource source, double e, double n)
+    /// <param name="id">The tile holding the point: an LV95 tile, or a leaf's stand-in (#3269). A slot's E and N are that tile's names.</param>
+    public static List<Slot> FindSlots(IChunkSource source, TileId id, double e, double n)
     {
-        var id = TileId.FromLv95(e, n);
         var grid = source.LoadChunkAsync(id).GetAwaiter().GetResult();
         var buildings = source.LoadBuildingsAsync(id).GetAwaiter().GetResult();
         if (grid == null || grid.Stride != 1 || buildings == null) return new();
@@ -128,7 +128,7 @@ public partial class AfricaTwinEgg : Node
 
         // tile-local metres, X east and Z south from the NW corner, like every tile file.
         // ponytail: one tile only; a point within 60 m of a tile edge would need its neighbours
-        var (lx, lz) = id.Local(e, n);
+        var (lx, lz) = GlobalPos.Lv95In(id, e, n);
         int px = (int)lx, pz = (int)lz;
         int x0 = Math.Max(0, px - Window), x1 = Math.Min(ChunkFormat.GridSize - 2, px + Window);
         int z0 = Math.Max(0, pz - Window), z1 = Math.Min(ChunkFormat.GridSize - 2, pz + Window);

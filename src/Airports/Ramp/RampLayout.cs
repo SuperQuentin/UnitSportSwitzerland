@@ -224,18 +224,24 @@ public sealed class RampLayout
         {
             var d = Type.Doors[i];
             if (d.Side < 0 || i > 0 && (Stand.Bridge || Type.OwnStairs)) continue;
-            var box = StairsRoom(Type, i);
+            Keep(StairsRoom(Type, i));
+        }
+        // nor is anything put where one would come out of the doors nobody boards by (#3275)
+        if (!Stand.Bridge) foreach (float exit in Type.Exits) Keep(StairsRoom(Type, exit));
+        void Keep(RampBox box)
+        {
             // no stairs to a door over the wing
-            if (!Type.OwnStairs && Body.Boxes.Any(b => b.Part != BodyPart.Fuselage && b.Box.Touches(box, 0.1f))) continue;
-            People.Add(box);
+            if (Type.OwnStairs || !Body.Boxes.Any(b => b.Part != BodyPart.Fuselage && b.Box.Touches(box, 0.1f))) People.Add(box);
         }
     }
 
     /// <summary>What stairs at a left door take up, from the main wheels: its own, or the airport's.</summary>
-    public static RampBox StairsRoom(AircraftType t, int door)
+    public static RampBox StairsRoom(AircraftType t, int door) => StairsRoom(t, t.Doors[door].FromNose);
+
+    private static RampBox StairsRoom(AircraftType t, float fromNose)
     {
         var s = FleetShape.Of(t);
-        float z = s.Z(t.Doors[door].FromNose), side = s.Section(z).A;
+        float z = s.Z(fromNose), side = s.Section(z).A;
         return RampBox.Between(-side - (t.OwnStairs ? 4f : 9.6f), -side, z - 1.35f, z + 1.35f);
     }
 

@@ -148,9 +148,9 @@ public partial class RadioSongCheck : Node
         if (!await Run("world", cds)) return;
 
         // ---- picked up: the radio in the hand plays on what it played, the holder owns the list
-        await SetMode(RadioMode.All);
-        await PressSoon(cds[1].Title);
+        await PressSoon($"cd_{cds[1].Id}");
         await Until(() => RadioUi.Instance!.Showing.Cd == cds[1].Id, 5);
+        await SetMode(RadioMode.All);
         await Wait(2);
         _speaker = null;
         RadioUi.Instance!.Close();
@@ -184,20 +184,20 @@ public partial class RadioSongCheck : Node
     private async Task<bool> Run(string what, List<CdInfo> cds)
     {
         var ui = RadioUi.Instance!;
-        await SetMode(RadioMode.Once);
-        if (!await PressSoon(cds[0].Title)) { Finish(false, $"{what}: no row for '{cds[0].Title}'"); return false; }
+        if (!await PressSoon($"cd_{cds[0].Id}")) { Finish(false, $"{what}: no row for '{cds[0].Title}'"); return false; }
         if (!await Until(() => ui.Showing.Cd == cds[0].Id, 6)) { Finish(false, $"{what}: CD {cds[0].Id} never showed"); return false; }
+        await SetMode(RadioMode.Once);   // "At the end" is shown while a CD plays
         await Wait(2.5);
         Log($"{what}: next three times, faster than the server answers");
-        for (int i = 0; i < 3; i++) { Press("▶▶"); await Wait(0.35); }
+        for (int i = 0; i < 3; i++) { Press("next"); await Wait(0.35); }
         await Wait(2.5);
-        Press("◀◀");
+        Press("prev");
         await Wait(2.5);
 
         foreach (var (mode, changes) in new[] { (RadioMode.Repeat, 1), (RadioMode.All, 2), (RadioMode.Shuffle, 3) })
         {
             await SetMode(mode);
-            if (mode == RadioMode.Repeat) { await PressSoon(cds[0].Title); await Wait(0.5); }
+            if (mode == RadioMode.Repeat) { await PressSoon($"cd_{cds[0].Id}"); await Wait(0.5); }
             Log($"{what}: {RadioQueue.Label(mode)}, {changes} CD(s) running out");
             for (int n = 0; n < changes; n++)
                 if (!await NextChange(what)) return false;
@@ -233,46 +233,35 @@ public partial class RadioSongCheck : Node
         var shown = RadioUi.Instance!.Showing;
         if (shown.Cd == 0 || CdLibrary.Instance?.Find(shown.Cd) is not { Duration: > 20 }) { _skipAt = -1; return; }
         if (_skipAt < 0) _skipAt = _t + 2.5;
-        else if (_t > _skipAt) { _skipAt = -1; Press("▶▶"); }
+        else if (_t > _skipAt) { _skipAt = -1; Press("next"); }
     }
 
     private async Task SetMode(RadioMode mode)
     {
-        for (int i = 0; i < 4 && PanelButton(RadioQueue.Label(mode)) == null; i++)
-        {
-            var any = Enum.GetValues<RadioMode>().Select(m => PanelButton(RadioQueue.Label(m))).FirstOrDefault(b => b != null);
-            if (any == null) { Press(RadioUi.PlayerLabel); continue; }
-            any.EmitSignal(BaseButton.SignalName.Pressed);
-            await Wait(0.4);   // a world radio's mode comes back from the server
-        }
+        // the buttons show up with the CD, at the panel's next tick
+        await Until(() => PanelButton(RadioUi.ModeButton(mode)) != null, 2);
+        if (!Press(RadioUi.ModeButton(mode))) return;
+        await Wait(0.4);   // a world radio's mode comes back from the server
     }
 
     private static List<CdInfo> Fixtures() => RadioQueue.Order(CdLibrary.Instance, withPersonal: false)
         .Select(id => CdLibrary.Instance!.Find(id)!).Where(c => c.Title.StartsWith("radiosong", StringComparison.Ordinal) && c.Duration < 20).ToList();
 
-    private static Button? PanelButton(string text) => RadioUi.Instance?.FindChildren("*", nameof(Button), true, false)
-        .OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree() && b.Text == text);
+    /// <summary>A button of the panel by its name, if it is on screen.</summary>
+    private static Button? PanelButton(string name) => RadioUi.Instance?.FindChild(name, true, false) is Button b && b.IsVisibleInTree() ? b : null;
 
-    /// <summary>A button of the panel by its text, switching between the player and the library view to find it.</summary>
-    private static bool Press(string text)
+    private static bool Press(string name)
     {
-        if (PanelButton(text) == null && PanelButton(RadioUi.LibraryLabel) is { } library) library.EmitSignal(BaseButton.SignalName.Pressed);
-        if (PanelButton(text) == null && PanelButton(RadioUi.PlayerLabel) is { } player) player.EmitSignal(BaseButton.SignalName.Pressed);
-        if (PanelButton(text) is not { } b) { Log($"no button \"{text}\" on the panel"); return false; }
+        if (PanelButton(name) is not { } b) { Log($"no button \"{name}\" on the panel"); return false; }
         b.EmitSignal(BaseButton.SignalName.Pressed);
         return true;
     }
 
-    /// <summary><see cref="Press"/>, a few frames later again while the view it switched to is still being laid out.</summary>
-    private async Task<bool> PressSoon(string text)
+    /// <summary><see cref="Press"/>, a few frames later again while the panel is still being laid out.</summary>
+    private async Task<bool> PressSoon(string name)
     {
-        for (int i = 0; i < 20; i++)
-        {
-            if (PanelButton(text) is { } b) { b.EmitSignal(BaseButton.SignalName.Pressed); return true; }
-            if (i % 5 == 0 && PanelButton(RadioUi.LibraryLabel) is { } library) library.EmitSignal(BaseButton.SignalName.Pressed);
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        }
-        return Press(text);
+        for (int i = 0; i < 20 && PanelButton(name) == null; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        return Press(name);
     }
 
     private async Task Wait(double seconds) => await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);

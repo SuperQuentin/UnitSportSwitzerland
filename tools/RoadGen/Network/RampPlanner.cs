@@ -67,6 +67,11 @@ public static class RampPlanner
     /// shorter and the node keeps its fork gore.
     /// </summary>
     public const double ForkMinParallel = 30;
+    /// <summary>
+    /// A ramp piece's end and another ramp piece's start this close (m), heading on within <see cref="AttachTurnDeg"/>, with no
+    /// other road ending there, are one ramp carrying on: OSM splits a ramp where its lanes change (#3482).
+    /// </summary>
+    public const double JointReach = 1.0;
 
     /// <summary>An added lane's lengths, m: an exit's taper and full lane before G; an entrance's solid stretch, full lane and taper past G.</summary>
     internal readonly record struct Lengths(double ExitTaper, double ExitParallel, double EntrySolid, double EntryParallel, double EntryTaper);
@@ -88,10 +93,12 @@ public static class RampPlanner
         public int LanePieces, PaintMoved, PathsMoved;
         /// <summary>Forks whose lanes do not add up (#2269): merges and splits given an added lane, and those too short for one.</summary>
         public int ForkMerges, ForkSplits, ForkShort;
+        /// <summary>Ramp ends beside a carriageway that are joints inside one ramp (#3482), neither an exit nor an entrance: two per joint.</summary>
+        public int Joints;
         public double LaneM;
 
         public string Format() => string.Create(CultureInfo.InvariantCulture,
-            $"    motorway ramps (#2192): {Exits:N0} exits and {Entrances:N0} entrances with their lanes ({LaneM / 1000:F2} km of added lane, {Strips:N0} strip pieces), {Weaves:N0} joined into weaving lanes, {Chevrons:N0} gore chevrons, {CapsCrossed:N0} caps crossed by the carriageway's lines, {LanePieces:N0} carriageway pieces carrying their added lane (#2451, {PaintMoved:N0} lines moved onto them, {PathsMoved:N0} junction paths onto their lanes); left as they were: left-hand {LeftHand:N0}, at a bridge or tunnel {Structure:N0}, three lanes or more {TwoLane:N0}, over another road {Blocked:N0}, no room on the carriageway {NoRoom:N0}; ramp ends meeting no carriageway {Unattached:N0}\n"
+            $"    motorway ramps (#2192): {Exits:N0} exits and {Entrances:N0} entrances with their lanes ({LaneM / 1000:F2} km of added lane, {Strips:N0} strip pieces), {Weaves:N0} joined into weaving lanes, {Chevrons:N0} gore chevrons, {CapsCrossed:N0} caps crossed by the carriageway's lines, {LanePieces:N0} carriageway pieces carrying their added lane (#2451, {PaintMoved:N0} lines moved onto them, {PathsMoved:N0} junction paths onto their lanes); left as they were: left-hand {LeftHand:N0}, at a bridge or tunnel {Structure:N0}, three lanes or more {TwoLane:N0}, over another road {Blocked:N0}, no room on the carriageway {NoRoom:N0}; ramp ends meeting no carriageway {Unattached:N0}; ramp ends at a joint inside the ramp, no exit or entrance (#3482) {Joints:N0}\n"
             + $"    merge and split lanes (#2269): {ForkMerges:N0} merges and {ForkSplits:N0} splits whose lanes do not add up given an added lane (counted with the entrances and exits above); too short for one {ForkShort:N0}\n");
     }
 
@@ -689,6 +696,7 @@ public static class RampPlanner
         var byChain = chains.ToDictionary(c => c, _ => new List<Attachment>());
         var attached = new HashSet<(RoadSegment, bool)>(new EndComparer());
         double cosAttach = Math.Cos(AttachTurnDeg * Math.PI / 180);
+        var joints = RampJoints(segments, cosAttach);
 
         foreach (var ramp in segments)
         {
@@ -709,6 +717,8 @@ public static class RampPlanner
                     if (on is null || Math.Abs(pr.T) < Math.Abs(at.T)) { on = c; at = pr; }
                 }
                 if (on is null) { if (NearAnyCarriageway(carriageways, end)) stats.Unattached++; continue; }
+                // the ramp carries on into its next piece here, beside the carriageway: no exit, no entrance (#3482)
+                if (joints.Contains((ramp, exit))) { stats.Joints++; continue; }
                 if (at.T < 0) { stats.LeftHand++; continue; }
                 if ((ramp.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0) { stats.Structure++; continue; }
                 if (Layout(ramp).Lanes > 2) { stats.TwoLane++; continue; }   // a two-lane ramp still opens with one added lane; more is a lane drop
@@ -755,6 +765,46 @@ public static class RampPlanner
             foreach (var span in spans) Emit(chain, span, paint, areas, allPaint, stats, widening);
         }
         return widening;
+    }
+
+    /// <summary>
+    /// The ends of ramp pieces that are joints inside one ramp (#3482): a one-way ramp's travel end and another one-way ramp's
+    /// travel start within <see cref="JointReach"/>, heading on, and no other road ending there. OSM splits a ramp where its lanes
+    /// change; tested as two ramps, the first piece's end read as an entrance and the second's start as an exit beside the same
+    /// carriageway, with an added lane between them that no one drives. A change of lanes there is the ramp widening, not a
+    /// lane added on the carriageway. A fork or merge of ramps (three ends) is left to the planner as before.
+    /// </summary>
+    private static HashSet<(RoadSegment, bool)> RampJoints(List<RoadSegment> segments, double cosOn)
+    {
+        var joints = new HashSet<(RoadSegment, bool)>(new EndComparer());
+        var ramps = segments.Where(s => s.Class == RoadClass.Ramp && s.Attributes.OneWay != 0 && s.PointCount >= 2).ToList();
+        if (ramps.Count < 2) return joints;
+        var travel = ramps.Select(Travel).ToList();
+        double r2 = JointReach * JointReach;
+        bool Near(float x, float z, (double X, double Y, double Z) p) => (x - p.X) * (x - p.X) + (z - p.Z) * (z - p.Z) <= r2;
+        for (int a = 0; a < ramps.Count; a++)
+        {
+            var end = travel[a][^1];
+            int next = -1, others = 0;
+            for (int b = 0; b < ramps.Count && others == 0; b++)
+                if (b != a && Near((float)travel[b][0].X, (float)travel[b][0].Z, end)) { if (next < 0) next = b; else others++; }
+            if (next < 0 || others > 0) continue;
+            var (ax, az) = Heading(travel[a], atEnd: true);
+            var (bx, bz) = Heading(travel[next], atEnd: false);
+            if (ax * bx + az * bz < cosOn) continue;
+            // no other road ends (or starts) there: the two pieces' own other ends aside, every segment's first and last point
+            bool alone = true;
+            foreach (var s in segments)
+            {
+                if (ReferenceEquals(s, ramps[a]) || ReferenceEquals(s, ramps[next]) || s.PointCount < 1) continue;
+                int last = (s.PointCount - 1) * 3;
+                if (Near(s.Points[0], s.Points[2], end) || Near(s.Points[last], s.Points[last + 2], end)) { alone = false; break; }
+            }
+            if (!alone) continue;
+            joints.Add((ramps[a], false));   // its travel end: what would have been an entrance
+            joints.Add((ramps[next], true));   // its travel start: what would have been an exit
+        }
+        return joints;
     }
 
     /// <summary>A ramp end, by reference (segments of equal value are still two roads).</summary>

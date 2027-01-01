@@ -141,6 +141,8 @@ public sealed class PlanReuse
         w.Write(a.AtEnd);
         w.Write(a.Heading);
         w.Write(a.Major);
+        w.Write(a.Lane);   // (#3241)
+        w.Write(a.Twin);   // (#3241)
         w.Write(a.Axis?.Length ?? double.NaN);
         Write(w, a.Normal);
     }

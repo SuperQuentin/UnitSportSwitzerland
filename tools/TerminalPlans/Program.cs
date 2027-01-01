@@ -13,6 +13,7 @@ CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureIn
 if (args.Length < 2) { Console.WriteLine("TerminalPlans <out folder> <input.txt | random:<count> | airport_site.json[.gz]> ..."); return 1; }
 Directory.CreateDirectory(args[0]);
 var inputs = new List<TerminalInput>();
+var frames = new Dictionary<TerminalInput, UnitSport.Terrain.Format.EnuFrame>();
 foreach (string a in args.Skip(1))
 {
     if (a.StartsWith("random:", StringComparison.Ordinal)) for (int i = a.Contains('=') ? int.Parse(a[8..]) : 0; i < (a.Contains('=') ? int.Parse(a[8..]) + 1 : int.Parse(a[7..])); i++) inputs.Add(TerminalSamples.Random(i));
@@ -21,7 +22,7 @@ foreach (string a in args.Skip(1))
         // all of an airport's terminals, as the game plans them
         using Stream file = File.OpenRead(a);
         using var text = new StreamReader(a.EndsWith(".gz", StringComparison.Ordinal) ? new GZipStream(file, CompressionMode.Decompress) : file);
-        inputs.AddRange(TerminalPlace.Of(TerminalFit.Settle(AirportSite.FromJson(text.ReadToEnd()))).Select(p => p.Input));
+        foreach (var p in TerminalPlace.Of(TerminalFit.Settle(AirportSite.FromJson(text.ReadToEnd())))) { inputs.Add(p.Input); frames[p.Input] = p.Frame; }
     }
     else inputs.Add(TerminalSamples.Read(a));
 }
@@ -73,6 +74,22 @@ Parallel.For(0, inputs.Count, new ParallelOptions { MaxDegreeOfParallelism = Mat
         foreach (var z in plan.Zones) o.Append($"   z {z.Id} {z.Land}{(z.Land != null ? " " : "")}{z.Kind} {z.Access} level {z.Level} in {z.Parent}: {(z.IsHall ? string.Join(" ", z.Pieces.Select(p => $"[{p.Min}..{p.Max} {p.Area:F0}]")) : z.Room)}\n");
         foreach (var d in plan.Doors) o.Append($"   d {d.Kind} {d.Ref} {d.From} > {d.To} at {d.At} w {d.Width:F1}\n");
         foreach (var a in plan.Anchors) o.Append($"   a {a.Kind} {a.Ref} in {a.Zone} level {a.Level} at {a.At} yaw {a.Yaw:F2} {a.W:F1} x {a.D:F1} up {a.Y:F1}{(a.Solid ? " solid" : "")}\n");
+    }
+    // PLANS_PLACES=1: where halls and furniture are on Earth, for a camera (tools/realistic/views.txt)
+    if (Environment.GetEnvironmentVariable("PLANS_PLACES") != null && frames.TryGetValue(input, out var frame))
+    {
+        string Geo(int level, System.Numerics.Vector2 at, float yaw)
+        {
+            var q = plan.Frame.Out(new Godot.Vector2(at.X, at.Y));
+            var d = plan.Frame.Out(new Godot.Vector2(at.X + MathF.Sin(yaw), at.Y + MathF.Cos(yaw))) - q;
+            var g = UnitSport.Terrain.Format.Ellipsoid.Wgs84.ToGeodetic(frame.ToEcef(q.X, 0, q.Y));
+            return $"{g.LatDeg:F6},{g.LonDeg:F6} up {plan.Levels[level].Y:F1} faces {(MathF.Atan2(d.X, -d.Y) * 180 / MathF.PI + 360) % 360:F0}";
+        }
+        foreach (var z in plan.Zones.Where(z => z.IsHall))
+            foreach (var r in z.Pieces.Where(r => r.Area > 150))
+                o.Append($"   h {z.Id} {z.Kind} {z.Access} level {z.Level} clear {z.Clear:F1} area {r.Area:F0} at {Geo(z.Level, new((r.Min.X + r.Max.X) / 2, (r.Min.Y + r.Max.Y) / 2), 0)} size {r.Max.X - r.Min.X:F0} x {r.Max.Y - r.Min.Y:F0}\n");
+        foreach (var a in plan.Anchors) o.Append($"   p {a.Kind} {a.Ref} in {a.Zone} level {a.Level} at {Geo(a.Level, new(a.At.X, a.At.Y), a.Yaw)}\n");
+        foreach (var g in plan.Gates) o.Append($"   g {g.Stand} level {plan.Doors[g.Door].Level} at {Geo(plan.Doors[g.Door].Level, new(plan.Doors[g.Door].At.X, plan.Doors[g.Door].At.Y), 0)}\n");
     }
     said[i] = o.ToString();
     if (Environment.GetEnvironmentVariable("PLANS_LIVE") != null) Console.WriteLine($"done {input.Key} {clock.ElapsedMilliseconds}");

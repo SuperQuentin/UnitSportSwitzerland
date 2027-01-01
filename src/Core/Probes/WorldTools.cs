@@ -96,6 +96,8 @@ internal static class WorldTools
         new(SyncProbe.Requested, ToolAnchor.AtTarget, w => new SyncProbe(w.Chunks, w.Origin)),
         new(MantleProbe.Requested, ToolAnchor.AtTarget, w => new MantleProbe(w.Ground!, w.Origin)),
         new(SlopeWalkProbe.Requested, ToolAnchor.AtTarget, w => new SlopeWalkProbe(w.Ground!, w.Earth == null ? w.Chunks : null, w.Origin)),
+        // a player on foot along given places, whether one gets there (#3383)
+        new(WayWalkProbe.Requested, ToolAnchor.AtTarget, w => new WayWalkProbe(w.Ground!, w.Origin)),
         // the far horizon at its corners, across origin shifts (#1429)
         new(Terrain.HorizonCheck.Requested, ToolAnchor.AtTarget, w => new Terrain.HorizonCheck(w.Chunks, w.Origin)),
         new(Terrain.SpaceBandCheck.Requested, ToolAnchor.AtTarget, w => new Terrain.SpaceBandCheck(w.Chunks, w.Origin)),
@@ -125,7 +127,7 @@ internal static class WorldTools
         new(() => DriveProbe.ParseArgs().Requested, ToolAnchor.AtTarget, w =>
         {
             var d = DriveProbe.ParseArgs();
-            return new DriveProbe(w.Chunks, w.Origin, d.Shot, d.Car, d.Seconds, w.Ground);
+            return new DriveProbe(w.Chunks, w.Origin, d.Shot, d.Car, d.Seconds, w.Ground) { LeafRoads = w.Earth == null ? null : w.Earth.Leaves.RoadsOf };
         }),
         new(() => World.ArrivalProbe.ParseArgs().Requested, ToolAnchor.AtTarget,
             w => new World.ArrivalProbe(w.Chunks, w.Origin, World.ArrivalProbe.ParseArgs().Prefix)),

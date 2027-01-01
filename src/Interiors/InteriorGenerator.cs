@@ -145,12 +145,16 @@ public static partial class InteriorGenerator
         if (house != null)
         {
             if (!TryHouse(layout, fp, house, new TileId(fp.Key.TileE, fp.Key.TileN), out why, out var extra, out var drawn)) return null;
-            if (fp.Extra.Count > 0) Entrances(layout, fp);
+            // a shop or a restaurant keeps its door and its front only where the drawing has a room for it (#3269)
+            var doors = DrawnDoors.Of(house, fp.Doors);
+            fp = fp with { Door = doors[0], Extra = doors.Skip(1).ToList() };
+            if (fp.Extra.Count > 0 || fp.Door.Entrance != null) Entrances(layout, fp, drawn: true);
             // a room drawn with angled walls is one room again, its walls as drawn (#1197)
             MergePieces(layout, drawn, extra);
             // a room cut into pieces is furnished once, in its biggest piece
             foreach (var (piece, _) in extra) piece.Type = RoomType.Corridor;
-            DiningUnits(layout, fp, dining);
+            // the rooms stay what was drawn: no restaurant OSM has in the building takes one (#3269; it made an owner's
+            // living room and kitchen its own)
             FrontWindows(layout, fp);
             Furnish(layout, rng);
             foreach (var (piece, t) in extra) piece.Type = t;
@@ -237,8 +241,8 @@ public static partial class InteriorGenerator
     private static void FitRooms(InteriorLayout layout, Footprint fp, bool[,]? outline)
     {
         if (outline == null) return;
-        // a shop's or a venue's own door is never locked by the fit (#1292)
-        UnitDoors = fp.Doors.Where(d => d.Unit).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
+        // a shop's or a venue's own door is never locked by the fit (#1292), nor an estate's stairwell door (#3145): the only way up to its flats
+        UnitDoors = fp.Doors.Where(d => d.Unit || fp.RegisterDoors && !d.Vehicle).Select(d => new DoorKey(fp.Key, d.Slot).ToString()).ToHashSet();
         try
         {
             FitOutline(layout, outline);
@@ -318,7 +322,14 @@ public static partial class InteriorGenerator
     /// as far as the flats, as <see cref="PlansGarageRamp"/> runs it, so the units and their doors agree: a unit's door
     /// (<see cref="DoorSpot.Unit"/>) changes nothing in the plan but the doorway it opens. Empty when the block plans no shops.
     /// </summary>
-    internal static List<RectPlan> StreetUnits(Footprint fp, Building b, BuildingType flats, bool dining)
+    internal static List<RectPlan> StreetUnits(Footprint fp, Building b, BuildingType flats, bool dining) =>
+        GroundPlan(fp, b, flats, dining)?.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList() ?? [];
+
+    /// <summary>The doors a block of flats has a doorway behind (#3145), by <see cref="DoorKey"/>, as <see cref="StreetUnits"/> plans it; null when it does not plan.</summary>
+    internal static HashSet<string>? Doorways(Footprint fp, Building b, BuildingType flats, bool dining) =>
+        GroundPlan(fp, b, flats, dining)?.AllEntrances().Select(e => e.Door).ToHashSet();
+
+    private static InteriorLayout? GroundPlan(Footprint fp, Building b, BuildingType flats, bool dining)
     {
         var (h, n) = Storeys(b);
         var layout = new InteriorLayout
@@ -333,10 +344,9 @@ public static partial class InteriorGenerator
         GroundOnly = true;
         try
         {
-            if (!TryApartments(layout, fp, b, b.Kind, n, flats, rng)) return [];
+            return TryApartments(layout, fp, b, b.Kind, n, flats, rng) ? layout : null;
         }
         finally { DiningShops = GroundOnly = false; }
-        return layout.GroundFloor.Rooms.Where(r => r.Type == RoomType.Shop).Select(r => new RectPlan(r.X0, r.Z0, r.X1, r.Z1)).ToList();
     }
 
     /// <summary>The least room behind a shop window, m in from its door and m² (#2715): less is a cupboard, and the front gets no glass.</summary>
@@ -379,7 +389,7 @@ public static partial class InteriorGenerator
     /// somebody else's doorway.
     /// </para>
     /// </summary>
-    private static void Entrances(InteriorLayout l, Footprint fp)
+    private static void Entrances(InteriorLayout l, Footprint fp, bool drawn = false)
     {
         var ground = l.GroundFloor;
         float clear = l.StoreyHeight - Slab;
@@ -394,6 +404,7 @@ public static partial class InteriorGenerator
             DoorOutX = l.DoorOutX, DoorOutZ = l.DoorOutZ,
             DoorWidth = l.DoorWidth, DoorHeight = fp.Door.Height,
             Hang = fp.Door.Hang, Vehicle = fp.Door.Vehicle,
+            Glazed = fp.Door.Entrance != null, BoxesOutside = fp.Door.Entrance is { Boxes: > 0 },
         });
 
         var axisV = fp.AxisV;
@@ -416,7 +427,9 @@ public static partial class InteriorGenerator
                 .OrderByDescending(x => Facing(x).X * faces.X + Facing(x).Z * faces.Y).ThenBy(x => (int)x).ToList();
             Func<RoomPlan, int>? any = null, venueRoom = r => GuestCapable(r.Type) ? 0 : -1;
             var tries = sides.Select(x => (x, any));
-            if (d.Venue > 0) tries = sides.Select(x => (x, venueRoom)).Concat(tries);
+            // in a drawn house a unit's door opens into the room drawn for it, or not at all
+            if (drawn && d.Unit) tries = sides.Select(x => (x, (Func<RoomPlan, int>?)(r => DrawnDoors.Fits(d, r.Type) ? 0 : -1)));
+            else if (d.Venue > 0) tries = sides.Select(x => (x, venueRoom)).Concat(tries);
             foreach (var (side, rank) in tries)
             {
                 if (!FitEntry(l, ground, side, side is Side.Front or Side.Back ? at.X : at.Y, width, out var room, out float center, rank))
@@ -444,6 +457,7 @@ public static partial class InteriorGenerator
                     DoorX = d.Position.X, DoorY = d.Position.Y, DoorZ = d.Position.Z,
                     DoorOutX = d.Outward.X, DoorOutZ = d.Outward.Z,
                     DoorWidth = d.Width, DoorHeight = d.Height, Hang = d.Hang, Vehicle = d.Vehicle,
+                    Glazed = d.Entrance != null, BoxesOutside = d.Entrance is { Boxes: > 0 },
                 });
                 break;
             }
@@ -1554,7 +1568,13 @@ public static partial class InteriorGenerator
                 if (r.Type == RoomType.Cellar && apt) { Compartments(l, f, r, placed, blocked, rng); continue; }
                 if (apt && AptPieces(r.Type) is { } own)
                 {
-                    foreach (var p in own) TryPlace(l, f, r, p, placed, blocked, rng);
+                    // a lobby whose letterboxes hang outside beside its door (#3145) has none in it, nor in its other half before the lift
+                    bool Hung(RoomPlan q) => l.Entrances.Any(e => e.BoxesOutside
+                        && e.X + e.InX * 0.3f is var ex && e.Z + e.InZ * 0.3f is var ez && ex > q.X0 && ex < q.X1 && ez > q.Z0 && ez < q.Z1);
+                    bool boxes = r.Type == RoomType.Lobby && f == l.Below && (Hung(r) || r.Openings.Any(o => o.Kind == OpeningKind.Arch
+                        && o.Other >= 0 && o.Other < floor.Rooms.Count && floor.Rooms[o.Other] is { Type: RoomType.Lobby } half && Hung(half)));
+                    foreach (var p in own)
+                        if (!boxes || p.Type != FurnitureType.Mailboxes) TryPlace(l, f, r, p, placed, blocked, rng);
                     continue;
                 }
 

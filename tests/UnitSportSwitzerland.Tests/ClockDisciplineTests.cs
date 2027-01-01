@@ -195,6 +195,7 @@ public class ClockDisciplineTests
         ["src/Items/ItemController.cs"] = "presentation: the held item's idle breath sway",
         ["src/Trailer/Actor.cs"] = "presentation: a film actor's held radio starts its CD on the server's real clock, as a player's does (RadioUi)",
         ["src/Items/RadioUi.cs"] = "presentation: how long a status line stays on the radio's display, and a CD's start on the server's real clock",
+        ["src/Items/RadioUi.Layout.cs"] = "presentation: the song's elapsed time on the panel, from the server's real clock as its start is",
         ["src/Items/SmartBinocularsHud.cs"] = "presentation: the HUD's sweep",
         ["src/Items/ThrowAim.cs"] = "presentation: the charge hum's pitch and the full-power flash",
         ["src/Loot/VendingUi.cs"] = "presentation: how long a message stays on the machine's LCD",

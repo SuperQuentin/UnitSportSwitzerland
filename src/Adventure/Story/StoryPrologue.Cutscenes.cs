@@ -47,11 +47,11 @@ public static partial class StoryPrologue
             {
                 Seconds = 4, FadeOut = 1,
                 Keys = [new Key(0, Pt.Set(6, 1.7f, -1), Pt.Set(-24, 25, -46), 45), new Key(4, Pt.Set(6, 1.7f, -1), Pt.Set(-19, 11, -29), 45)],
-                // down the surveyed cable (840.7 m at its foot, a metre up for every two along), 40 m out to 18
-                Acts = [CutAct.Show(0, "cabin"), CutAct.Walk(0, "cabin", -17.6f, -27.9f, 5.4f) with { Up = 18.2f }],
+                // down the way-up cable, 4 m right of the map's line (840.7 m at its foot, a metre up for every two along), 40 m out to 18
+                Acts = [CutAct.Show(0, "cabin"), CutAct.Walk(0, "cabin", -13.8f, -29.2f, 5.4f) with { Up = 18.2f }],
             },
         ])
-        { Marks = [new CutMark("train", -22, 4.3f, -90), new CutMark("cabin", -24.8f, -48.7f, -19) { Up = 29.2f }, new CutMark(Me, 2.2f, 0, -20), new CutMark("friend1", 0.6f, 0.6f, -10)] },
+        { Marks = [new CutMark("train", -22, 4.3f, -90), new CutMark("cabin", -21.0f, -50.0f, -19) { Up = 29.2f }, new CutMark(Me, 2.2f, 0, -20), new CutMark("friend1", 0.6f, 0.6f, -10)] },
 
         new("p1-terrace", CutStage.Of("anna"),
         [

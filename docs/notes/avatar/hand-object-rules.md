@@ -90,6 +90,8 @@ direction of the force and the thumb's place.
   (`HandMap(bone, side)` = `(bone.X, bone.Y, -side * bone.Z)`) is a **mirror** for the rig's right hand (side +1), whose bone basis has
   its Z column flipped against the palm's inward normal, so mapping grip-local points through the raw bone basis displaces the grip
   origin off the fist (it did: the guitar neck floated 6.9 cm out of the fretting fist before this was fixed).
+- **Ski poles** (`GripId.SkiPoles`, `HandGrip.SkiPole`, #3383): a wrap in both hands. Waiting in a queue the poles stand upright beside the
+  skier, the hand on the grip between hip and chest; sliding along they trail back. `--gripcheck ski`.
 - **To declare a grip**: add a `GripId`, a `static readonly HandGrip` with the numbers measured on the object, a row in `HandGrip.Of` and
   `Closes` (which hand), set `FigureLook.Grip` where it is held, place the node with `GripFrame`, add its row to `--gripcheck`.
 - **To add a kind**: a `GripKind` value, its fingers and thumb in `HandGrip` (`RingPoints`, `ThumbPoints`), its parts in `FistGrip`, a unit test in

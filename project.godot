@@ -85,6 +85,10 @@ world_sky={
 "type": "vec3",
 "value": Vector3(0.48, 0.57, 0.71)
 }
+world_lifts_near={
+"type": "float",
+"value": 0.0
+}
 world_night={
 "type": "float",
 "value": 0.0
@@ -156,6 +160,10 @@ world_lamps={
 world_shops_open={
 "type": "float",
 "value": 1.0
+}
+world_clock={
+"type": "vec2",
+"value": Vector2(21, 0)
 }
 real_rock_x={
 "type": "vec3",
