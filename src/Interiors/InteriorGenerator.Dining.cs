@@ -72,6 +72,9 @@ public static partial class InteriorGenerator
         var rooms = l.GroundFloor.Rooms;
         var tile = new TileId(fp.Key.TileE, fp.Key.TileN);
         var taken = new HashSet<int>();
+        // the street doors no doorway is cut for yet (a wing's wall the box does not reach): fitted once the rooms reach the facade
+        _unmet = [.. fp.Doors.Where(x => x.Unit && x.Level == 0 && !x.Vehicle && x.Width > 0 && l.EntranceOf(new DoorKey(fp.Key, x.Slot).ToString()) == null)
+            .Select(x => new Vector2(x.Position.X, x.Position.Z) - fp.Center).Select(q => new Vector2(q.Dot(fp.AxisU), q.Dot(fp.AxisV)))];
         foreach (var v in dining)
         {
             // the venue's point in the plan's frame: +X along AxisU, +Z along AxisV, from the centre
@@ -210,7 +213,8 @@ public static partial class InteriorGenerator
 
     /// <summary>
     /// Walls up guest room <paramref name="gi"/>'s doors and arches into rooms not its venue's (<paramref name="ours"/>
-    /// false), both sides and the leaf, where that room is still reached without the guest room.
+    /// false), both sides and the leaf, where that room is still reached without the guest room, and the guest room without
+    /// that door: once a big one is cut, its street doorway may be in another part (#3236).
     /// </summary>
     private static void SealOff(InteriorLayout l, List<RoomPlan> rooms, int gi, Func<int, bool> ours)
     {
@@ -222,7 +226,7 @@ public static partial class InteriorGenerator
             var back = rooms[other].Openings.FirstOrDefault(b => b.Other == gi && b.Side == Opposite(o.Side) && Math.Abs(b.Center - o.Center) < 0.01f);
             rooms[gi].Openings.Remove(o);
             if (back != null) rooms[other].Openings.Remove(back);
-            if (ReachedWithout(rooms, other, gi))
+            if (ReachedWithout(rooms, other, gi) && (!KeepWays || ReachedWithout(rooms, gi, -1)))
             {
                 l.InnerDoors.RemoveAll(d => d.Floor == f && Math.Abs(d.Center - o.Center) < 0.01f
                     && (d.Room == gi && d.Side == o.Side || d.Room == other && d.Side == Opposite(o.Side)));
@@ -233,6 +237,15 @@ public static partial class InteriorGenerator
             if (back != null) rooms[other].Openings.Add(back);
         }
     }
+
+    /// <summary>Off for the shop probe only: the cuts as they were before #3236, through a stair and closing a guest room's last way in.</summary>
+    internal static bool KeepWays = true;
+
+    /// <summary>The planned building's street doors still without a doorway, in the plan's frame: <see cref="Carve"/> walls no kitchen or toilets off behind one (#3236).</summary>
+    [ThreadStatic] private static List<Vector2>? _unmet;
+
+    /// <summary>How far outside a room's wall a street door of its may stand, m: the outline fit takes the room out to it.</summary>
+    private const float UnmetReach = 3f;
 
     /// <summary>A part walled off a guest room must be at least this wide to be a room of its own, m; less stays the venue's.</summary>
     private const float SpanRest = 2.2f;
@@ -574,7 +587,8 @@ public static partial class InteriorGenerator
     /// Walls a strip <paramref name="deep"/> m off room <paramref name="ri"/>'s wall <paramref name="side"/> into
     /// a new room of <paramref name="type"/>: the openings on that wall and on the side walls past the cut
     /// go with it (and what they open onto points at it), windows the cut crosses go. Returns the new
-    /// room's index, or −1 (and nothing changed) when the cut would cross a door. The two are not joined:
+    /// room's index, or −1 (and nothing changed) when the cut would cross a door or a stair,
+    /// or put a back room behind a street door. The two are not joined:
     /// the caller opens the doors it wants.
     /// </summary>
     private static int Carve(InteriorLayout l, List<RoomPlan> rooms, int ri, Side side, float deep, RoomType type)
@@ -594,6 +608,22 @@ public static partial class InteriorGenerator
         {
             if (o.Side == side || o.Side == Opposite(side)) continue;
             if (o.Center - o.Width / 2 - 0.15f < cut && o.Center + o.Width / 2 + 0.15f > cut && o.Kind != OpeningKind.Window) return -1;
+        }
+        // nor through a stair standing in the room, or the opening one comes up by (a house's hall made the guest room, #3236)
+        bool Crossed(RectPlan a) => a.X1 > r.X0 + 0.01f && a.X0 < r.X1 - 0.01f && a.Z1 > r.Z0 + 0.01f && a.Z0 < r.Z1 - 0.01f
+            && (side is Side.Front or Side.Back ? a.Z0 < cut - 0.01f && a.Z1 > cut + 0.01f : a.X0 < cut - 0.01f && a.X1 > cut + 0.01f);
+        if (KeepWays && floor >= 0 && (l.Floors[floor].AllFlights().Any(f => Crossed(f.Area())) || l.Floors[floor].Holes.Any(Crossed))) return -1;
+        // nor a kitchen, a store or toilets between the room and a street door that still has no doorway: it would open into them
+        if (KeepWays && type is RoomType.GastroKitchen or RoomType.WC or RoomType.Storage && _unmet is { Count: > 0 } unmet)
+        {
+            var strip = side switch
+            {
+                Side.Front => new RectPlan(r.X0, r.Z0, r.X1, cut), Side.Back => new RectPlan(r.X0, cut, r.X1, r.Z1),
+                Side.Left => new RectPlan(r.X0, r.Z0, cut, r.Z1), _ => new RectPlan(cut, r.Z0, r.X1, r.Z1),
+            };
+            static float Off(RectPlan a, Vector2 q) => new Vector2(Math.Max(0, Math.Max(a.X0 - q.X, q.X - a.X1)), Math.Max(0, Math.Max(a.Z0 - q.Y, q.Y - a.Z1))).Length();
+            var room = new RectPlan(r.X0, r.Z0, r.X1, r.Z1);
+            if (unmet.Any(q => (q.X >= r.X0 && q.X <= r.X1 || q.Y >= r.Z0 && q.Y <= r.Z1) && Off(strip, q) <= UnmetReach && Off(strip, q) <= Off(room, q) + 0.01f)) return -1;
         }
         var k = new RoomPlan { Type = type, Unit = r.Unit, Span = r.Span, Clear = r.Clear };
         (k.X0, k.Z0, k.X1, k.Z1) = (r.X0, r.Z0, r.X1, r.Z1);

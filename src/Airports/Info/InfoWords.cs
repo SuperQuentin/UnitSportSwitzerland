@@ -17,6 +17,8 @@ public enum InfoWord
     AllFlights,
     // before the name of the second country of a terminal of two (#3027)
     Sector,
+    // at a door that lets nobody through from this side (#3327)
+    NoEntry,
 }
 
 /// <summary>What is said over the speakers, with {0} the airline, {1} the number, {2} the city (in French with its "de", <see cref="SpokenWords.Placed"/>), {3} the gate or the belt, {4} a time.</summary>
@@ -51,6 +53,7 @@ public static class InfoWords
         [InfoWord.Closed] = ["Geschlossen", "Fermé", "Chiuso", "Closed"],
         [InfoWord.AllFlights] = ["Alle Flüge", "Tous les vols", "Tutti i voli", "All flights"],
         [InfoWord.Sector] = ["Sektor", "Secteur", "Settore", "sector"],
+        [InfoWord.NoEntry] = ["Kein Zutritt", "Accès interdit", "Vietato l’accesso", "No entry"],
         [InfoWord.NoFlights] = ["Keine Flüge", "Aucun vol", "Nessun volo", "No flights"],
         [InfoWord.Time] = ["Zeit", "Heure", "Ora", "Time"],
         [InfoWord.To] = ["Nach", "Destination", "Destinazione", "To"],

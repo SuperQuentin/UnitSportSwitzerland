@@ -33,13 +33,21 @@ public static partial class TerminalPlanner
     {
         string? alone = null;
         if (input.Second != null && Two(input, toilets, out alone) is { } two) { why = ""; return two; }
-        var w = new Work(input) { ToiletsFirst = toilets };
+        // (a floor without a way up, a corridor without a way down: once more without it)
+        Work Tried(bool flat, bool mixed) => new(input) { ToiletsFirst = toilets, Flat = flat, Mixed = mixed };
+        var w = Tried(false, false);
         if (alone != null) w.Note($"no sector of {input.Second!.Country}: {alone}");
         why = w.Run() ?? "";
+        if (why.Length == 0 && w.NoWayDown && !w.CutOff)
+        {
+            w = Tried(false, true);
+            w.Note("no room for a way of their own for who lands");
+            why = w.Run() ?? "";
+        }
         if (why.Length == 0 && w.CutOff)
         {
             // no room for the ways up to a floor of the gates' own: they stay on the apron's
-            w = new Work(input) { ToiletsFirst = toilets, Flat = true };
+            w = Tried(true, true);
             w.Note("no room for the stairs to a floor over the apron: the gates stay on the ground");
             why = w.Run() ?? "";
         }

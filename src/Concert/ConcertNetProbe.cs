@@ -52,6 +52,7 @@ public partial class ConcertNetProbe : ChatProbe
         await Seconds(1.5);
         Say("hello");
         if (!await Heard("B", "ready", 60)) { Fail("B never got ready"); return; }
+        if (!await ServerHasUsAt(Terrain.Stadiums.StadiumCatalog.Geneva.Name)) return;
         Chat?.Send($"/concert host {Seed}");
         Expect(await Until(() => Svc?.SeedFor(0) == Seed, 10), $"the server confirms set {Seed} hosted");
         // #994: a word where the seed goes is refused, not a new random set; the songs answer

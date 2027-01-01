@@ -114,7 +114,8 @@ public sealed class LeafCollision
         // is made from (#1704); the drawn mesh does the same at its own clearance
         // a stadium's ground graded last (#3144)
         var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0, leaf.Floored); }, drawn,
-            ReferenceEquals(bare, vertices0) ? null : vertices0, v => stadiums?.Grade(leaf.Key, v));
+            ReferenceEquals(bare, vertices0) ? null : vertices0, bands is null ? null : (x, z) => LeafRoadBlend.UnderRoad(bands, x, z),
+            v => stadiums?.Grade(leaf.Key, v));
         var vertices = stand.Walked;
 
         var faces = new List<Vector3>[PerSide * PerSide];

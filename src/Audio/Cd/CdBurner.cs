@@ -393,13 +393,23 @@ public sealed class CdBurner
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         using var reg = linked.Token.Register(() => { try { p.Kill(entireProcessTree: true); } catch (Exception) { } });
 
-        if (stdoutBytes != null) await p.StandardOutput.BaseStream.CopyToAsync(stdoutBytes, linked.Token);
-        else
+        try
         {
-            while (await p.StandardOutput.ReadLineAsync(linked.Token) is { } line)
-                stdoutLine?.Invoke(line);
+            if (stdoutBytes != null) await p.StandardOutput.BaseStream.CopyToAsync(stdoutBytes, linked.Token);
+            else
+            {
+                while (await p.StandardOutput.ReadLineAsync(linked.Token) is { } line)
+                    stdoutLine?.Invoke(line);
+            }
+            await p.WaitForExitAsync(linked.Token);
         }
-        await p.WaitForExitAsync(linked.Token);
+        catch (OperationCanceledException)
+        {
+            // the read may give up before the registration has run: the tree is down, and gone, before the caller cleans up after it
+            try { p.Kill(entireProcessTree: true); } catch (Exception) { }
+            p.WaitForExit(5000);
+            throw;
+        }
         ct.ThrowIfCancellationRequested();
         if (p.ExitCode != 0)
         {

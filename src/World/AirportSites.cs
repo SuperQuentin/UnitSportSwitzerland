@@ -94,11 +94,13 @@ public static class AirportSites
                 foreach (var t in site.Terminals)
                     t.Round = [.. t.Round.Zip(SiteLevels.Points(t.Outline.Outer)).Select(r => Math.Round(StreetGrades.Most(site.Landside.Lanes, r.Second.Off, r.First), 2))];
             }
-            site.Landside.Forecourts = ForecourtLeaves.Find(site, leaves, LaneGround.Laid(site, leaves));
+            var laid = LaneGround.Laid(site, leaves);
+            site.Landside.Forecourts = ForecourtLeaves.Find(site, leaves, laid);
             foreach (var c in site.Landside.Forecourts)
                 GD.Print($"[airports] {site.Code}: {c.Source} is a covered forecourt ({(c.Open ? "a mapped deck, no roof" : c.Mapped ? "mapped as a roof" : "streets over streets")}): {c.Decks.Count} decks, {c.Upper.Count} upper and {c.Lower.Count} lower streets, {c.Houses.Count} houses in it, {c.Canopies.Count} canopies beside it, {c.Parks.Count} car parks");
-            site.Landside.Lots = OpenParkLeaves.Find(site, leaves, LaneGround.Laid(site, leaves));
-            GD.Print($"[airports] {site.Code}: {site.Landside.Lots.Sum(l => l.Rows.Sum(r => r.Count))} bays laid in {site.Landside.Lots.Count} of {site.Landside.CarParks.Count} car parks");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            site.Landside.Lots = OpenParkLeaves.Find(site, leaves, laid);
+            GD.Print($"[airports] {site.Code}: {site.Landside.Lots.Sum(l => l.Rows.Sum(r => r.Count))} bays laid in {site.Landside.Lots.Count(l => l.Rows.Count > 0)} of {site.Landside.CarParks.Count} car parks, the ground of {site.Landside.Lots.Count} evened, in {clock.ElapsedMilliseconds} ms");
             foreach (var k in site.Landside.Kerbs.Where(k => double.IsFinite(k.Up))) GD.Print($"[airports] {site.Code}: the upper kerb of {k.Terminal} lies {k.Up - k.Ground:0.0} m over the ground");
             return site.ToJson();
         })).Value;

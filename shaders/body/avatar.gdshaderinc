@@ -72,6 +72,7 @@ instance uniform float see_through = 0.0;
 void vertex() {
     v_pos = CUSTOM0.w > 0.5 ? CUSTOM0.xyz : VERTEX;
     v_fx = int(round((1.0 - COLOR.a) * 255.0));
+    v_fx = v_fx == 19 || v_fx == 20 ? 0 : v_fx;    // Finish.Cabin, Finish.Paint: a plain colour here
     v_face = UV2;
 #ifdef STYLE_REAL
     v_kind = figure_kind(COLOR.rgb);
@@ -461,6 +462,10 @@ void fragment() {
         float glint = pow(max(dot(pn, normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 18.0);
         ALBEDO = base;
         EMISSION = vec3(0.10, 0.11, 0.14) * rim * 1.5 + vec3(0.62, 0.64, 0.70) * glint;
+    } else if (v_fx == 18) {
+        // a lamp in a vehicle's own mesh (Finish.Lamp): its colour as it is, by day and by night
+        ALBEDO = vec3(0.0);
+        EMISSION = base;
     } else if (v_fx >= 12 && v_fx <= 15) {
         vec3 p = v_pos;
         if (v_fx == 12) {

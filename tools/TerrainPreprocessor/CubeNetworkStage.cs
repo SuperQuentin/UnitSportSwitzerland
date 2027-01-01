@@ -118,6 +118,7 @@ public static class CubeNetworkStage
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
         var lane = new LaneFurniture.Stats();   // #3009: what the last step moved off the carriageway, over every frame
+        var seams = new UnitSport.Tools.RoadGen.Rewrite.CapSeams.Stats();   // #3244: the caps put on their pieces' heights, over every frame
         var cycles = new int[14];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
         long cutPlaces = 0, sharedStretches = 0;     // #2835: crossroads on a shared vertex
         double shortestPiece = double.PositiveInfinity;
@@ -154,7 +155,7 @@ public static class CubeNetworkStage
                     int blocksNow = Interlocked.Increment(ref blocksDone);
                     Console.WriteLine($"  frame {plan.Cell.Describe()}: block {blocksNow} of {weights.Count} done, {fs.Elapsed.TotalSeconds:F0} s, "
                         + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
-                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture);
+                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture); seams.Add(net.CapSeams);
                     cutPlaces += net.Priority.SharedVerticesNoded; sharedStretches += net.Priority.SharedStretchVertices;
                     shortestPiece = Math.Min(shortestPiece, net.Priority.ShortestSharedPiece);
                     var (b, x, lw) = (net.Bikes, net.Explicit, net.LayoutWrite);
@@ -172,6 +173,7 @@ public static class CubeNetworkStage
                     done[plan.Cell] = loop.Sections;
                     resume.Save(plan.Cell, loop.Sections);
                     if (loop.Inputs.CrossingSpans is { } spans) Console.WriteLine($"  frame {plan.Cell.Describe()}:{spans}");
+                    if (loop.Inputs.ClampedLitArms(plan.Frame.Plane.FromPlane) is { } clamped) Console.WriteLine($"  frame {plan.Cell.Describe()}:{clamped}");
                     Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves in {loop.Blocks.Count} blocks, {loop.Sections.Count(e => e.Value.Count > 0)} with roads, "
                         + $"{junctions:N0} junctions, {loop.Frame.Signals} signals, {fs.Elapsed.TotalSeconds:F1} s, "
                         + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
@@ -209,6 +211,7 @@ public static class CubeNetworkStage
             Console.WriteLine($"      STOP HERE ON RED (#2438): {cycles[7]:N0} signs at signalled stop lines, {cycles[8]:N0} lines with no clear spot on the right");
         if (look.Streets > 0) Console.WriteLine("    " + look);
         if (lane.Moved + lane.Dropped + lane.KeptAt.Count > 0) Console.WriteLine("    " + lane);
+        Console.WriteLine("    " + seams.Format());
         Console.WriteLine($"    junction mouths (#2930): {cycles[13]:N0} written cores with a mouth held at the most; {cycles[10]:N0} mouths held at their mapped crossing "
             + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth not written, "
             + $"{TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
@@ -218,9 +221,9 @@ public static class CubeNetworkStage
         if (TileRewriter.StillNotWrittenAll is { Count: > 0 } still)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
-        Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
+        Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}; outline crossing itself {TileRewriter.FailingNotSimple:N0}, else kerbs not tangent and connectors outside {TileRewriter.FailingTangentAndOutside:N0}, kerbs not tangent only {TileRewriter.FailingTangentOnly:N0}, connectors outside only {TileRewriter.FailingOutsideOnly:N0} (#3241)");
         if (TileRewriter.GoresWritten > 0)
-            Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where)");
+            Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where); beside a service lane or drive aisle (#3241, no mouth pushed out): {TileRewriter.LaneGoresWritten:N0}; between a divided road's two carriageways (#3241, none pushed out): {TileRewriter.TwinGoresWritten:N0}");
         if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge + TileRewriter.MergesWrittenTooLarge > 0)
             Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.MergesWrittenTooLarge:N0} failing merged cores whose plain core would pave as much, taken apart (#3197, [fallback-large] ... taken apart); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
         if (TileRewriter.HeldSeamsShort > 0)
@@ -242,6 +245,10 @@ public static class CubeNetworkStage
             Console.WriteLine($"    transition planner (#2998): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.LanesKept:N0} held joins kept steeper, a less steep one losing a lane or a pocket's storage");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
             Console.WriteLine($"    WARNING: transition planner (#2991): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined:N0} joined transitions could not be built and were planned another way; see the [WARN] lines");
+        // (#3298) mouths past their arm's link, on the street beyond, or shared across a short street: how many, by how much
+        foreach (var line in UnitSport.Tools.RoadGen.Rewrite.TileRewriter.MouthHeightReport(
+                     tsv: Environment.GetEnvironmentVariable("UNITSPORT_MOUTHS_TSV")))
+            Console.WriteLine(line);
         {
             // (#2998) every transition begins on its mouth: the core's paths are laid on it
             var j = UnitSport.Tools.RoadGen.Layout.TransitionPlanner.Joins;
