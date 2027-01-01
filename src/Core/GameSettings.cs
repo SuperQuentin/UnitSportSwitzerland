@@ -428,7 +428,7 @@ public sealed class GameSettings : RealSettings
     public float AmbienceVolume { get; set; } = 0.7f;
     /// <summary>Music volume, 0..1 — the Music bus: radios, car stereos, live stations (#261).</summary>
     public float MusicVolume { get; set; } = 0.7f;
-    /// <summary>My concert volume, 0..1 — the Concert bus (the PA, under Music), this player's own (#2127, the desk's Music tab).</summary>
+    /// <summary>My concert volume, 0..1 — the Concert bus (the PA, under Music), this player's own (#2127, the desk's music bar).</summary>
     public float ConcertVolume { get; set; } = 1f;
 
     /// <summary>Which sound chip the engines are rendered as (<see cref="Audio.EngineSynth"/>).</summary>

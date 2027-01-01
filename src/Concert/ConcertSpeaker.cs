@@ -15,13 +15,6 @@ namespace UnitSport.Concert;
 /// </summary>
 public partial class ConcertSpeaker : RadioSpeaker
 {
-    /// <summary>
-    /// How hard the playback is pulled onto a moving delay, and how far: walking off changes the delay
-    /// a few ms a second, which a seek would click on; a pitch a hair off catches it up instead (it is
-    /// the Doppler shift a moving listener hears anyway). Past ~17 m/s the speaker seeks as a radio does.
-    /// </summary>
-    private const float PullGain = 0.5f, PullMax = 0.03f, PullDeadband = 0.015f;
-
     public PaSource Source { get; init; }
     /// <summary>The bowl's footprint, half extents in the stadium frame; zero for an open air.</summary>
     public Vector2 OuterHalf { get; init; }
@@ -65,10 +58,5 @@ public partial class ConcertSpeaker : RadioSpeaker
         // Hearing wrote its cutoff for the walls this frame (only while it plays): the lower one wins
         if (!On || CdId == 0) return;
         AttenuationFilterCutoffHz = MathF.Min(AttenuationFilterCutoffHz, Heard.CutoffHz);
-
-        if (!Playing || double.IsNaN(HeardPosition)) return;
-        double err = WantedPosition - HeardPosition;
-        float pitch = Math.Abs(err) < PullDeadband ? 1f : 1f + (float)Math.Clamp(err * PullGain, -PullMax, PullMax);
-        if (MathF.Abs(pitch - PitchScale) > 0.001f) PitchScale = pitch;
     }
 }

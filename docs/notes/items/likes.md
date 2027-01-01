@@ -25,6 +25,6 @@ progress: `src/Adventure/StrandProgress.cs` (section `strand`); Journal tab "Lik
   else shifted and wrapped (`ToastClearOfChat`, checked at 4:3, 16:9 and 21:9 by `strandnetcheck`).
 - **Seen**: a `Label3D` "Lea's zipline / 3 likes" on each (both posts of a zipline), `VisibilityRangeEnd` 12 m,
   changed only by `LikesAt`: nothing per frame. Offline nothing is counted or shown. Clients get names, never ids.
-- **Wire** (protocol 140): `World/Placed` `AskUse`, `AskThumb`, `LikesAt`, `LikeTold`, and `Snapshot`'s likes.
+- **Wire** (protocol 141): `World/Placed` `AskUse`, `AskThumb`, `LikesAt`, `LikeTold`, and `Snapshot`'s likes.
 - **Checks**: `tools/test.sh unit` (`LikesTests`), `tools/strandnetcheck.sh` (tier net, `--strandnet A|B|back|again`,
   server restart included; `WINDOWED=1` writes `test_output/strand_*.png`; `STYLE=ps1` for the PS1 look).
