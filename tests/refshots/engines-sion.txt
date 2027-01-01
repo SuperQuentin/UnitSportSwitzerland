@@ -1,0 +1,8 @@
+# Two terrain engines on the same ground (#3565), east of Sion: E 2596-2598, N 1119-1121. The format is views.txt's.
+#   VIEWS_FILE=tests/refshots/engines-sion.txt LEAVES=<out>/<name>/region STYLES=cartoon tools/refshots.sh --frame earth <tag>
+sion_over     mid    2596900 1119500 g450   -38  10
+sion_orchard  near   2596250 1120650 g45    -18  40
+sion_river    near   2596600 1120250 g60    -25  330
+sion_village  near   2597100 1120050 g35    -20  40
+sion_street   near   2597250 1120250 g2      -4  60
+sion_wood     near   2597050 1119650 g50    -12  170

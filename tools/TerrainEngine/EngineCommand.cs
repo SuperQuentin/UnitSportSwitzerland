@@ -1,11 +1,12 @@
 using System.Globalization;
 using UnitSport.Map;
 using UnitSport.Map.Engines;
+using UnitSport.Tools.Preprocessor;
 
-namespace UnitSport.Tools.MapSetup;
+namespace UnitSport.Tools.Engine;
 
 /// <summary>
-/// <c>MapSetup engine plan|build|engines|list|clean</c> (#3565), what <c>tools/terrain.sh</c> calls: one region, one engine, into a folder of its own.
+/// <c>TerrainEngine plan|build|engines|list|clean</c> (#3565), what <c>tools/terrain.sh</c> calls: one region, one engine, into a folder of its own.
 /// Exit codes: 0 done, 1 failed, 2 bad arguments, 3 refused by a safety check. Notes: docs/notes/tools/terrain-engines.md.
 /// </summary>
 public static class EngineCommand
@@ -149,6 +150,7 @@ public static class EngineCommand
         if (buildings.Count == 0) throw new BadArgumentException($"no swissBUILDINGS3D sheet of this region in {sheets}");
         if ((a["--cadastre"] == null) != (a["--canton"] == null)) throw new BadArgumentException("--cadastre FILE and --canton XX go together");
         if (a["--cadastre"] is { } c && !File.Exists(c)) throw new BadArgumentException("--cadastre: no such file");
+        if (a["--canton"] is { } canton && !CantonPolicy.TryAllow(canton, out var why)) throw new RefusedException(why);
         if (a["--cadastre"] != null && surface == null) throw new BadArgumentException("--cadastre is read by the realistic engine");
         return new Sources(Need(p.TlmGpkg, "swissTLM3D"), Need(p.GwrSqlite, "register of buildings"), Need(p.OsmPbf, "OpenStreetMap extract"), alti, buildings,
             File.Exists(p.RouteKeys) ? p.RouteKeys : null, Directory.Exists(p.BathyDir) ? p.BathyDir : null, Directory.Exists(p.LwbDir) ? p.LwbDir : null, surface == null ? null : Path.GetFullPath(surface),

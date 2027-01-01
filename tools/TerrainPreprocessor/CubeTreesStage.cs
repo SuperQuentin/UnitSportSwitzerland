@@ -167,7 +167,7 @@ public static class CubeTreesStage
             heights.Reload(plan.Cell);   // the bundle was rewritten: the next frames' grounds read it by its new index
             Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves, {fs.Elapsed.TotalSeconds:F1} s; {clock.Elapsed.TotalSeconds:F0} s");
         }
-        Console.WriteLine($"cube trees: {stats.Scattered + stats.Planted + stats.Surveyed + stats.Planters:N0} trees ({stats.Scattered:N0} scattered, {stats.Planted:N0} planted, "
+        Console.WriteLine($"cube trees: {stats.Scattered + stats.Planted + stats.Surveyed + stats.Planters + geoStats.Trees:N0} trees ({stats.Scattered:N0} scattered, {stats.Planted:N0} planted, "
             + $"{stats.Surveyed:N0} surveyed singles, {stats.Planters:N0} in car park planters) in {wanted.Count} leaves; {clock.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
         if (canopy || swissTrees != null)

@@ -9,9 +9,13 @@ tools/terrain.sh build --town Sion --radius 1 --engine realistic [--set trees.mi
 tools/terrain.sh engines | list | clean NAME | help
 ```
 
-The plan and its reasons: `docs/plans/terrain-engines.md`. Code: `tools/MapCore/Engines/`, the command `tools/MapSetup/EngineCommand.cs`; tests
+The plan and its reasons: `docs/plans/terrain-engines.md`. Code: `tools/MapCore/Engines/`, the command `tools/TerrainEngine/`; tests
 `TerrainEngineTests`. Try a region with the game's `--leaves <out>/<name>/region`.
 
+- **The command runs on .NET 8, as the preprocessor does.** .NET 9's maths rounds some heights to the other centimetre, so the same stages hosted
+  there (the setup wizard, `tools/MapSetup`) write other bytes than `build-swiss-region.sh`. The runtime's version is in the snapshots' key.
+- **The check after graded ground**: `heightcheck` holds the heights to 1 cm before anything moves them; the last `check` allows what the manifest
+  says the grading may move (`CubeGradeStage.Allowed`), and holds everything else to the usual bars.
 - **An engine** is `classic.json` or `realistic.json` (embedded): passes of `Passes.All` in an order, with options. `classic` is
   `build-swiss-region.sh`'s stages and arguments (a test compares the order, the digest its bytes): change both.
 - **A new pass**: a stage of the preprocessor, a row in `Passes.All` (what it needs before it, what it has to come before, its options with
@@ -35,3 +39,14 @@ The plan and its reasons: `docs/plans/terrain-engines.md`. Code: `tools/MapCore/
 After `buildings`, `network`, `covernet`, `trees` and `files` the region is copied to `<out>/.cache/snapshots/<key>`; the key is a hash of the arguments,
 the sources' names, sizes and times, the tool's build and the key before. A changed option starts at the last snapshot before it. 20 GB at most,
 the least recently used go first. The thread count is not in the key: a stage writes the same bytes for any `--jobs`.
+
+## Sion, as measured (Jan 2 2027)
+
+Box 2596000,1119000,2598000,1121000, 6 threads, sources already read once: classic 106 s, realistic 121 s (1.14 times), both without a snapshot. `sources`,
+`files`, `fields`, `buildings` and `network` are most of it in both; the realistic passes themselves take 11 s. Another `trees` option starts at pass 13 of 19.
+
+- Classic against `build-swiss-region.sh` with main's preprocessor: every section and file identical (`--cube-digest`).
+- Buildings' highest base corner under the ground beyond the foundation: at most 228 mm in classic, 10 mm in realistic. Roads do not move.
+- Trees: 70,890 in classic; 11,982 measured crowns and 13,106 of the classic ones in realistic.
+- Pictures: `tests/refshots/engines-sion.txt` with `tools/refshots.sh --frame earth` (`VIEWS_FILE`, `LEAVES`, an empty folder for `CHUNKS`).
+- Not looked at: a region in the Alps, a city centre, a box larger than 4 km2 (time, memory of the grading), swissSURFACE3D's gaps along the border.

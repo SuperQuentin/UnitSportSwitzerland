@@ -38,6 +38,7 @@ public sealed class TerrainEngineTests : IDisposable
     private static readonly CancellationToken None = CancellationToken.None;
 
     [Fact]
+    [Trait("Reads", "Repo")]
     public void Classic_runs_the_scripts_stages_in_its_order()
     {
         var script = File.ReadAllText(Path.Combine(RepoRoot(), "tools", "build-swiss-region.sh"));
@@ -252,6 +253,87 @@ public sealed class TerrainEngineTests : IDisposable
         Array.Fill(canopy, float.NaN);
         var same = SurfaceCover.Refine(n, m, 1.2, cover, canopy, built, (_, _) => 0, o, new SurfaceCover.Stats());
         for (int j = 0; j <= n; j++) for (int i = 0; i <= n; i++) Assert.Equal(cover[W(i, j)], same[j * side + i]);
+    }
+
+    // ---- the canopy ----------------------------------------------------------------------------------------------
+
+    private const int N = SwissCanopy.Cells;
+
+    /// <summary>A kilometre of flat ground at 500 m (from the height cache) and a surface raster named <paramref name="name"/> over it.</summary>
+    private SwissCanopy Canopy(string name, Action<float[]> draw, double originE = 2596000, int epsg = 2056)
+    {
+        string alti = Path.Combine(_dir, "ground"), cache = Path.Combine(_dir, "cache"), dsm = Path.Combine(_dir, "surface");
+        foreach (var d in new[] { alti, cache, dsm }) Directory.CreateDirectory(d);
+        File.WriteAllText(Path.Combine(alti, "swissalti3d_2024_2596-1119_0.5_2056_5728.xyz.zip"), "");
+        var h = new float[N * N];
+        Array.Fill(h, 500f);
+        File.WriteAllBytes(Path.Combine(cache, "2596_1119.f32"), System.Runtime.InteropServices.MemoryMarshal.AsBytes(h.AsSpan()).ToArray());
+        draw(h);
+        // one uncompressed float strip with its tags after it
+        using (var w = new BinaryWriter(File.Create(Path.Combine(dsm, name))))
+        {
+            int data = N * N * 4, doubles = 8 + data;
+            w.Write("II"u8); w.Write((ushort)42); w.Write(doubles + 72 + 16);
+            w.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(h.AsSpan()));
+            foreach (double v in new[] { 0.5, 0.5, 0, 0, 0, 0, originE, 1120000, 0 }) w.Write(v);
+            foreach (ushort k in new ushort[] { 1, 1, 0, 1, 3072, 0, 1, (ushort)epsg }) w.Write(k);
+            (ushort Tag, ushort Type, int Count, int Value)[] tags =
+            [
+                (256, 4, 1, N), (257, 4, 1, N), (258, 4, 1, 32), (259, 4, 1, 1), (273, 4, 1, 8), (277, 4, 1, 1), (278, 4, 1, N), (279, 4, 1, data), (339, 4, 1, 3),
+                (33550, 12, 3, doubles), (33922, 12, 6, doubles + 24), (34735, 3, 8, doubles + 72),
+            ];
+            w.Write((ushort)tags.Length);
+            foreach (var (tag, type, count, value) in tags) { w.Write(tag); w.Write(type); w.Write(count); w.Write(value); }
+            w.Write(0);
+        }
+        return new SwissCanopy(dsm, [alti], cache);
+    }
+
+    [Fact]
+    public void The_canopy_is_the_surface_less_the_ground_and_a_roof_is_smooth()
+    {
+        // a roof of 20 m at (100, 100) m from the north-west corner, a rough crown at (300, 300), a hole without data at (500, 500)
+        using var c = Canopy(File0, h =>
+        {
+            for (int r = 0; r < 40; r++)
+                for (int k = 0; k < 40; k++)
+                {
+                    h[(200 + r) * N + 200 + k] = 509;
+                    h[(600 + r) * N + 600 + k] = 512 + (r * 7 + k * 5) % 3;
+                    h[(1000 + r) * N + 1000 + k] = -9999;
+                }
+        });
+        Assert.Equal(9, c.Height(2596110, 1119890), 3);
+        Assert.Equal(0, c.Height(2596050, 1119890), 3);
+        Assert.InRange(c.Top(2596310, 1119690), 13.9, 14.1);
+        Assert.True(c.Roughness(2596110, 1119890) < SwissTrees.MinRoughness);
+        Assert.True(c.Roughness(2596310, 1119690) > SwissTrees.MinRoughness);
+        Assert.True(float.IsNaN(c.Height(2596510, 1119490)));
+        Assert.True(float.IsNaN(c.Height(2599000, 1119490)));
+        Assert.Equal(0, c.SlopeDeg(2596110, 1119890), 3);
+    }
+
+    [Fact]
+    public void A_surface_raster_is_what_its_name_says_or_is_refused()
+    {
+        using (var moved = Canopy(File0, _ => { }, originE: 2597000)) Assert.Throws<InvalidDataException>(() => moved.Height(2596500, 1119500));
+        using (var system = Canopy(File0, _ => { }, epsg: 21781)) Assert.Throws<InvalidDataException>(() => system.Height(2596500, 1119500));
+        File.WriteAllText(Path.Combine(_dir, "surface", File0), "not a raster");
+        using (var junk = new SwissCanopy(Path.Combine(_dir, "surface"), [Path.Combine(_dir, "ground")], Path.Combine(_dir, "cache")))
+            Assert.ThrowsAny<IOException>(() => { try { junk.Height(2596500, 1119500); } catch (InvalidDataException e) { throw new IOException(e.Message); } });
+        File.Delete(Path.Combine(_dir, "surface", File0));
+        using var other = Canopy("my surface.tif", _ => { });
+        Assert.Equal(0, other.TileCount);
+    }
+
+    [Fact]
+    public void Trees_are_thinned_from_the_lowest_and_conifers_grow_with_altitude()
+    {
+        var trees = Enumerable.Range(0, 20).Select(k => new TreeInstance(k, 0, 1, 5 + k, 0)).ToList();
+        Assert.Equal([18f, 19f, 20f, 21f, 22f, 23f, 24f], SwissTrees.Thin(trees, 28).Select(t => t.Height));
+        Assert.True(SwissTrees.ConiferShare(CoverClass.Forest, 1600) > 0.9);
+        Assert.True(SwissTrees.ConiferShare(CoverClass.Forest, 500) < 0.2);
+        Assert.True(SwissTrees.ConiferShare(CoverClass.Park, 900) < SwissTrees.ConiferShare(CoverClass.Forest, 900));
     }
 
     private static string RepoRoot()

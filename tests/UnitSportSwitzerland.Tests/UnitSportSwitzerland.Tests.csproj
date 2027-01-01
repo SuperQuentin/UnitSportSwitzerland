@@ -808,7 +808,7 @@
     <!-- the terrain engines (#3565): all but their host, which runs the preprocessor -->
     <Compile Include="..\..\tools\MapCore\Engines\*.cs" Exclude="..\..\tools\MapCore\Engines\EngineTool.cs" Link="Engines\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\tools\MapCore\Engines\*.json" LogicalName="engine.%(Filename).json" WithCulture="false" />
-    <Compile Include="..\..\tools\TerrainPreprocessor\SurfaceCover.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\SurfaceCover.cs;..\..\tools\TerrainPreprocessor\SwissCanopy.cs;..\..\tools\TerrainPreprocessor\SwissAltiSource.cs;..\..\tools\TerrainPreprocessor\SwissTrees.cs;..\..\tools\TerrainPreprocessor\GeoTrees.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the ground grading on cube leaves (#3565): the maths and the stage, over synthetic leaves -->
     <Compile Include="..\..\tools\TerrainPreprocessor\CubeGradeMaths.cs;..\..\tools\TerrainPreprocessor\CubeGradeStage.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->

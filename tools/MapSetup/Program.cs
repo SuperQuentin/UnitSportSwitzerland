@@ -20,10 +20,6 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 string? Arg(string name) => Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
 bool Flag(string name) => args.Contains(name);
 
-// ---- one region with a chosen terrain engine (#3565, tools/terrain.sh): its own arguments, read strictly --------
-if (args.Length > 0 && args[0] == "engine")
-    return await EngineCommand.RunAsync(args[1..]);
-
 var paths = Paths.Find(Arg("--data"), Arg("--chunks"));
 
 if (Flag("--help") || Flag("-h"))

@@ -185,7 +185,9 @@ public static class CubeCheck
         Console.WriteLine($"check: {sample.Count} sample tiles: {string.Join(", ", sample.Take(6).Select(k => k.Describe()))}{(sample.Count > 6 ? ", ..." : "")}");
         Report("resampling, control points against exact (height)", interp, 0.001);
         Report("vertex geometry, control grid against rigorous", geom, 0.01);
-        ok &= Report($"mesh vertex against the rigorous ground point (target 1 cm; {wet} under water left out)", total, 0.01);
+        // ground graded on purpose (#3565) is held to what its passes may move; the engine checks the heights to 1 cm before them
+        double graded = CubeGradeStage.Allowed(manifest.Sources);
+        ok &= Report($"mesh vertex against the rigorous ground point (target 1 cm{(graded > 0 ? string.Create(CultureInfo.InvariantCulture, $" and the {graded} m the ground was graded by at most") : "")}; {wet} under water left out)", total, 0.01 + graded);
         // informational since G1 (#1452): the height field misses 2 cm against the mesh, so collision is trimesh patches (C2)
         Report($"collision field at the mesh's spacing ({spacing:F2} m) against the mesh (G1: a height field misses, collision is trimesh patches)", coll1, double.NaN);
         Report($"collision field at half the spacing ({spacing / 2:F2} m) against the mesh", collHalf, 0.02);

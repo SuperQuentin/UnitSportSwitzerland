@@ -28,7 +28,7 @@ public static class EngineTool
     {
         var text = new StringBuilder();
         var tool = typeof(Preprocessor).Assembly;
-        text.Append(tool.ManifestModule.ModuleVersionId);
+        text.Append(tool.ManifestModule.ModuleVersionId).Append(Environment.Version);   // a runtime rounds its own way
         foreach (var name in tool.GetReferencedAssemblies().Where(a => a.Name is "TerrainFormat" or "RoadGen").OrderBy(a => a.Name, StringComparer.Ordinal))
             text.Append('|').Append(System.Reflection.Assembly.Load(name).ManifestModule.ModuleVersionId);
         var tables = new DirectoryInfo(Path.Combine(repoRoot, "docs", "data"));

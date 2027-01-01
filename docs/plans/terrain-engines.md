@@ -3,7 +3,7 @@
 One command builds a region's Earth leaves with a chosen engine. An engine is an ordered list of passes with options;
 both write the same `.cubl` leaves, so the game does not change.
 
-## Command (tools/terrain.sh -> MapSetup `engine` -> MapCore)
+## Command (tools/terrain.sh -> tools/TerrainEngine -> MapCore)
 
     tools/terrain.sh plan  --town Sion --radius 1 --engine realistic
     tools/terrain.sh build --bbox E0,N0,E1,N1 --engine classic [--set trees.minHeight=5] [--download] [--yes]
@@ -21,6 +21,7 @@ both write the same `.cubl` leaves, so the game does not change.
 | heights, buildings | yes | yes | `--cube`, `--cube-buildings` |
 | pads | | yes | `--cube-grade pads` |
 | roads, sources, places, network | yes | yes | as `tools/build-swiss-region.sh` |
+| heightcheck | | yes | the heights to 1 cm, before anything moves them |
 | cover | yes | yes | as today |
 | townground | | yes | `--cube-grade town`, which has to know the lakes and rivers: after cover, before water |
 | water, covernet | yes | yes | as today |

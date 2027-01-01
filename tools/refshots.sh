@@ -11,6 +11,7 @@
 #   CHUNKS    the real terrain (D:/UnitSportSwitzerland/terrain_chunks)
 #   STYLES    "cartoon ps1 real-" (any of cartoon ps1 real- real+)
 #   VIEWS     names to take only those (default every view)
+#   VIEWS_FILE  another catalogue (tests/refshots/views.txt), e.g. tests/refshots/engines-sion.txt for two builds of one region
 #   MODELS    1: also the model viewer's PNG run per style ($tag/<style>/models/), ~1000 models, a few minutes
 #   SETTLE    least settle per shot, s (8; each shot also waits for its tiles, src/Core/ShotRunner.cs)
 #   SIZE      the window (1600x900)
@@ -75,7 +76,7 @@ mkdir -p "$caches"
 # ANCHORS every queue is relative to the catalogue's first view's whole km, also for a VIEWS subset (from another
 # origin the floats round otherwise: 8 % of a shot's pixels differed)
 poses() { # style dir
-  local o=(tests/refshots/views.txt "$scratch/q_$1" "$2" --frame "$FRAME" --settle "$SETTLE" --hour "$HOUR0" --date "$DATE0")
+  local o=("${VIEWS_FILE:-tests/refshots/views.txt}" "$scratch/q_$1" "$2" --frame "$FRAME" --settle "$SETTLE" --hour "$HOUR0" --date "$DATE0")
   [ "${ANCHORS:-0}" = 1 ] && o+=(--anchors)
   [ -n "${VIEWS:-}" ] && o+=(--views "$VIEWS")
   [ -n "${HEIGHTS:-}" ] && o+=(--heights "$HEIGHTS/$1")

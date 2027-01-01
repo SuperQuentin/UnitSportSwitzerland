@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using UnitSport.Terrain;
 using UnitSport.Terrain.Format;
 using UnitSport.Terrain.Leaves;
@@ -33,6 +34,12 @@ public static class CubeGradeStage
 
     /// <summary>What the manifest's sources start with once a pass ran.</summary>
     public static string Mark(string mode) => $"ground graded {mode} (#3565)";
+
+    /// <summary>How far the passes that ran may have moved the ground together, metres, from the manifest's sources; 0 without one.</summary>
+    public static double Allowed(IEnumerable<string> sources) => sources
+        .Where(s => s.StartsWith(Mark("pads"), StringComparison.Ordinal) || s.StartsWith(Mark("town"), StringComparison.Ordinal))
+        .Select(s => Regex.Match(s, @", at most ([0-9.]+) m$"))
+        .Sum(m => m.Success ? double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0);
 
     private sealed record Options(string Mode, string Region, (double MinE, double MinN, double MaxE, double MaxN)? Box,
         double Strength, double Cap, int Jobs);

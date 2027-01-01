@@ -49,6 +49,8 @@ public static class Passes
     [
         new("heights", "swissALTI3D on the leaves", [], [], false, [],
             c => Base(c, "--cube").And("--in", c.Sources.Alti, "--cube-cache", c.Cache), s => [s.Alti]),
+        new("heightcheck", "the heights against swissALTI3D, to 1 cm, before anything moves the ground", ["heights"], ["pads", "townground", "water"], false, [],
+            c => Base(c, "--cube").Then(1, "--cube-check-only").And("--in", c.Sources.Alti, "--cube-cache", c.Cache), s => [s.Alti]),
         new("buildings", "swissBUILDINGS3D with the register of buildings", ["heights"], ["network"], true, [],
             c =>
             {
