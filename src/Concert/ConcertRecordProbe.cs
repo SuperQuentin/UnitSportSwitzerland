@@ -84,12 +84,12 @@ public partial class ConcertRecordProbe : Node
 
         ConcertService.RunLocal("/concert desk");
         await Wait(1.0);
-        await Press(ui, "Host this set");
+        await Press(ui, "host");
         await Wait(2.0);
-        ui.SelectTab("music");
+        ui.SelectTab("songs");
         await Wait(1.0);
         Log($"setlist: {Rig!.Music.Setlist.Count} CDs");
-        await Press(ui, "Stop PA");   // the clicks must be the loudest thing
+        await Press(ui, "play_stop");   // the clicks must be the loudest thing
         await Wait(2.0);
 
         int effects = Effects(ConcertRecorder.FeedBus);
@@ -110,10 +110,10 @@ public partial class ConcertRecordProbe : Node
         AudioServer.SetBusMute(bus, true);
         ConcertService.RunLocal("/concert desk");
         await Wait(0.6);
-        ui.SelectTab("cameras");
+        ui.SelectTab("live");
         await Wait(0.6);
         var button = ui.FindChild("record", true, false) as Button;
-        Check(button?.Text == "Record", $"the Cameras tab has a Record button ({button?.Text})");
+        Check(button?.Text == "Record", $"the Live tab has a Record button ({button?.Text})");
         float width = button?.Size.X ?? 0;
         button?.EmitSignal(BaseButton.SignalName.Pressed);
         await Wait(1.6);
@@ -132,10 +132,10 @@ public partial class ConcertRecordProbe : Node
         ConcertService.RunLocal("/concert desk");
         await Wait(0.3);
         var before = Rig;
-        await Press(ui, "New random set");
+        await Press(ui, "new_show");
         await Wait(2.5);
         Check(Rig != before && Recorder.Recording && Rig?.Cameras.ProgramSize == new Vector2I(1920, 1080), $"a new set builds a new rig and the recording goes on at 1080p");
-        ui.SelectTab("cameras");
+        ui.SelectTab("live");
         await Wait(0.6);
         double wanted1080 = Recorder.Seconds;
         (ui.FindChild("record", true, false) as Button)?.EmitSignal(BaseButton.SignalName.Pressed);
@@ -175,7 +175,7 @@ public partial class ConcertRecordProbe : Node
     {
         ConcertService.RunLocal("/concert desk");
         await Wait(1.0);
-        await Press(ui, "Host this set");
+        await Press(ui, "host");
         await Wait(2.0);
         ui.Close();
         ConcertService.RunLocal("/concert song play");
@@ -219,8 +219,8 @@ public partial class ConcertRecordProbe : Node
 
     private async Task Press(ConcertDeskUi ui, string text)
     {
-        var b = ui.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(x => x.Text == text);
-        Check(b != null, $"the desk has a '{text}' button");
+        var b = ui.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(x => x.Name == text);
+        Check(b != null, $"the desk has its '{text}' button");
         b?.EmitSignal(BaseButton.SignalName.Pressed);
         await Wait(0.6);
     }

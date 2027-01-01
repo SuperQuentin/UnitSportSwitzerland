@@ -281,33 +281,36 @@ The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's b
   closes it. **From anywhere** (#2060): `/concert desk` (client-local, toggles) or the quick menu's
   "Concert desk" wedge opens the nearest concert's screen with no walk-away close (`Open(rig, anywhere: true)`,
   a 0.15 s timer so the chat has given the mouse back). Follows the rig when hosting builds it again.
-- **Layout**: a panel sized to the window's visible rect less a 16 px gutter (max 1120x800), a header
-  (artist, tour, one status line, Close top right), a tab row, one `ScrollContainer` (vertical only, so
-  a page scrolls only if taller than the window; follows pad focus), a hint line. Rows are
-  `HFlowContainer`s, so they wrap on a narrow window. The visible rect is 1152x648 at 16:9 whatever the
-  window size (canvas_items stretch), so the pages are made to fit that; none scrolls there.
-- **Tabs** (LB / RB, PgUp / PgDn; the last one is remembered; not Q / E, E is the console's key):
-  **Show** (host this set / new / release, GO, Calm, Groove, Chorus, Peak, follow the song, beat debug),
-  **Lights** (master fader, blackout, tap tempo, the PA's voice and music faders), **Effects** (flames,
-  CO2, confetti, gerbs, pyro), **Cameras** (below), **Network** (Art-Net / sACN / OSC, NDI out, export
-  patch, the MVR row, MVR-xchange).
-- **Cameras tab**: Auto, Program view (closes the desk and shows the camera on air full screen, Esc / pad B leaves it), Record / "Stop · 1:23" and Recordings (`record`), then a card per `CameraRig.Names` entry: number and name, a
-  thumbnail, who has it ("Auto", "You operate it", "Player N operates it"), **Cut** (`/concert cue camera n`)
-  and **Operate** / **Leave** (`/concert camera take n|leave`; Operate closes the desk for the viewfinder,
-  disabled with the operator in its tooltip when someone else has it). The camera on air has a red
-  border and "ON AIR". The thumbnail is the **program viewport** on the on-air card only: the tab asks
-  for it (`ConcertCameras.ProgramWanted`) while it is in front and gives it back on another tab or Close, so
-  no camera renders just for a card.
-- **Info bubbles**: every button has an (i) marker beside it; hover or click it for a bubble with what
-  the button does and its `/concert` command (clicking keeps it, for touch); a pad's or a VR hand's focus
-  on a button shows its bubble too (`InputHints.Pad` or `XrSession.Active`). One shared bubble, placed a
-  frame after it is filled so it wraps, kept in the window.
-- Every button is a `/concert` command through the chat, so the server decides who may. A
-  CanvasLayer (VR shows it on its panel), pad focus on its buttons, Esc closes.
+- **Layout** (#3126): a panel sized to the window's visible rect less a 16 px gutter (a phone's safe area too; max
+  1120x800): a header (artist and tour, who runs the show, the tabs, Close), a banner while this player does not run the
+  show (with "Run this show" for who may), one `ScrollContainer` with the page in front, and the music bar on every tab.
+  The visible rect is 1152x648 at 16:9 whatever the window size (canvas_items stretch); Live and Setup are made to fit
+  that, Songs' two lists scroll inside. Under 760 px the two columns become one, Songs with a Library / Set switch.
+- **Tabs** (LB / RB, PgUp / PgDn; the last one is remembered; not Q / E, E is the console's key), a file each
+  (`.Songs.cs`, `.Live.cs`, `.Setup.cs`, `.Bar.cs`). `SelectTab` also takes a Setup section's id and the seven tabs of before.
+  - **Songs**: the server's library (search, badges, Add, New song: `new-song`) beside tonight's set; a song of the set
+    opens in place (its facts in words, Play now, Play next = `/concert song after <n>`, up, down, remove). Shuffle, Reset.
+  - **Live**: Next section, Follow song / Calm / Groove / Chorus / Peak, the five effects, master and blackout, the big
+    screens' effect (eight, or all of `ScreenEffect` by family), lyric emoji; the camera switcher (below).
+  - **Setup**: The show (new random, run / give back), Singer's moves (the switches; the videos, the picture and the
+    timeline are a song's tracking page on Songs, `desk-tracking`), Stage rig (MVR, MVR-xchange),
+    Lighting programs (Art-Net, sACN, OSC, patch), Video out (NDI, recordings), Timing (tap tempo, the beat window).
+- **Music bar**: previous, Play / Stop, next, the song and the one after (or: PA stopped, between songs, outside show
+  hours, empty set, on its way), seek, **Everyone** (the PA level) and **Only me** (my volume), **Mix** (Voice, Band).
+- **Live's cameras**: Record / "Stop · 1:23", Full screen (closes the desk and shows the camera on air, Esc / pad B
+  leaves it), the picture on air, Auto director, **Film it myself**, and a button per `CameraRig.Names` entry: a press
+  cuts to it (`/concert cue camera n`); with Film it myself on it takes it (`/concert camera take n`, the desk closes
+  for the viewfinder); one you film is left by pressing it. The button says when the camera is not on this stage or
+  another player films it. The picture is the **program viewport**: asked for (`ConcertCameras.ProgramWanted`) only
+  while Live is in front, so no camera renders for the desk otherwise.
+- Every button is a `/concert` command through the chat, so the server decides who may; what this player may not use is
+  greyed (`Gate`, the server's rules read, never changed) with the reason and the command in its tooltip. No info
+  bubbles: a plain name, or a line under it. Rows are rebuilt only when the library, the set, the search or the
+  permission changes, keeping the scroll and the focus. Esc / pad B shuts what was opened (mix, New song, a song,
+  all effects, a tracking page) and then the desk. A CanvasLayer, so VR shows it on its panel.
 - Check: `--concertdeskcheck` on the real tiles (`--chunks <tiles>/terrain_chunks --at 2498751,1114890
-  --concert 11 --time 22`, windowed for `test_output/concert/desk_*.png`): the old buttons, the camera
-  grid (Cut, Operate, the render request), each tab at 1280x720 and 2560x1440 (panel inside the window,
-  scroll reported), an info bubble, and `/concert desk` far from the console staying open.
+  --concert 11 --time 22`, windowed for `test_output/concert/desk_*.png`): the not-running view, the bar, the cameras,
+  the set's rows, the old tab ids, every page at 1280x720, 800x600, 1920x1080 and one column, `/concert desk` from afar.
 
 ## Cameras (`CameraRigs`, `ConcertCameras`, `ConcertBroadcast`, `ConcertNdi`)
 
@@ -382,7 +385,7 @@ The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's b
   (an arena), `--at 2600188,1196352` the Gurten (an open air, always end north). Without local tiles it runs on generated
   terrain, whose bumps put Geneva's protection floor at 1.28 m: the worst case for the floor.
 
-## Songs by hand (#994), the setlist the server holds and the Music tab (#2127)
+## Songs by hand (#994), the setlist the server holds and the desk's Songs tab (#2127, #3126)
 
 - `/concert song` (anyone): what plays at the venue nearest you, n/N, time into it, what comes next; `/concert song list`
   the setlist numbered. `next|skip`, `prev` (back to this song's start after 5 s, else the one before), `restart`,
@@ -395,17 +398,15 @@ The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's b
   releasing or the operator leaving clears it, `auto` too. Every peer plays the held ids with the server's lengths
   (`ConcertMusic.Position` on lengths, pure), so a peer whose library copy lags, or whose idea of tonight's seed
   differs (`Calendar.Today` is each machine's date), still plays the server's song at its second; a held CD its library
-  does not list yet is a timed silence until it comes. An edit (`HeldSet.Swap/Remove/Add/Shuffle`) re-anchors the cue
+  does not list yet is a timed silence until it comes. An edit (`HeldSet.Swap/Remove/Add/Shuffle/PlayNext`, `HeldSet.cs`, pure) re-anchors the cue
   so the song playing plays on at its second; removing it starts the next one now.
-- **More verbs**: `seek <m:ss>`, `up <n>`, `down <n>`, `add <cd id | title>` (a CD of the server's library: shared, not
+- **More verbs**: `seek <m:ss>`, `up <n>`, `down <n>`, `after <n | title | #cd id>` (#3126: straight after the one playing, moved there or added; `#id` is always a CD id, a bare number
+  a place in the set, or past its end an id), `add <cd id | title>` (a CD of the server's library: shared, not
   the rat beat, a beat grid, over 30 s; at the end, 40 at most), `remove <n>`, `shuffle`, `library` (what `add` takes),
   `pa <0..1>` (the PA's level, every hang, everyone: `ConcertSpeaker.Level`). `/concert volume <0..1>` is the player's
   own (`GameSettings.ConcertVolume` on the Concert bus, saved; client-local, not a server command).
   `ConcertService.ServeSong` is the server method (the chat's and a bot's).
-- **The desk's Music tab** (`ConcertDeskUi.BuildMusic`): the song playing with its time and time left, transport
-  (Previous, Next, Restart, Stop/Start PA, Shuffle, Tonight's set), Add a CD (picker of the library's CDs not in the
-  set), Sound (PA level, My volume), then a row a song (number, playing one amber, title, time; Play, Up, Down, Remove).
-  Every button is its `/concert song` command; rows rebuilt only when the set changes, the pad's focus kept on the row.
+- **On the desk**: the Songs tab and the music bar (above); every button is its `/concert song` command.
 - **Song shown vs song heard** (#2126): `--concertsongcheck` (offline, real tiles, `--concert 11 --time 22`) plays
   every song by hand, one into the next, next/prev and the edits, and checks each PA hang against the desk: the same CD,
   that CD's audio as long as the song says (else another song's file sits under its id), where the song's clock is less
@@ -416,6 +417,9 @@ The frame itself stayed at 12-15 ms there: with the ground gone from the GPU's b
   finishing after the server's list came wrote the server's CdInfo over its own at the same id and saved it as its
   `library.json`/`<id>.json`, beside its own `<id>.ogg`; #2128 stops it, a library already hit stays wrong on disk until
   re-burnt; the probe names such CDs.
+- **Hosting in a net check**: just after joining, the server may still have the player at its arrival point for seconds (ENet's
+  packet throttle drops the unreliable position while chat gets through), so `/concert host` takes the wrong stadium.
+  `concertsongcheck`, `concertmotioncheck` and `concertnetcheck` call `ChatProbe.ServerHasUsAt` first (`/concert status` once a second).
 - `/concert host <word>` is refused (it used to read the word as no seed and host a new random set each time:
   `/concert host status`). `--concertcheck` covers the position math, `concertnetcheck` the refusal and the reply.
 
