@@ -98,9 +98,9 @@ In a window (`--world fixture`), hammer in hand with 60+ planks, a raised platfo
 ## Concerts: the lead as in a video (branch feat/motion-play)
 
 At a concert with a real CD playing, Python and the models of `tools/video-track.py` installed (`concert/tracked-performance`):
-- [ ] The desk's Music tab, on a real server you joined: Paste a YouTube link, tick "Track the performance", Add song, then add a second song at once → both burn in turn, the bar and the chat say how far, the songs join the set, and the Tracking tab has the first one's dance and lips (#3000)
-- [ ] The same tab with a pad (Paste, the ticks, Add song), in VR with the ray, and with File… for an mp3 of yours → every control is reached and the song arrives for everyone
-- [ ] On the Linux server, once it runs a release with #3155: add a song with "Track the performance" → the tracking starts right after "Burnt", or the desk says what it waits for; it runs once, and the song gets its dance and lips
+- [ ] The desk's Songs tab, New song, on a real server you joined: Paste a YouTube link, turn "Track dance and lips" on, Add, then add a second song at once → both burn in turn, the bar and the chat say how far, the songs join the set, and Setup, Singer's moves has the first one's dance and lips (#3000)
+- [ ] The same with a pad (New song, Paste, the toggles, Add), in VR with the ray, and with File… for an mp3 of yours → every control is reached and the song arrives for everyone
+- [ ] On the Linux server, once it runs a release with #3155: add a song with "Track dance and lips" → the tracking starts right after "Burnt", or the desk says what it waits for; it runs once, and the song gets its dance and lips
 - [ ] Dance a duet with the singer (#3155) → while you two walk the stage their free arm swings low and sweeps up, natural beside your own
 - [ ] `/concert track <link>` of that song's live video, then `/concert cue dance tracked`, `lips tracked`, `stage tracked` one by one → each part looks like the singer in the video and in time with the music; every gap goes over to the game's own with no snap
 - [ ] The same with two or three short clips → only those moments are the video's; the feet do not skate, the lead puts the hand microphone away at the hip and sings into a headset, both hands free; with the dance back to default they take it out again
@@ -152,7 +152,7 @@ Speeding up is the same in every compass direction now; at a slant to the world'
 ## Concerts: recording the camera on air ([#2833](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2833))
 
 At a concert with a real CD playing (`--concert 11 --time 22` on the real tiles):
-- [ ] Record two or three minutes from the desk's Cameras tab, stop, play the MP4 → picture smooth, colours as in the program view, the music clean (no crackle or gaps) and in time with the beat and the singer's mouth
+- [ ] Record two or three minutes from the desk's Live tab, stop, play the MP4 → picture smooth, colours as in the program view, the music clean (no crackle or gaps) and in time with the beat and the singer's mouth
 - [ ] While recording, talk in voice chat, walk about and far from the stage, turn your own concert volume down → the file has the music alone, clean and at one level: no crowd, echo or voices (#2886); the game itself sounds as before
 - [ ] Press Record and Stop with a pad and with the VR laser; in VR, the REC mark is readable and not in the way
 
@@ -193,7 +193,7 @@ On the default Earth world, Realistic+ (`--style real+`, July):
 ## Concerts: camera work, Steadicams, the singer's footwork, screen effects ([#2597](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2597))
 
 At a pop or rock concert with a CD that has a vocal analysis (`--concert 5 --time 22` on the real tiles):
-- [ ] At the desk's Show tab, pick a screen effect with the mouse, then with a pad (D-pad to the picker, A), then in VR with the laser; `/concert cue fx <name>` too → every stage screen shows it for everyone (a lone centre wall too), "auto" hands it back to the show
+- [ ] On the desk's Live tab, pick a screen effect with the mouse, then with a pad (D-pad to the button, A), then in VR with the laser; `/concert cue fx <name>` too → every stage screen shows it for everyone (a lone centre wall too), "Auto" hands it back to the show
 - [ ] "Concert screen effects" Off / Gentle / Full in the settings → Off leaves the camera picture clean, Gentle never flashes or distorts a face
 - [ ] `/concert camera take 6` (a Steadicam), walk it round the singer with keys, then a pad, then in VR → it moves like a carried camera and the black-clad operator walks behind it; leave it mid-walk → the operator carries on from there with no jump
 - [ ] Watch the singer through a whole song from the crowd → the walk reads as a person's (no sliding, no hurrying, no stop-start), stage moves come at sensible moments and the microphone stays at the mouth while the voice is heard
@@ -636,25 +636,17 @@ In a window, a server with a real hardstyle CD burnt (a 150 BPM track with a bre
 - [ ] A rap and hardstyle hybrid CD (VALD "PROZACZOPIXAN RELOADED", 80 BPM grid) → the log lists drop1 and drop2 hard, drop3 and drop4 not; the fists pump on every kick (160, not every other) in the first two drops and the builds into them, and the half-time rap parts after 71 s dance as a non-hard song, with no jarring switch between the two.
 - [ ] Burn a few non-hard electronic CDs (house, techno at 128, DnB) → none is called hard in the log, or note which are (DnB and hard techno are expected edges).
 
-## Concert desk: tabs, camera switcher, info bubbles, open anywhere (PR [#2065](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2065), [#2060](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2060))
+## Concert desk: three tabs and the music bar ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
 
 At a concert (`--concert 11 --time 22`, real tiles), at the console and then 100 m away.
 
-- [ ] Mouse, at several window sizes and a phone-shaped one (`--mobile`): the desk fits the window, no tab needs a scroll bar at 16:9, the rows wrap when narrow; hover or click an (i) → its bubble says what the button does and its `/concert` command.
-- [ ] Pad: E / Y opens it; LB / RB step the tabs, the D-pad moves through the buttons and the sliders, A presses; a focused button shows its bubble beside it; B closes. Cameras tab: Cut on a card puts that camera on air (red border, ON AIR, the picture in its thumbnail); Operate takes it and closes the desk.
-- [ ] VR: grip the console or press Y; the ray clicks the tabs, buttons and cards, the bubbles show for the focused button; are the buttons and (i) markers big enough to hit?
-- [ ] Walk 100 m from the console, `/concert desk` and then F2 › Concert desk (pad: hold Back, aim, release) → it opens on the nearest show and stays open when you walk; Esc closes. Away from any concert the wedge says "No concert here".
-- [ ] Two players online: one operates a camera → the other's card says "Player N operates it" and its Operate is greyed with a tooltip; Leave frees it.
-
-## Concert desk: the Music tab, the setlist the server holds (PR [#2129](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2129), [#2127](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2127), [#2126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2126))
-
-At a concert (`--concert 11 --time 22`, real tiles), at the console, Music tab.
-
-- [ ] Listen while pressing Play on a few rows and Next / Previous: the song you hear is the one the "Now playing" line and the amber row name, every time (on a library whose files and titles disagree it is not: see the PR; `--concertsongcheck` names those CDs).
-- [ ] Up / Down / Remove / Add on the song playing and on others: the song you hear never jumps or restarts; the row marked playing follows it.
-- [ ] PA level down to 0 and back: the stadium quiets for everyone (a second player hears it too); My volume: only your ears change, and it is still there after a restart.
-- [ ] Pad: LB / RB to Music, the D-pad through the transport, the sliders and the rows' buttons; a focused row button shows its bubble; after a Remove or an Up the focus stays on a row and never jumps to the top. VR: the ray hits the rows' buttons.
-- [ ] Two players online, a third joining late: the operator's changes show on the others' Music tab and they hear the same song at the same moment.
+- [ ] A real show run from the desk, start to end: Run this show, choose songs (Add, Play next, up, down, remove), moods, effects, blackout, master, screen effects, cut and film cameras, record, give it back → nothing of the old desk is missed, and the set, lights and cameras do what was pressed
+- [ ] Pad only: E / Y opens it; LB / RB step the tabs; the D-pad reaches every button, row, fader and the music bar with sensible neighbours; B shuts the mix, New song, an open song and "All effects" first, then the desk; the focus comes back where it was
+- [ ] Phone (or `--mobile`): one column, the Library / Set switch, the safe areas clear, every target easy to hit
+- [ ] VR: grip the console or press Y; the ray clicks the tabs, rows, faders and camera buttons; are they big enough?
+- [ ] Play, seek, Next: the song heard is the one the bar and the amber row name; Mix on a CD with stems: Voice down for karaoke, Band down to hear the singer
+- [ ] Walk 100 m from the console, `/concert desk` and then F2 › Concert desk (pad: hold Back, aim, release) → it opens on the nearest show and stays open when you walk; away from any concert the wedge says "No concert here"
+- [ ] Two players online, a third joining late: the others see "<name> runs this show" and greyed cues with the reason; a camera one films says so on the other's button; the operator's changes show on the others' desk and they hear the same song at the same moment
 
 ## A phone joining a server ([#2137](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2137), PR [#2144](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/2144))
 
@@ -2846,9 +2838,27 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] `/concert record` a minute of a song with nothing else running → the MP4 is smooth and the sound is on the picture
 - [ ] Play, click on another window, click back → 30 fps while it is behind (`--bgfps 0`: no cap), the full rate at once after; not capped while recording a concert
 
+## Concert desk: tracking a song ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
+
+At a concert, a song of the set opened, then Tracking.
+
+- [ ] With the real tracker installed: paste two YouTube links of the song, Start tracking → the percent, step and bar move, the row in the set says the same, then Tracked with Used / Not used for each, and the picture plays
+- [ ] Stop a running job, and track a link that fails → Stopped / Failed with a readable reason, the song keeps its old performance
+- [ ] On a server with a second player at the desk: they see the same status; a player who does not run the show cannot remove or replace
+- [ ] A song that is not playing: play and pause, click and drag on the timeline → the picture follows, nothing changes on the stage and nothing is heard
+- [ ] Pad only: every button, video row and the timeline (left / right) reachable, B goes back with the focus on Tracking
+- [ ] Phone (or `--mobile`) and VR: the page is readable, the timeline easy to hit, Paste works without typing
+
 ## Song badges on the radio list ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
 
-- [ ] On a server with read and tracked songs, open the radio library on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
+- [ ] On a server with read and tracked songs, open the radio panel on the desktop, a phone and in VR, and hover a row → the lyrics, dance and lips icons are told apart at a glance, crossed out ones too, and the tooltip says the same
+
+## Radio side panel ([#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126))
+
+- [ ] On a phone (and `--mobile`), open a radio → the panel is inside the safe area, the whole of it scrolls if it is too short, every button is easy to hit, the list scrolls with a finger
+- [ ] On a pad: open a radio → focus on Play / Stop; D-pad reaches every control and row and back, Y goes to the search, B closes, also with + Song open
+- [ ] In VR: open a radio → the panel is readable and every button and row can be pointed at
+- [ ] In a car, at the wheel and riding along, with a station and a song → check what the panel hides (speed, map) while you drive; a passenger sees "Only the driver changes the music." and can still add a song
 
 ## Terminals: gates a storey over the apron ([#3177](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3177), PR [#3185](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3185))
 

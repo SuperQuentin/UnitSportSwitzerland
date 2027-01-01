@@ -430,7 +430,7 @@ public sealed class GameSettings : RealSettings
     public float MusicVolume { get; set; } = 0.7f;
     /// <summary>A piece of music where the view opens after a real effort (#3295).</summary>
     public bool ArrivalMusic { get; set; } = true;
-    /// <summary>My concert volume, 0..1 — the Concert bus (the PA, under Music), this player's own (#2127, the desk's Music tab).</summary>
+    /// <summary>My concert volume, 0..1 — the Concert bus (the PA, under Music), this player's own (#2127, the desk's music bar).</summary>
     public float ConcertVolume { get; set; } = 1f;
 
     /// <summary>Which sound chip the engines are rendered as (<see cref="Audio.EngineSynth"/>).</summary>
