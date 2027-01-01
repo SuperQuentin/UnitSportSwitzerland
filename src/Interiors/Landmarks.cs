@@ -112,7 +112,7 @@ public static class Landmarks
         foreach (var l in All)
         {
             // in the tile's own frame (x east, z south from its north-west corner; #1443)
-            var (x, z) = id.Local(l.E, l.N);
+            var (x, z) = Core.GlobalPos.Lv95In(id, l.E, l.N);
             if (x >= -Reach && x <= ChunkFormat.TileSizeM + Reach && z >= -Reach && z <= ChunkFormat.TileSizeM + Reach)
                 yield return l;
         }
@@ -124,7 +124,7 @@ public static class Landmarks
     /// </summary>
     public static Vector2 LocalPoint(TileId id, Landmark l)
     {
-        var (x, z) = id.Local(l.E, l.N);
+        var (x, z) = Core.GlobalPos.Lv95In(id, l.E, l.N);
         return new((float)x, (float)z);
     }
 

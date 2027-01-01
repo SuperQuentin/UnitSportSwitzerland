@@ -17,9 +17,10 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `realistic` — Realistic−: real_* wrappers, textures tinting the cover colours, eight tree species through ModelCatalog, impostors lit like them, the Realistic finish, night
 - `realistic-plus` — Realistic+: Effects/Photos look items, the Forward+ relaunch (settings, boot, guard flag), its trial ("Keep Realistic+?", the way back after a crash), what is known about "renders nothing", its effects and their settings (shadows, SSAO/SSIL, why no SDFGI, clouds, SSR, air), testing gotcha
 - `realistic-options` — #2791: Low/Medium/High/Ultra presets and single options (`GraphicsPresets`, `RealisticScreen`), the preset by graphics card, what each costs in ms, adding one, `/graphics`, `measure`
+- `realistic-halls` — #3349: airport terminals lit: the hall shader and its table of lamps and windows, surface numbers in the vertex alpha, people lit by the hall (`HallLight`, layer 9), what the photos say
 - `realistic-ground` — #2732: the ground's materials in two arrays, cover colour → materials, 9,600 m rule for every size, rock by region, how to add a material
 - `realistic-grass` — #2732: grass, flowers and stones near the eye (`GroundScatter`, `GroundMask`), the growth table, its options
-- `realistic-ground-cost` — the near leaves in fewer triangles in the realistic styles (`GroundErrorPx`, `LeafSimplify`), their own light shadow mesh; no cracks, Cartoon and PS1 whole
+- `realistic-ground-cost` — the near leaves in fewer triangles in Cartoon and the realistic styles (`GroundErrorPx`, `LeafSimplify`), their own light shadow mesh; no cracks, PS1 and a phone's Cartoon whole
 - `realistic-plants` — #2885: the realistic styles' vine rows (three details, no edge at 62 m), hedges, garden trees, terrace walls and steps: `RealPlants`, `RealGeo`, `real_plant`, `real_masonry`, `tools/trees/plants.py`
 - `photos-on-leaves` — #2732: SWISSIMAGE on the earth frame, what exists and what is missing
 - `look-lab` — #2729: `/style reload [checkout]`, `/look env.x v`, `tools/realistic/lab.sh` + `ask.py` (one open game, dozens of pictures beside their photos), `import.sh` in the small slot
@@ -27,6 +28,7 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `assets` — Git LFS, assets/ASSETS.md, texture import settings (edited by hand), regenerating trees and impostors, ModelCatalog
 - `cartoon` — Cartoon: lit wrappers, cel light (shadow faded at the terminator against acne, hard shadows), grade, sky/haze/sun, who casts shadows, toon figures, smooth figures (`MeshScratch.Smooth`, #311), settings entry
 
+- `shader-compile-check` — #3367: `tools/shadercheck.sh`, every shader in both renderers; 32 varyings at most, the engine's own counted
 - `adreno-building-shader` — #2159: Cartoon's full building shader does not link on an Adreno 630 (PSEUDOIMUL32); Godot's error on the worker thread entered C# during a Mono GC and hung the game: a phone uses `<shader>_mobile.gdshader` (`StyleKit.Configure`), `cartoon_building_mobile` = the Quest Very Low build (STANDALONE, NO_DISCARD)
 
 ## Commands

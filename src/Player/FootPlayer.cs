@@ -831,7 +831,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:LiftSeat", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1454,6 +1454,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a ski lift's rider (#915): placed on its carrier from the clock on every peer
         replication.AddProperty(".:LiftLine");
         replication.AddProperty(".:LiftCarrier");
+        replication.AddProperty(".:LiftSeat");
         // a coaster's rider (#2585): in its seat from the clock on every peer
         replication.AddProperty(".:CoasterSeat");
         // a train's legs (#71): resolved on every peer to put its cars on the same track
@@ -1892,6 +1893,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             NetTime = Time.GetTicksUsec() / 1e6
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
+            PlaceOwnOnLift();
             UpdateLiftSeat();
             UpdateCoasterSeat();
             if (_flightLeg != 0 && PhoneFlightLeg == 0) EndPhoneFlight();   // before the views below that never reach the phone's camera (#2400)
@@ -2970,6 +2972,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Ragdolled || Downed) return true;
         // in a fist fight (#495) or an aura battle (#907) the hands are busy
         if (InDuel) return true;
+        // a lift's control cabin (#3383), before boarding at its station
+        if (UnitSport.World.Ropeways.LiftControls.TryUse(this)) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
         // a coaster's platform (#2585): take a seat, or get out again
@@ -3196,6 +3200,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // where the driver stood: a parked train is driven from the cab they got in at (#2135)
         var standing = GlobalPosition;
         _rideName = state.Name;
+        if (FtpRider) ParkedMark.Enter(state.Position);
         if (Walk.Sliding) Walk.EndSlide();
         // off the bus's deck and out of every deck now, not in the next _Process: a physics step in
         // between stood the bus just got into on its own parked deck, 0.7 m up, then on its roof (#323)
@@ -3312,7 +3317,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // an airliner left in the air (stood up from its seat): its attitude, or it is put down level (#456)
             Angles: _ride is Truck ta ? ta.Angles : _ride is Boat tilted ? new Basis(tilted.State.Attitude).GetEuler()
                 : _ride is Airliner { State.OnGround: false } aloft ? aloft.State.Attitude.Orthonormalized().GetEuler() : default,
-            Flags: _ride is Train railf ? railf.PackFlags() : _ride is Truck tf ? tf.PackFlags() & ~5 : _ride is Ufo uf ? uf.PackFlags() : _ride is Airliner af ? af.PackFlags() : _ride is Airstairs sf ? sf.PackFlags() : _ride is Forklift lf ? lf.PackFlags() : _ride is Excavator ef ? ef.PackFlags() : _ride is WheelLoader wf ? wf.PackFlags() : _ride is CompactRoller rf ? rf.PackFlags() : _ride is MiniDumper df ? df.PackFlags() : _ride is Telehandler hf ? hf.PackFlags() : _ride is Bicycle bf ? bf.PackFlags() : 0,
+            Flags: _ride is Train railf ? railf.PackFlags() : _ride is Truck tf ? tf.ParkedFlags : _ride is Ufo uf ? uf.PackFlags() : _ride is Airliner af ? af.PackFlags() : _ride is Airstairs sf ? sf.PackFlags() : _ride is Forklift lf ? lf.PackFlags() : _ride is Excavator ef ? ef.PackFlags() : _ride is WheelLoader wf ? wf.PackFlags() : _ride is CompactRoller rf ? rf.PackFlags() : _ride is MiniDumper df ? df.PackFlags() : _ride is Telehandler hf ? hf.PackFlags() : _ride is Bicycle bf ? bf.PackFlags() : 0,
             Load: _ride is Truck tl ? tl.Load : _ride is Bicycle { Spec.Assist: not null } bl ? bl.Charge : 0.5f,
             Radio: wrecked ? 0 : CarRadio, Cd: wrecked ? "" : CarCd,
             Carrier: wrecked ? "" : hold.Key, CarrierSection: hold.Section, CarrierPos: hold.Pos, CarrierYaw: hold.Yaw,
@@ -3417,6 +3422,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // with people aboard (or sat in it driverless) it is not parked: it rolls on with them (#158)
         if (OnlineSeats && (SeatIndex > 0 || Riders.Any())) PassengerService.Instance!.HostLeaving(state);
         else Vehicles?.Park(state);
+        // (jumped out of in the air it is not where it was left; a match's vehicles are nobody's)
+        if (FtpRider && !Permissions.InMatch && (grounded || vehicle is Boat)) ParkedMark.Leave(vehicle.Label, state.Position);
         SeatIndex = 0;
         // out of the hold's frame (#418): the parked vehicle stays carried, the driver walks
         if (InHoldRide && Aboard) LeaveHold();
@@ -3622,6 +3629,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void Respawn(Vector3 at)
     {
         LeaveCoaster();
+        DropLift();
         Eliminated = false;
         _deadTimer = 0;
         _stunTimer = 0;
@@ -4237,7 +4245,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Carried())
         {
             // a ski lift (#912) carries a rider who is still on skis: the chase camera keeps following
-            if (_lift != null && _ride != null) UpdateRideCamera((float)delta);
+            if ((_lift != null || LiftLeaving) && _ride != null) UpdateRideCamera((float)delta);
             return;
         }
         // drop onto the terrain surface once its height data is available
@@ -4268,6 +4276,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             if (RescueFromVoid(delta)) return;
 
         float dt = (float)delta;
+        // on a chairlift's or a drag lift's loading line, or its carpet (#3383, FootPlayer.LiftBoarding.cs)
+        if (LoadOntoLift(dt)) return;
         // inside another player (a shared spawn): ease apart rather than be shoved out (#203)
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Separate, Bot)) SeparateFromPlayers(dt);
         // the sword in the hand (#1371, PlayerSword): its machine, the dodge and lunge steps, a blow's push

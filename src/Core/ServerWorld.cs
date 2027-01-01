@@ -50,6 +50,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private Build.Structures? _structures;
     private Occasions.OccasionManager? _occasions;
     private World.Snow.SnowService? _snow;
+    private World.Ropeways.RopewayService? _lifts;
     private World.RaceNpcs? _npcs;
     private BattleRoyale.BrManager? _br;
     private Adventure.Versteckis.VersteckisManager? _vs;
@@ -100,8 +101,9 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // is asked to serve a generated world, which is then all there is (and says so). Under --frame earth built leaves
         // are terrain enough (#1655): they are what it serves, and the wire carries Earth positions, not its origin.
         // The frame is the settings' (GameSettings.LoadServer, #2478): the last --frame on the command line, as the world is built
-        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth && Directory.Exists(TerrainPaths.FindLeafDir())
-            && Directory.EnumerateFiles(TerrainPaths.FindLeafDir(), "*.cubl").Any();
+        // They may all be in regions beside the leaf folder's own (regions/<name>, #2236)
+        bool earthLeaves = GameSettings.Current.Frame == WorldFrame.Earth
+            && TerrainPaths.FindRegionDirs().Any(d => Directory.Exists(d) && Directory.EnumerateFiles(d, "*.cubl").Any());
         if (manifest.Tiles.Count == 0 && !generatedWorld && !earthLeaves)
         {
             GD.PushError(
@@ -222,7 +224,10 @@ public partial class ServerWorld : Node3D, IOriginContainer
             {
                 var trunks = new World.TreeColliders(ground, frame);
                 // the airports (#2579, #2607), solid round the region's bots
-                return terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports) ? [trunks, AirportSolids(null, e, frame)] : [trunks];
+                var extras = new List<Node> { trunks };
+                if (terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports)) extras.Add(AirportSolids(null, e, frame));
+                if (_lifts != null) extras.Add(new World.Ropeways.LiftWorks(_lifts, ground, BotsIn(frame), solidOnly: true));   // #3383
+                return [.. extras];
             },
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
@@ -328,7 +333,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(new World.AfricaTwinEgg(Ground!));
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
-        if (Systems.On(Systems.Dormant)) AddChild(new Vehicles.DormantVehicles(Ground!, origin));
+        if (Systems.On(Systems.Dormant)) AddChild(new Vehicles.DormantVehicles(Ground!, origin) { PavingLift = PavingLift(), Changes = () => _earth?.Leaves.Changes });
         // vehicles and items far from everyone go to sleep in their tile's container and come back
         // when someone does, and after a restart (#689); after the dormant fleets, whose woken
         // slots it keeps awake
@@ -348,7 +353,10 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
                 _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
                 _airCalls = Airports.Ramp.AirCalls.Create(this, _airTraffic, server: true);
-                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves
+                // who drives on the airfield without right (#3264)
+                Airports.Ramp.ApronSecurity.Create(this, _airTraffic, Ground!, OnFoot, server: true);
+                // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves,
+                // and the spare vehicles for whoever wants to drive one (#3163), near any player
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
             }
             if (_airTraffic is { } airTraffic) Airports.Radio.AirRadio.Create(this, airTraffic, () => null, server: true);   // and its radio (#2642)
@@ -384,7 +392,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the ski slopes' weather and the wear real skiers put on them (#887)
         if (Systems.On(Systems.Snow)) _snow = World.Snow.SnowService.Create(this, Ground!);
         // the ski lifts (#912): the same lines, for bots that ride them
-        if (Systems.On(Systems.Lifts)) World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+        if (Systems.On(Systems.Lifts))
+        {
+            _lifts = World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+            AddChild(new World.Ropeways.LiftCabins(_lifts, Ground!, draw: false));
+            AddChild(new World.Ropeways.LiftWorks(_lifts, Ground!, BotsIn(origin), solidOnly: true));   // their stations, solid round the bots (#3383)
+        }
         // the fun world's coaster (#2585): the same trains on the same clock, for the bots that ride them, and what it stands on
         if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: false));
         // the UFO sightings (#863): planned here, played back by every peer from the shared clock
@@ -557,7 +570,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Birds.BirdNet.Create(this, birds, server: true);
         // stuck Polaroids' images: uploaded by their owner, kept here, served to the others
         Items.PhotoTransfer.Create(this, server: true);
-        _placed = Items.PlacedObjects.Create(this, origin, server: true);
+        _placed = Items.PlacedObjects.Create(this, origin, server: true, pavingLift: PavingLiftOfPlace());
         _placed.NameOf = _chat.NameOfPeer;
         // one player at a time at each set-up telescope (#1440)
         Items.Telescopes.Create(this, server: true);
@@ -572,6 +585,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // traffic endpoints (#971): admins set them, every client runs them on its own traffic
         _trafficEndpoints = World.TrafficGenerators.Create(this, server: true);
         _trafficEndpoints.IsAdmin = _chat.IsAdminPeer;
+        if (_lifts != null) _lifts.IsAdmin = _chat.IsAdminPeer;
         // where a new player starts, and whether players may teleport (#799): the server's call
         _arrival = Net.Arrival.CreateServer(this);
         _chat.Arrival = _arrival;
@@ -660,7 +674,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // built structures (#274): checked, kept and saved here; match ones cleared after the match
         if (Systems.On(Systems.Build))
         {
-            _structures = Build.Structures.Create(this, origin, server: true);
+            _structures = Build.Structures.Create(this, origin, server: true, pavingLift: PavingLiftOfPlace());
             _structures.NameOf = _chat.NameOfPeer;
             _structures.InMatch = Rounds.Playing;
             _structures.MatchRunning = () => br.State.Running;
@@ -955,6 +969,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _passengers?.SendTo(id);
         _occasions?.SendTo(id);
         _snow?.SendTo(id);
+        _lifts?.SendTo(id);
         Farming.Herds.Instance?.SendTo(id);
         Occasions.UfoSightings.Instance?.SendTo(id);
         _placed?.SendTo(id);
@@ -1112,4 +1127,16 @@ public partial class ServerWorld : Node3D, IOriginContainer
         GD.Print($"[server] {index.Places.Count} places available to /city{(added > 0 ? $" ({added} from the other regions beside the leaves)" : "")}");
         return index;
     }
+
+    /// <summary>The parked cars on the graded town paving (#2673): under the earth frame, the leaves' grade; null in the flat world.</summary>
+    private Func<GlobalPos, (float Ground, float Lift)?>? PavingLift() =>
+        GameSettings.Current.Frame == WorldFrame.Earth ? place => _earth?.PavingAt(place) : null;
+
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under a place, for the saves made before it; null in the flat
+    /// world and with <c>--nopavinggrade</c>, so a save loaded there is neither moved nor marked graded.
+    /// </summary>
+    private Func<GlobalPos, float?>? PavingLiftOfPlace() =>
+        GameSettings.Current.Frame == WorldFrame.Earth && !Terrain.Leaves.LeafCollision.NoPavingGrade ? place =>
+            (place.Body == BodyId.Earth ? _earth?.PavingLiftAt(place) : null) : null;
 }

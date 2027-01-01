@@ -23,7 +23,7 @@ occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge
 `feature-clips` (`/clip`, `tools/record-clip.sh`: GIFs of a feature, shown in the next release),
 `linux-deploy` (`tools/deploy-linux.sh` builds and deploys the Linux server over SSH; the earth leaves, and the D2 protocol 96 runbook),
 `twoclient-checks` (server + two-client `tools/*check.sh` go through `tools/lib/twoclient.sh`),
-`testing` (test tiers, `tools/test.sh unit|quick|net|full`, path-to-check map, resource guard; every tier side by side, longest first, admitted by each check's measured peak RAM, `TEST_JOBS`/`TEST_QUICK_JOBS`),
+`testing` (unit tests: `tools/unit.sh`, last in the queue, go on meanwhile; test tiers, `tools/test.sh unit|quick|net|full`, path-to-check map, resource guard; every tier side by side, longest first, admitted by each check's measured peak RAM, `TEST_JOBS`/`TEST_QUICK_JOBS`),
 `gaming-guard` (a Windows service: while a person plays a video game, one worktree at a time, 6 GB in all, nothing new when RAM is short; a run it stopped is a 137, `gaming_guard.py status`),
 `regression-net` (before a coordinate or rendering change: `tools/test.sh coords` + `results.csv` + `tools/test-compare.py` against a `main` baseline; reference screenshots on D: with `tools/refshots.sh` and `tools/refshot-diff.py`, noise floor first),
 `fast-checks` (the quick tier runs `--fixed-fps 60`: time waits with `GameClock.Now`, wait for threads on the wall clock; net checks at `/speed` with `--checkspeed`),
@@ -102,6 +102,8 @@ occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge
   600000 ms), or in the background and go on, or wait for its end with `bash tools/wait-for.sh <log>`
   (`docs/notes/general/agent-waits.md`).
 - Check and probe output goes in `test_output/` (gitignored), never the repo root.
+- **A scratch script used for a second task, or named by a note or another session, is a tool: commit it** under `tools/`
+  (`docs/notes/general/worktrees.md`).
 - **In conversation, issues and PRs are always links**, e.g.
   [#346](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/346), never a bare `#346`
   (on GitHub itself, in issue/PR/commit text, `#N` already links).

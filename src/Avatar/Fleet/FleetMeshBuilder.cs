@@ -71,6 +71,7 @@ public sealed partial class FleetMeshBuilder
     {
         Models.TryRemove((type.Code, scheme.Code), out _);
         FarModels.TryRemove((type.Code, scheme.Code), out _);
+        Doorways.TryRemove((type.Code, scheme.Code), out _);
     }
 
     /// <summary>What these models' meshes take in the renderer, bytes.</summary>
@@ -168,7 +169,10 @@ public sealed partial class FleetMeshBuilder
                 }
                 Slab(m, sg, row, z, _k.NoseZ, colour);
             }
-        for (int i = 0; i < _t.Doors.Length; i++) DoorFrame(m, i);
+        for (int i = 0; i < _t.Doors.Length; i++)
+            if (_k.Door(i) is var (z, side)) DoorFrame(m, z, side, !_t.Walkable && !(_t.OwnStairs && i == 0));
+        foreach (float exit in _t.Exits)
+            foreach (int side in new[] { 1, -1 }) DoorFrame(m, _k.Z(exit), side, true);
         // the exhaust of the small engine in the tail cone
         var (a, cy, _) = _k.Section(_k.HullEnd);
         m.Tube(new Vector3(0, cy, _k.HullEnd + 0.2f), new Vector3(0, cy, _k.HullEnd - 0.12f), a * 0.7f, a * 0.6f, Dark, 8);
@@ -192,6 +196,8 @@ public sealed partial class FleetMeshBuilder
                 bool free = true;
                 if (row == _k.WindowRow)
                     foreach (var door in _t.Doors) free &= Mathf.Abs(d - door.FromNose) > half + w / 2 + 0.12f;
+                if (row == _k.WindowRow)
+                    foreach (float exit in _t.Exits) free &= Mathf.Abs(d - exit) > half + w / 2 + 0.12f;
                 if (free) holes.Add(new(z - w / 2, z + w / 2, _t.Walkable ? Fill.Open : Fill.Dark));
             }
         }
@@ -264,9 +270,8 @@ public sealed partial class FleetMeshBuilder
     private static readonly Color WindowGlass = new(0.35f, 0.42f, 0.5f, 0.35f);
 
     /// <summary>The door's joint in the skin: a thin line round it, and its little window when it is shut for good.</summary>
-    private void DoorFrame(MeshScratch m, int i)
+    private void DoorFrame(MeshScratch m, float z, int sg, bool shut)
     {
-        var (z, sg) = _k.Door(i);
         float half = _t.DoorWidth / 2;
         const float wide = 0.045f, proud = 0.014f;
         // a flat strip a finger's breadth out of the skin
@@ -288,7 +293,7 @@ public sealed partial class FleetMeshBuilder
                 Vector3 a = _k.Out(at, _k.H[level], sg), b = _k.Out(at, _k.H[next], sg);
                 return Across(a, a + (b - a).Normalized() * wide);
             }), Rep(Outline, 4), Outline);
-        if (!_t.Walkable && !(_t.OwnStairs && i == 0)) DoorWindow(p => p, m, z, sg);
+        if (shut) DoorWindow(p => p, m, z, sg);
     }
 
     /// <summary>How far the door with the stairs in it folds down, rad: its foot by the ground, no steeper than one climbs.</summary>

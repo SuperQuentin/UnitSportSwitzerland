@@ -96,6 +96,7 @@ public static class AirportSiteBuilder
         // what an airport of its size is mostly used by
         var usual = Min(largest, AircraftCode.C);
         var leadIns = new Dictionary<SiteStand, List<SitePoint>>();
+        var drawn = new Dictionary<SiteStand, IReadOnlyList<SitePoint>>();
         void AddStand(SiteStand s, List<SitePoint> line) { site.Stands.Add(s); leadIns[s] = line; }
         var positions = features.Where(f => f.Is("aeroway", "parking_position") && AnyInside(f)).ToList();
         static string NameOf(AirportFeature f) => f.Tag("ref").Length > 0 ? f.Tag("ref") : f.Tag("name");
@@ -105,7 +106,9 @@ public static class AirportSiteBuilder
             var s = new SiteStand { Source = f.Source, Ref = NameOf(f), At = line[^1], Heading = StandRules.HeadingAtEnd(line) };
             if (!sure) s.MarkInferred(nameof(SiteStand.Heading));
             AddStand(s, line);
+            drawn[s] = f.Points;
         }
+        var bridged = StandRules.StopAtBridges(features.Where(AnyInside), site.Terminals, leadIns, drawn);
         foreach (var f in positions.Where(f => f.IsNode || f.IsArea))
         {
             var p = f.IsNode ? f.Points[0] : SiteGeometry.Centroid(f.Points);
@@ -134,7 +137,7 @@ public static class AirportSiteBuilder
         var sized = new Dictionary<SiteStand, bool>();
         foreach (var s in site.Stands)
         {
-            var home = StandRules.ContactOf(s.At, s.Heading, site.Terminals);
+            var home = bridged.GetValueOrDefault(s) ?? StandRules.ContactOf(s.At, s.Heading, site.Terminals);
             s.Kind = home != null ? StandKind.Contact : StandKind.Remote;
             s.Terminal = home?.Id;
             s.Apron = ApronAt(s.At)?.Id;
@@ -166,6 +169,7 @@ public static class AirportSiteBuilder
         site.Landside.Kerbs = LandsideRules.Kerbs(features, site.Terminals, Airside);
         site.Landside.CarParks = LandsideRules.CarParks(features, site.Terminals, Airside);
         site.Landside.Stops = LandsideRules.Stops(features, site.Terminals);
+        site.Landside.Covers = Forecourts.Covers(features, site.Terminals, site.Landside.Kerbs);
         if (survey.Ground is { } heights) SiteLevels.Fill(site, heights);
         site.Gates = StandRules.Gates(features.Where(AnyInside), site.Terminals, site.Stands, site.Landside.Kerbs);
         site.JetBridges = StandRules.JetBridges(features.Where(AnyInside), site.Terminals, site.Stands, site.Gates);

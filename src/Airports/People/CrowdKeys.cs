@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Airports.Terminal;
 
 namespace UnitSport.Airports.People;
 
@@ -20,7 +21,12 @@ public enum CrowdAct : byte
 }
 
 /// <summary>What they have with them.</summary>
-public enum CrowdCarry : byte { None, Cabin, Case, Cart, LoadedCart }
+public enum CrowdCarry : byte
+{
+    None, Cabin, Case, Cart, LoadedCart,
+    /// <summary>A board with a name on it, held up by who waits for somebody (#3251).</summary>
+    Board,
+}
 
 /// <summary>From <see cref="T"/> until the next key somebody does this, moving straight to the next key's place.</summary>
 public struct CrowdKey
@@ -136,5 +142,56 @@ public struct CrowdDice(ulong seed)
         ulong h = 14695981039346656037;
         foreach (char c in s) h = (h ^ c) * 1099511628211;
         return new CrowdDice(h + (ulong)(uint)more * 0x9E3779B97F4A7C15).Roll();
+    }
+}
+
+/// <summary>The floor somebody standing takes (#3255): their body, and beside or before it what they hold.</summary>
+public readonly record struct CrowdStand(Vector2 At, float Yaw, CrowdCarry Carry)
+{
+    /// <summary>A body's half width, and how near two people stand, m.</summary>
+    public const float Body = 0.22f, Apart = 0.55f;
+
+    /// <summary>What is held, from who holds it: to the right and ahead, m. The game's check compares it with the models.</summary>
+    public static Rect2? Held(CrowdCarry carry) => carry switch
+    {
+        CrowdCarry.Cart or CrowdCarry.LoadedCart => new Rect2(-0.32f, 0.2f, 0.64f, 1.3f),
+        CrowdCarry.Case or CrowdCarry.Cabin => new Rect2(0.2f, -0.27f, 0.32f, 0.6f),
+        _ => null,
+    };
+
+    // (the same sums on every peer)
+    private Vector2 Ahead => new Turn(default, Yaw).AxisZ;
+    private Vector2 Right => -new Turn(default, Yaw).AxisX;
+
+    /// <summary>The four corners of what is held, on the floor.</summary>
+    public Vector2[] Corners()
+    {
+        if (Held(Carry) is not { } r) return [];
+        var (at, x, z) = (At, Right, Ahead);
+        return [.. new[] { r.Position, new Vector2(r.End.X, r.Position.Y), r.End, new Vector2(r.Position.X, r.End.Y) }.Select(c => at + x * c.X + z * c.Y)];
+    }
+
+    /// <summary>How far a point is from what is held; infinite when that is nothing.</summary>
+    public float Off(Vector2 p)
+    {
+        if (Held(Carry) is not { } r) return float.PositiveInfinity;
+        var d = p - At;
+        var q = new Vector2(d.Dot(Right), d.Dot(Ahead));
+        return q.DistanceTo(q.Clamp(r.Position, r.End));
+    }
+
+    /// <summary>Whether both have their room: no body in the other, none in what the other holds, and the two things apart.</summary>
+    public bool Clear(in CrowdStand o) => At.DistanceTo(o.At) >= Apart && Off(o.At) >= Body && o.Off(At) >= Body && !Cross(Corners(), o.Corners());
+
+    private static bool Cross(Vector2[] a, Vector2[] b)
+    {
+        if (a.Length == 0 || b.Length == 0) return false;
+        foreach (var c in new[] { a, b })
+            for (int i = 0; i < 2; i++)
+            {
+                var axis = c[i + 1] - c[i];
+                if (a.Max(p => p.Dot(axis)) < b.Min(p => p.Dot(axis)) || b.Max(p => p.Dot(axis)) < a.Min(p => p.Dot(axis))) return false;
+            }
+        return true;
     }
 }

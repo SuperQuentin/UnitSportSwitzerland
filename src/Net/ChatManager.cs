@@ -768,6 +768,11 @@ public partial class ChatManager : Node
                 else Show(snowHere.Command(rest, mayChange: true, out bool weatherSet), weatherSet ? ChatKind.Admin : ChatKind.Private);
                 return;
 
+            case "lift":
+                if (World.Ropeways.RopewayService.Instance is not { } lifts || GetViewport().GetCamera3D() is not { } liftEye) Show("There are no lifts in this world.", ChatKind.Error);
+                else Show(lifts.Command(rest, liftEye.GlobalPosition, mayChange: true, out bool liftSet), liftSet ? ChatKind.Admin : ChatKind.Private);
+                return;
+
             case "cd" or "cds":
                 Show(Audio.Cd.CdLibrary.Instance?.Command(rest, mayChange: true) ?? "There are no CDs here.", ChatKind.Private);
                 return;
@@ -1156,6 +1161,8 @@ public partial class ChatManager : Node
             return;
         }
         if (PlayerReplication.IsBotId(peerId)) return;   // a bot reads no chat, and has no peer to send to
+        // who asked may have left (0 is everyone, and this game is its own peer)
+        if (peerId > 0 && peerId != Multiplayer.GetUniqueId() && Array.IndexOf(Multiplayer.GetPeers(), (int)peerId) < 0) return;
 
         RpcId(peerId, MethodName.Deliver, line, (int)kind);
     }
@@ -1397,6 +1404,7 @@ public partial class ChatManager : Node
                 return;
             // anyone may ask; changing it is an admin's (#887)
             case "weather": CommandWeather(sender, rest); return;
+            case "lift": CommandLift(sender, rest); return;
             // the water at a point as the server sees it (#299): a debug line, two peers compare it
             case "water":
                 ReplyTo(sender, World.WaterField.Command(rest, WorldOf(sender)), ChatKind.Private);
@@ -2127,6 +2135,19 @@ public partial class ChatManager : Node
     // ---- /weather (#887) ----------------------------------------------------------------------
 
     /// <summary>Server <c>/weather</c>: the ski day's weather; an admin changes it for everyone.</summary>
+    /// <summary><c>/lift</c> (#3383): the lift the sender stands at.</summary>
+    private void CommandLift(long sender, string arg)
+    {
+        if (World.Ropeways.RopewayService.Instance is not { } lifts || BodyOf(sender) is not { } body)
+        {
+            ReplyTo(sender, "There are no lifts on this server.", ChatKind.Error);
+            return;
+        }
+        string reply = lifts.Command(arg, body.GlobalPosition, IsAdmin(sender), out bool changed);
+        ReplyTo(sender, reply, changed ? ChatKind.Admin : ChatKind.Private);
+        if (changed) GD.Print($"[admin] {NameOf(sender)} ran a lift: {arg}. {reply}");
+    }
+
     private void CommandWeather(long sender, string arg)
     {
         if (World.Snow.SnowService.Instance is not { } snow)

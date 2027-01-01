@@ -57,6 +57,7 @@ uniform float far_lift_max = 2.0;
 #include "res://shaders/body/road_real.gdshaderinc"
 #endif
 
+global uniform float world_lifts_near;
 varying vec2 surf;   // along, lateral
 varying float style;
 varying float glow;   // uv2.y: the surface's own light (#2193)
@@ -92,6 +93,10 @@ void vertex() {
 
 void fragment() {
 #ifndef NO_DISCARD
+    // a lift's baked cable and pylons (#3383): nearer, World/Ropeways/LiftWorks draws the real ones
+    if (style > 13.5 && style < 14.5 && distance(world_pos, CAMERA_POSITION_WORLD) < world_lifts_near) {
+        discard;
+    }
     if (portal_clipped(world_pos, CAMERA_POSITION_WORLD)) {
         discard;
     }
@@ -244,6 +249,10 @@ void fragment() {
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX));
 #endif
     col = style_grade(col);
+#ifdef STYLE_REAL
+    // MSAA reads a varying outside a triangle seen edge on (a road a km off): any number, and an infinite colour glows as a white disc
+    if (!(all(greaterThanEqual(col, vec3(0.0))) && all(lessThanEqual(col, vec3(4.0))))) col = vec3(0.1);
+#endif
     ALBEDO = col;
 #ifdef STYLE_REAL
     // snow lies over the grain (rough leaves 1 under a slope's)

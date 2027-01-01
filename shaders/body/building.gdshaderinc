@@ -4,6 +4,8 @@
 #include "res://shaders/common/world.gdshaderinc"
 // where the far buildings turn into their boxes, m (Terrain/ChunkManager from LodPolicy.BuildingBoxFromM, #1216)
 global uniform float world_building_box_from;
+// the night windows' clock (#3284, World/DayNight): the local hour, 1 on a Saturday or Sunday; written on change
+global uniform vec2 world_clock;
 #include "res://shaders/common/retro.gdshaderinc"
 #include "res://shaders/common/style.gdshaderinc"
 #include "res://shaders/common/sightline.gdshaderinc"
@@ -74,11 +76,20 @@ uniform vec3 garage_sign : source_color = vec3(0.97, 0.95, 0.88);
 uniform vec3 garage_stripe : source_color = vec3(0.82, 0.24, 0.12);
 
 varying vec3 world_pos;
+// What a wall's vertices say of it, in one varying: 32 is the limit, the renderer's own ones counted (Mobile has more of
+// them), and over it the shader does not compile and only an error line says so (tools/shadercheck.sh, #3367). A new
+// number goes into a free component, not into a varying of its own.
+varying vec4 wall_says;
+#define storey_count wall_says.x   // whole storeys in the wall; grid stops below this
+#define relief_dress wall_says.y   // (town_dress)
+#define relief_len wall_says.z
+#define blind_from wall_says.w     // from which storey its windows have blinds (#3253, WindowBlinds.From): 0 none, 1 every storey, 2 from the first
 
 #ifdef STYLE_REAL
 #include "res://shaders/body/building_real.gdshaderinc"
-varying flat float rs_clad;     // 1 a glass tower banded with bright panels (real_clad_tower), of its baked colour: weather would shift it
-varying flat float rs_house;    // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
+varying flat vec2 rs_says;
+#define rs_clad rs_says.x      // 1 a glass tower banded with bright panels (real_clad_tower), of its baked colour: weather would shift it
+#define rs_house rs_says.y     // a number of the building's own, 0 without storeys: its storey height, as measured, is no other's
 varying flat vec3 rs_plaster;   // a village house's own render (real_plaster), r < 0 where the baked colour stays
 varying flat vec4 rs_corner;    // where the triangle's first vertex stands on the map: the same for all of a door's leaf; zw: 1 where the wall run only bends at its start, its far end (BuildingMeshBuilder.BluntEndStep). One varying: 32 is the limit
 // the realistic styles' surface goes through every wall function; the other styles' have no such argument
@@ -89,9 +100,11 @@ varying flat vec4 rs_corner;    // where the triangle's first vertex stands on t
 #define SURF
 #endif
 
-varying vec2 facade;   // x = metres along the facade, y = storey coordinate (<0 = none)
-varying float storey_count; // whole storeys in the wall; grid stops below this
-varying vec3 wall_frame; // xy = the wall's horizontal tangent (x, z), z = storey height in metres (the mesh's own frame)
+varying vec2 facade_in;   // x = metres along the facade, y = storey coordinate (<0 = none); fragment() reads it as `facade`
+varying float base_drop;  // a plain wall's, a dressed base's, a semi-basement wall's (#2777): metres the ground lies under the floor here (under 0: over it), -100 not known
+varying vec4 wall_frame; // xy = the wall's horizontal tangent (x, z), z = storey height in metres (the mesh's own frame);
+                         // w = its building's night windows (#3284, CUSTOM3: the use whole, the building's seed in the fraction; 0 the old rule).
+                         // A vec4 takes the one slot a vec3 did: no varying more (#3367)
 // wall_frame's direction in world space (#1799): the wall's tangent, a pitched roof's up-slope, a solar roof's across
 // direction, turned by MODEL_MATRIX. A building mesh is built in its tile's frame, and an earth leaf's stand-in node is
 // turned in the world (far from Switzerland by a lot): read as a world direction, the fake rooms behind the glass and
@@ -124,6 +137,91 @@ float occupancy(vec3 p) {
         }
     }
     return busy;
+}
+
+// --- night windows by the hour and the building's use (#3284; Terrain/NightWindows is the twin on the CPU: keep the two alike)
+// wall_frame.w: 1 a home, 2 offices, 3 a shop under homes or offices, 4 works, 5 a public building; 0 the old rule. A window
+// is lit where its own hash is over night_lit_from: the hour slides the threshold, so the same windows go out first every night.
+
+float nw_home(float t) {
+    float late = smoothstep(21.5, 25.0, t);
+    float morning = 0.25 * smoothstep(29.5, 30.5, t) * (1.0 - smoothstep(31.0, 33.0, t));
+    return 0.10 + 0.60 * smoothstep(15.5, 19.5, t) * (1.0 - late) + 0.02 * late + morning;
+}
+
+float nw_office(float t) {
+    float working = (1.0 - smoothstep(17.5, 19.5, t)) + smoothstep(30.5, 32.0, t);
+    float evening = 1.0 - smoothstep(20.5, 21.5, t);
+    return 0.03 + mix(1.0, 0.15, world_clock.y) * (0.55 * working + 0.12 * evening);
+}
+
+// the hour from noon to the next noon (12..36), shifted by the building's own habit, up to 3/4 h either way
+float nw_hours(float seed) {
+    float h = mod(world_clock.x + (seed - 0.5) * 1.5 + 48.0, 24.0);
+    return h < 12.0 ? h + 24.0 : h;
+}
+
+// the use and seed as the mesh stores them (NightWindows.Code: the seed in thousandths). The varying drifts in its last bits
+// across a triangle, and the hash makes that drift a lit or dark pixel: a speckled window. Back on the grid, a facade is one value.
+float nw_code() {
+    return floor(wall_frame.w * 1000.0 + 0.5) / 1000.0;
+}
+
+// a window's own salt: its building's seed, so two houses' windows are not lit alike
+vec2 nw_salt() {
+    float seed = fract(nw_code());
+    return vec2(seed * 61.7, seed * 13.1);
+}
+
+// the share of this window's kind lit at full night; cell = (column along the wall, under 0 the mean over the columns; storey,
+// 0 the ground floor)
+float night_share(vec2 cell) {
+    float code = nw_code();
+    if (code < 0.5) return 0.65;
+    float use = floor(code), seed = fract(code);
+    float t = nw_hours(seed);
+    bool ground = cell.y < 1.0;
+    if (use < 1.5) return nw_home(t);
+    if (use > 2.5 && use < 3.5) {
+        // a shop's window: lit while open and through the evening, then one in three keeps its display lit
+        if (ground) return 0.33 + 0.55 * ((1.0 - smoothstep(21.5, 22.5, t)) + smoothstep(30.5, 31.5, t));
+        if (seed < 0.5) return nw_home(t);
+    }
+    if (use > 3.5 && use < 4.5)
+        return 0.03 + mix(1.0, 0.15, world_clock.y) * 0.25 * ((1.0 - smoothstep(17.5, 19.5, t)) + smoothstep(30.5, 32.0, t));
+    float s = nw_office(t);
+    if (use > 4.5) return max(0.10, s * 0.8) + (ground ? 0.15 : 0.0);
+    // offices: the lobby, a cleaners' floor in five from half past six to nine, a stairwell's column in fourteen all night
+    if (ground) s = max(s, 0.25 + 0.20 * (1.0 - smoothstep(21.5, 22.5, t)));
+    if (hash(vec2(cell.y, seed * 71.0)) < 0.2) s = mix(s, 0.9, smoothstep(18.5, 19.0, t) * (1.0 - smoothstep(21.0, 21.5, t)));
+    // (cell.x under 0: a far facade's mean over its columns, ont_tower_far: the stairwells at their share, never one column's
+    // draw for the whole wall, which lit a far office block all night)
+    if (cell.x < 0.0) s = mix(s, 0.95, 0.07);
+    else if (hash(vec2(cell.x, seed * 53.0 + 1.7)) < 0.07) s = 0.95;
+    return s;
+}
+
+// a window's hash is over this, it is lit (before the players inside)
+float night_lit_from(vec2 cell) {
+    return mix(0.86, 1.0 - night_share(cell) - 0.2 * world_lights, world_night * world_lamps);
+}
+
+// the window's light: warm in a home, now and then cooler or a television's blue; neutral white in offices and works
+vec3 night_tone(vec2 cell) {
+    float code = nw_code();
+    if (code < 0.5) return vec3(1.0);
+    float use = floor(code), seed = fract(code);
+    bool home = use < 1.5 || use > 2.5 && use < 3.5 && cell.y >= 1.0 && seed < 0.5;
+    if (use > 2.5 && use < 3.5 && cell.y < 1.0) return vec3(1.0);
+    vec3 lit = max(window_lit, vec3(0.05));
+    vec2 c = cell + nw_salt();
+    // offices, works, public: a neutral white near 4000 K, about two thirds as bright as a home's window (luminance 0.54 against
+    // 0.83), each pane a little brighter or dimmer than the next
+    if (!home) return vec3(0.62, 0.53, 0.43) * (0.88 + 0.24 * hash(c + 6.7)) / lit;
+    float r = hash(c + 5.1);
+    if (r < 0.06) return vec3(0.42, 0.56, 0.95) * 0.75 / lit;
+    if (r < 0.30) return vec3(0.93, 0.88, 0.74) / lit;
+    return vec3(0.85 + 0.30 * hash(c + 8.8));
 }
 
 #ifdef STYLE_REAL
@@ -202,9 +300,14 @@ float band(float edge, float x, float w) {
 // a storey tall on a sloped street. It is a dressed stone base in courses, its top a water table at the floor; a cellar
 // vent with iron bars under most window columns; and on a sloped old town's semi-basement run
 // (BuildingMeshBuilder.SemiBasementFlag) a row of windows of its own instead. Under the ground it is never seen.
+// Outside a town over ground falling 3 m or more under the floor (#2777, `raised`: a dressed base) it is metres of base:
+// in the wall's own material (`mat` 0 stone, a regional look's or a town's; 1 render; 2 concrete), its ledge at the floor,
+// a few small cellar openings in each storey's depth of it, fewer lower down.
 // u metres along the run (the window grid's), d metres under the floor; px metres a pixel spans.
+// drop: the ground's depth under the floor here (-100 not known), slope its change along u, off the metres of storeys carried
+// down over this base (#2777): an opening whose lower edge the ground covers at either corner is left out (Saillon, Lutry)
 vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float legible, bool semi, bool openings,
-        inout float glass, inout vec3 glow SURF_ARG) {
+        bool raised, int mat, float drop, float slope, float off, inout float glass, inout vec3 glow SURF_ARG) {
     vec3 stone = mix(col, vec3(0.70, 0.67, 0.61), 0.6) * 0.86;
     const float course = 0.42;
     const float block = 1.15;
@@ -213,6 +316,7 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     float f = fract(d / course) * course;     // metres under the course's top
     float bx = u / block + (mod(k, 2.0) > 0.5 ? 0.5 : 0.0);
     float jl = fine_detail(0.05, px) * legible;
+    float fd = d;                             // metres under the base's top
     vec3 c = stone * mix(0.95, 1.05, hash(vec2(floor(bx), k) + 3.1) * legible + (1.0 - legible) * 0.5);
 #ifdef STYLE_REAL
     c = real_stone_pale(stone, vec2(u, -d), rs);
@@ -220,7 +324,21 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     else if (d < 0.18) c *= 0.7;
     rs.wall = c;
 #else
-    if (d < 0.14) {
+    if (raised && mat != 0) {
+        // render or concrete, the wall's own tone gone grey and darker toward the ground's splash
+        vec3 m = mat == 2 ? mix(col, vec3(0.66, 0.65, 0.62), 0.75) * 0.92 : col * 0.84;
+        float grain = hash(floor(vec2(u, d) / 0.25) + 7.7);
+        c = m * mix(1.0, mix(0.96, 1.04, grain), legible);
+        if (mat == 2) {
+            float bd = fract(d / 0.6) * 0.6, bu = fract(u / 1.2) * 1.2;
+            if (bd < 0.02) c *= mix(1.0, 0.9, jl);                                          // a formwork board's joint
+            else if (abs(bd - 0.3) < 0.025 && abs(bu - 0.6) < 0.025) c *= mix(1.0, 0.55, jl); // a tie hole
+        }
+        if (fd >= 0.0 && fd < 0.14) {
+            c = mix(m, vec3(0.80, 0.78, 0.74), 0.45) * 1.08;                               // the ledge where it begins
+            if (fd > 0.10) c *= mix(1.0, 0.65, jl);                                        // its shadow under it
+        }
+    } else if (d < 0.14) {
         c = mix(stone, mix(col, vec3(0.80, 0.78, 0.73), 0.6), 0.7);                        // the water table at the floor
         if (d > 0.10) c *= mix(1.0, 0.65, jl);                                             // its shadow on the course below
     } else if (f < joint) {
@@ -234,16 +352,20 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
     if (!openings) return c;
 
     float cu = fract(u / window_spacing) * window_spacing;   // metres into the window column
-    vec2 cell = vec2(floor(u / window_spacing), -1.0);
-    float r = hash(cell + 11.3);
-    if (semi) {
+    float column = floor(u / window_spacing);
+    float r = hash(vec2(column, -1.0) + 11.3);
+    if (semi && d < storey_h) {
         // a semi-basement's window under each column, its stone surround, two bars
         float x0 = 0.32 * window_spacing, x1 = 0.68 * window_spacing;
         float y0 = 0.25, y1 = min(storey_h - 0.6, 1.75);   // its head just under the water table: most of it shows where a street meets the wall a metre down
         float sur = 0.12;
-        if (cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
+        // StoreyFoot.SemiWindowFoot (#2777): its sill and surround over the ground at both its corners, the window shortened
+        // to it where a street meets the wall less deep (a Geneva front, Lutry); left out where under 0.35 m of it would show
+        if (drop > -50.0) y1 = min(y1, min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) - off - 0.15);
+        bool clear = y1 - y0 >= 0.35;
+        if (clear && cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
             if (cu > x0 && cu < x1 && d > y0 && d < y1) {
-                bool lit = r > mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps);
+                bool lit = hash(vec2(column, -1.0) + 11.3 + nw_salt()) > night_lit_from(vec2(column, 0.0));
                 vec3 win = lit ? window_lit : window_color;
                 float bw = (x1 - x0) / 3.0;
                 bool bar = abs(fract((cu - x0) / bw + 0.5) - 0.5) * bw < 0.025;
@@ -254,15 +376,21 @@ vec3 plinth_facade(vec3 col, float u, float d, float storey_h, float px, float l
                 c = mix(c, mix(col, vec3(0.82, 0.80, 0.75), 0.65), legible);               // the dressed surround
             }
         }
-    } else if (r < 0.72) {
-        // a cellar vent under most columns: a low opening behind three iron bars
+    } else {
+        // a cellar vent under most columns; in a dressed base a few in each storey's depth of it, fewer lower down
+        float level = raised ? floor(max(fd, 0.0) / storey_h) : 0.0;
+        float vd = raised ? fd - level * storey_h : d;     // metres under the vents' level's top
+        float vr = raised ? hash(vec2(column, -2.0 - level) + 11.3) : r;
+        float odds = raised ? (level < 0.5 ? 0.45 : 0.2) : 0.72;
         float x0 = 0.40 * window_spacing, x1 = 0.60 * window_spacing;
         float y0 = 0.32, y1 = 0.72, sur = 0.07;
-        if (cu > x0 - sur && cu < x1 + sur && d > y0 - sur && d < y1 + sur) {
-            if (cu > x0 && cu < x1 && d > y0 && d < y1) {
+        float vbottom = (raised ? level * storey_h : d - vd) + y1 + off;   // its lower edge, metres under the floor
+        bool clear = drop < -50.0 || min(drop + (x0 - cu) * slope, drop + (x1 - cu) * slope) >= vbottom;
+        if (clear && fd > 0.0 && vr < odds && cu > x0 - sur && cu < x1 + sur && vd > y0 - sur && vd < y1 + sur) {
+            if (cu > x0 && cu < x1 && vd > y0 && vd < y1) {
                 float bw = (x1 - x0) / 4.0;
                 bool bar = abs(fract((cu - x0) / bw + 0.5) - 0.5) * bw < 0.02;
-                vec3 dark = mix(vec3(0.05, 0.05, 0.06), vec3(0.12), clamp((d - y0) / (y1 - y0), 0.0, 1.0));
+                vec3 dark = mix(vec3(0.05, 0.05, 0.06), vec3(0.12), clamp((vd - y0) / (y1 - y0), 0.0, 1.0));
                 c = mix(c, bar ? vec3(0.22, 0.22, 0.24) : dark, legible);
             } else {
                 c = mix(c, mix(col, vec3(0.82, 0.80, 0.75), 0.65), legible);
@@ -278,6 +406,58 @@ float known_run(int reg, int dress, float run_len) {
     if (reg == 0 && dress >= 1 && dress <= 5) return run_len;
     if ((reg == 9 || reg == 10 || reg == 11 || reg == 15) && run_len < 998.5) return run_len;
     return 0.0;
+}
+
+#ifndef STANDALONE
+// --- external blinds (#3253, WindowBlinds): stores a lamelles and roller shutters on a block or house since 1930 ------
+// How far down a window's blind is, of its opening's height (0 up in its box, 1 down to the sill): from the window and
+// the house, most up by day, more down at night and where the sun stands on the wall; a lit window's at most half down.
+float blind_down(vec2 cell, float house, float sun_on, bool lit) {
+    float r = hash(cell + vec2(house * 37.0, 3.3));
+    float full = mix(0.07, 0.33, world_night) + 0.30 * sun_on;
+    float part = mix(0.20, 0.24, world_night) + 0.18 * sun_on;
+    float down = r < full ? 1.0 : r < full + part ? 0.2 + 0.6 * hash(cell + vec2(9.1, house * 53.0)) : 0.0;
+    return lit ? min(down, 0.5) : down;
+}
+
+// A house's blinds (one colour, one kind): aluminium, beige, brown, slate, an old roller's grey-green or, seldom, off-white;
+// a third of the houses rollers (flat strips into a box in the lintel), the rest lamellae (a packet at the head when up).
+// Darker than a rendered wall, so a lowered one reads as a blind in its opening, not as the wall.
+vec3 blind_tone(float house) {
+    float k = fract(house * 13.7);
+    return k < 0.28 ? vec3(0.50, 0.51, 0.51) : k < 0.46 ? vec3(0.55, 0.49, 0.38) : k < 0.64 ? vec3(0.30, 0.22, 0.15)
+         : k < 0.8 ? vec3(0.27, 0.28, 0.29) : k < 0.92 ? vec3(0.36, 0.40, 0.34) : vec3(0.66, 0.65, 0.61);
+}
+
+// A blind at y metres under the opening's head: its slats, each lit at its top and shaded under, the line between them
+// a gap (lamellae: a lit room shows through it at night) or a groove (a roller); the lines fade out with distance.
+vec3 blind_slats(float y, vec3 tone, bool roller, float px, out float gap) {
+    float pitch = roller ? 0.05 : 0.08;
+    float f = fract(y / pitch);
+    float line = fine_detail(pitch * 0.5, px);
+    float edge = roller ? smoothstep(0.82, 1.0, f) : smoothstep(0.68, 0.95, f);
+    gap = roller ? 0.0 : edge * line;
+    vec3 c = tone * mix(1.0, 1.04 - 0.12 * f, line);
+    return mix(c, tone * 0.5, edge * line * 0.75);
+}
+
+#endif
+
+// A balcony's awning (#3253, Balconies.AwningOf): its house's muted canvas (orange-brown, olive, grey-blue, beige, wine,
+// grey), a code from 6 up striped with cream every 0.2 m along. How far out it is, of the way to the balcony's front, from
+// the balcony's own fraction: most out on a sunny day, nearly all rolled in at night; rolled in, only its box shows.
+float awning_out(float own) {
+    float sun_day = smoothstep(0.08, 0.35, normalize(world_sun_dir).y) * (1.0 - world_night);
+    float out_share = 0.15 + 0.6 * sun_day;
+    return own < out_share ? 0.45 + 0.55 * fract(own * 7.31) : 0.0;
+}
+
+vec3 awning_tone(int code, float along) {
+    int k = code % 6;
+    vec3 c = k == 0 ? vec3(0.55, 0.30, 0.16) : k == 1 ? vec3(0.38, 0.40, 0.24) : k == 2 ? vec3(0.33, 0.40, 0.47)
+           : k == 3 ? vec3(0.68, 0.60, 0.45) : k == 4 ? vec3(0.45, 0.18, 0.17) : vec3(0.48, 0.48, 0.46);
+    if (code >= 6 && fract(along / 0.4) > 0.5) c = vec3(0.82, 0.79, 0.70);
+    return c;
 }
 
 // Where a window's folded shutters may stand along a wall run (#3052): x the first metre clear of the quoins at its start,
@@ -306,8 +486,6 @@ vec2 shutter_clear(int reg, int dress, float run_len) {
 // broad string course, a rusticated ground floor, quoins at the run's ends). The tones are the wall's own, lighter
 // (S22 colours the walls; a surround is the same render, raised). q = metres in the window cell, lo/hi its opening,
 // u metres along the run, run_len the run's length, y_m metres above the floor, px metres a pixel spans.
-varying float relief_dress;
-varying float relief_len;
 
 // 4, 5: a housing estate's block (#2675, BuildingMeshBuilder.EstateDress): over the ground floor a balcony along each
 // storey, its slab and concrete parapet standing estate_depth out of the wall; on a loggia block (5) a fin every two window
@@ -579,7 +757,8 @@ vec3 solar_field(vec3 col, inout vec3 n, inout float glass, vec2 q, vec2 ext, fl
 
 varying float garage_flag;  // UV2.y: -1 a footing (foundation masonry under a base, plaster in the
                             // realistic style), 0 plain (-0.05 to -0.45: a row house's plain wall, its shutter
-                            // seed, #2711), 1 neon sign, 2 garage wall (storey_count = eave m),
+                            // seed, #2711; 0.05 a semi-basement, #2423; 0.075 a dressed base, #2777, 0.078 one with a stone base), 1 neon sign, 1.3 a stairwell's glass (#3145),
+                            // 2 garage wall (storey_count = eave m),
                             // 3 a wall run too short for a window (bands and plinth only),
                             // 4-23 a castle wall (storey_count = the run's height m; +1 a level head,
                             // +2 its foot on the ground, +4 x its variant; wall_frame.z the run's length)
@@ -856,6 +1035,12 @@ vec3 castle_wall(vec3 col, vec2 q, float h, float len, bool level, bool foot, in
     return col;
 }
 
+// A tower's style (OntarioHouses.Tower, #2328): an office slab, a glass tower, an apartment tower, a glass condo. Its
+// facade is drawn to the far stand-in and on it, never faded to a blank wall: a high-rise reads from across the city.
+bool ont_tower(int s) {
+    return s == 9 || s == 10 || s == 15 || s == 16;
+}
+
 #ifndef STANDALONE
 // (a standalone headset or a phone keeps the plain flat windows: the full facade is too big for an Adreno's compiler)
 // --- Ontario's facades (#2226, docs/notes/terrain/ontario-houses.md) ---------------------------
@@ -866,12 +1051,6 @@ const vec3 ont_trim = vec3(0.90, 0.90, 0.88);
 
 bool ont_brick_style(int s) {
     return s == 1 || s == 2 || s == 4 || s == 6 || s == 7 || s == 8 || s == 13;
-}
-
-// A tower's style (OntarioHouses.Tower, #2328): an office slab, a glass tower, an apartment tower, a glass condo. Its
-// facade is drawn to the far stand-in and on it, never faded to a blank wall: a high-rise reads from across the city.
-bool ont_tower(int s) {
-    return s == 9 || s == 10 || s == 15 || s == 16;
 }
 
 // A slab or apartment tower in brick rather than concrete (#2328): OntarioHouses' tower brick is warm, linear red 2.8
@@ -938,8 +1117,8 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
     vec2 cell = vec2(floor(f.x / cw), k);
     vec2 q = vec2((fract(f.x / cw) - 0.5) * cw, fract(f.y) * sh); // metres from the cell's middle, up its storey
     float r = hash(cell + 3.3);
-    float lit_from = mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps) - busy * 0.45;
-    bool lit = hash(cell) > lit_from;
+    float lit_from = night_lit_from(cell) - busy * 0.45;
+    bool lit = hash(cell + nw_salt()) > lit_from;
     float fd = fine_detail(0.05, px);             // a bar, a moulding
     float legible = fine_detail(0.4, px);         // a whole window or shopfront: read until a pixel spans 0.4 m
 
@@ -962,8 +1141,8 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
                 if (letter) { col = vec3(0.97, 0.95, 0.88); glow += col * 0.6; }
             } else if (m.y > 0.3 && m.y < 2.8 && uu > 0.35 && uu < 7.65) {
                 bool frame = abs(uu - 4.0) < 0.05 || fract((uu - 0.35) / 1.82) < 0.03 || m.y > 2.72 || m.y < 0.38;
-                col = frame ? vec3(0.55, 0.57, 0.60) : ont_glass(vec2(uu, m.y), vec2(0.35, 0.3), vec2(7.65, 2.8), hash(vec2(unit, 9.0)) > lit_from);
-                if (!frame) { glass = 1.0; if (hash(vec2(unit, 9.0)) > lit_from) glow = window_lit; }
+                col = frame ? vec3(0.55, 0.57, 0.60) : ont_glass(vec2(uu, m.y), vec2(0.35, 0.3), vec2(7.65, 2.8), hash(vec2(unit, 9.0) + nw_salt()) > lit_from);
+                if (!frame) { glass = 1.0; if (hash(vec2(unit, 9.0) + nw_salt()) > lit_from) glow = window_lit; }
             } else if (m.y >= 2.8 && m.y <= 3.0) {
                 col *= 0.75;                         // the canopy's shadow
             }
@@ -1041,7 +1220,7 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
             return mix(col, mix(behind, vec3(0.70, 0.80, 0.82), 0.35), legible);
         }
         if ((mull < 0.03 || mull > 0.97) && fine_detail(0.04, px) > 0.0) return mix(col, vec3(0.34, 0.36, 0.38), fd);
-        bool on = hash(vec2(floor(f.x / 1.5), k)) > lit_from;
+        bool on = hash(vec2(floor(f.x / 1.5), k) + nw_salt()) > lit_from;
         vec3 g = mix(ont_glass(q, vec2(0.0, 0.28), vec2(1.0, sh), on), col * 1.2, on ? 0.0 : 0.35);
         glass = 1.0;
         if (on) glow = window_lit;
@@ -1062,7 +1241,7 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
                 glass = 1.0 - fd;   // a bar too thin to read goes back to glass, not to the panels' white
                 return mix(window_color * 0.45, vec3(0.060, 0.064, 0.068), fd);
             }
-            bool room = hash(vec2(floor(f.x / 1.6), k)) > lit_from;
+            bool room = hash(vec2(floor(f.x / 1.6), k) + nw_salt()) > lit_from;
             glass = 1.0;
             if (room) glow = window_lit;
             return ont_glass(q, vec2(0.0, band.x), vec2(1.0, band.y), room);
@@ -1077,7 +1256,7 @@ vec3 ontario_facade(int s, vec3 col, vec2 f, float sh, float count, float px, fl
         }
 #endif
         if (mullion || (s == 10 && abs(q.y - 0.85) < 0.025)) return mix(col, vec3(0.30, 0.32, 0.34), fd);
-        bool on = hash(vec2(floor(f.x / 1.6), k)) > lit_from;
+        bool on = hash(vec2(floor(f.x / 1.6), k) + nw_salt()) > lit_from;
         vec3 g = ont_glass(q, vec2(0.0, g0), vec2(1.0, g1), on && !spandrel);
         if (s == 10) g = mix(g, col * 1.25, spandrel ? 0.75 : 0.35);
         glass = 1.0;
@@ -1177,7 +1356,7 @@ vec3 ont_tower_far(int s, vec3 col, vec2 f, float sh, float count, float detail,
         // the white slab edges are the rest of the storey
         col = vec3(0.88, 0.89, 0.88);
     }
-    float lit_share = clamp(1.0 - (mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps) - busy * 0.45), 0.0, 1.0);
+    float lit_share = clamp(1.0 - (night_lit_from(vec2(-1.0, max(floor(f.y), 1.0))) - busy * 0.45), 0.0, 1.0);
     glass = cov;
     glow = window_lit * lit_share * cov;
     return mix(col, mix(g, window_lit, lit_share * world_night * world_lamps), cov);
@@ -1346,22 +1525,28 @@ vec3 engadin_wall(int reg, vec3 col, bool barn, float place, float u, float y, f
 // A lowland village's wall: col the wall colour (render, timber or rubble), u metres along, y metres up, storey_h the storey.
 vec3 lowland_wall(int reg, vec3 col, bool barn, float place, float u, float y, float px, float storey_h SURF_ARG) {
     if (reg == 9 || reg == 11) {
-        // a Valais valley house: rubble under a lime wash, worn through in a few soft-edged patches, most of all low on
-        // the wall; about a fifth of it shows its stones. Dressed stone quoins up its corners (#2572; place: the run's
-        // length). ValaisTimber (11): larch logs over its stone ground storey
+        // a Valais valley house: rubble under a lime wash, worn through in a few patches, most of all low on the wall and
+        // at its corners. Dressed stone quoins up its corners (#2572; place: the run's length). ValaisTimber (11): larch
+        // logs over its stone ground storey
         if (reg == 11 && y >= storey_h) return chalet_logs(vec3(0.40, 0.28, 0.18), u, y, px SURF);
         // col is the house's lime wash (off-white, sand, pale grey, warm: RegionalLooks.Wall), or, darker than
         // ValaisWashFrom (0.27), its bare rubble with only a few scraps of wash left (#2572)
         bool bare = dot(col, vec3(0.30, 0.59, 0.11)) < 0.27;
         vec3 rubble = bare ? col : vec3(0.31, 0.28, 0.24);
         vec3 stone = rubble_stone(rubble, u, y, px SURF);
-        float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3) + 0.05 * min(y, 4.0);
-        // #2775: the wash has fallen off in a few patches with a hard, ragged edge (a soft halo read as a stain): fewer
-        // than before (about a tenth of the wall), the edge one pixel wide and chipped, and a thin shade along it where
-        // the plaster's thickness stands over the stone
+        float wash = 0.65 * lowland_noise(vec2(u, y) / 2.4) + 0.35 * lowland_noise(vec2(u, y) / 0.8 + 7.3);
+        // #2775: the wash has fallen off in a few patches with a hard, ragged edge (a soft halo read as a stain), the
+        // edge one pixel wide and chipped, and a thin shade along it where the plaster's thickness stands over the stone
         wash += 0.05 * (lowland_noise(vec2(u, y) / 0.12 + 3.1) - 0.5);
+        // #3445: a washed wall bare on about a twentieth of it, never a tenth: the damp foot (its lowest 1.2 m) and the
+        // splashed corners (to 2.5 m) most, only small spots higher, no bare piece taller than a storey; a bare house
+        // keeps scraps of wash on about a tenth, higher up (a twin of the noise measured 46 % bare at the old 0.66
+        // threshold: it read as a ruin)
+        float corner = place > 2.0 && place < 998.5 ? min(u, place - u) : 9.0;
+        float damp = 0.40 * (1.0 - clamp(y / 1.2, 0.0, 1.0)) + 0.30 * (1.0 - min(corner / 1.5, 1.0)) * (1.0 - clamp(y / 2.5, 0.0, 1.0));
+        wash += bare ? 0.05 * min(y, 4.0) : -damp;
         float edge = max(px * 0.6, 0.004);
-        float from = bare ? 0.66 : 0.25;
+        float from = bare ? 0.90 : 0.19;
         float cover = smoothstep(from - edge, from + edge, wash);
         vec3 plaster = mix(stone, bare ? vec3(0.55, 0.52, 0.46) : col, 0.85);
         plaster *= 1.0 - 0.22 * (1.0 - smoothstep(from + edge, from + edge + 0.012, wash));
@@ -1532,21 +1717,30 @@ bool blooms(inout vec3 col, vec2 q, float palette, float px) {
 void vertex() {
     PATTERN_VERTEX
     world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    facade = UV;
-    wall_frame = CUSTOM0.xyz;
+    facade_in = UV;
+    wall_frame = vec4(CUSTOM0.xyz, CUSTOM3.x);
     roof_kind = CUSTOM0.w;
     // a dressed town wall's w is minus (its dress x 1000 + its run's length), #2459
     float rw = max(-CUSTOM0.w, 0.0);
     relief_dress = floor(rw / 1000.0 + 1e-4);
     relief_len = rw - relief_dress * 1000.0;
+    // its blinds ride on the dress (TownBlocks.DressFrame: 8 x WindowBlinds.From added; a village look's 100 and up apart)
+    blind_from = relief_dress > 7.5 && relief_dress < 99.5 ? floor(relief_dress / 8.0) : 0.0;
+    relief_dress -= blind_from * 8.0;
     vec3 frame_dir = roof_kind > 1.5 ? vec3(cos(CUSTOM0.z), 0.0, sin(CUSTOM0.z))
         : roof_kind > 0.5 ? CUSTOM0.xyz : vec3(CUSTOM0.x, 0.0, CUSTOM0.y);
     wall_dir = (MODEL_MATRIX * vec4(frame_dir, 0.0)).xyz;
     roof_uv = vec2(UV.x, UV2.x);
     roof_len = UV2.y;
     // a roof's UV2 is its own frame, not a storey count or a garage flag
-    storey_count = roof_kind > 0.5 ? 0.0 : UV2.x;
     garage_flag = roof_kind > 0.5 ? 0.0 : UV2.y;
+    // a dressed base's count carries the ground's depth under the floor in its fraction, metres / 100 (StoreyFoot.Carry)
+    // a plain wall's, a dressed base's or a semi-basement wall's count carries the ground's depth under the floor in its
+    // fraction, (10 + metres) / 100 (StoreyFoot.Carry); a fraction of 0 says none
+    bool carries = roof_kind < 0.5 && garage_flag > -0.01 && garage_flag < 0.08;
+    float carry_f = fract(UV2.x);
+    base_drop = carries && carry_f > 0.005 ? carry_f * 100.0 - 10.0 : -100.0;
+    storey_count = roof_kind > 0.5 ? 0.0 : carries ? floor(UV2.x) : UV2.x;
 #ifdef STYLE_REAL
     rs_house = roof_kind > 0.5 || garage_flag > 3.5 || storey_count < 0.5 ? 0.0
         : real_hash(vec2(floor(CUSTOM0.z * 200.0 + 0.5), floor(storey_count * 10.0 + 0.5)));
@@ -1573,6 +1767,45 @@ void fragment() {
     }
 
     vec3 col = COLOR.rgb;
+    // --- a base carries the storeys down (#2777) ---------------------------------------------------------------------
+    // Where the ground falls far under a slope building's floor, its own storeys go on down through the base, column by
+    // column: whole storeys while 1.5 m of base is left under them (StoreyFoot.BaseMin) at the lower of the column's two
+    // edges, so no window's corner comes within 0.8 m of the ground. A semi-basement wall (#2423) keeps its row of
+    // semi-basement windows under the floor and carries them under it. Each carried storey is drawn as one of the
+    // building's own: a chalet's or barn's masonry ground storey under that look, else an upper storey (its windows, its
+    // estate bands); under them the base, its ledge at its top.
+    vec2 facade = facade_in;
+    // the ground's depth is a line along the wall: its slope in u, from derivatives taken outside any branch
+    float carry_ux = dFdx(facade_in.x), carry_uy = dFdy(facade_in.x);
+    float carry_slope = (dFdx(base_drop) * carry_ux + dFdy(base_drop) * carry_uy) / max(carry_ux * carry_ux + carry_uy * carry_uy, 1e-8);
+    float carry_off = 0.0;   // metres of storeys carried down over the base (the base's openings measure from the floor)
+    if (garage_flag > 0.025 && base_drop > -50.0 && facade.y < 0.0 && wall_frame.z > 0.5 && roof_kind < 0.5) {
+        float h = wall_frame.z;
+        float row0 = garage_flag < 0.07 ? 1.0 : 0.0;   // a semi-basement's row of windows stays
+        // the ground's depth at the lower of the window column's edges
+        float c0 = floor(facade.x / window_spacing) * window_spacing;
+        float dmin = base_drop + min((c0 - facade.x) * carry_slope, (c0 + window_spacing - facade.x) * carry_slope);
+        float carried = max(floor((dmin - row0 * h - 1.5) / h), 0.0);
+        int look = regional_look(COLOR.a);
+        // an estate's bands or loggias (#2675) go on down a carried storey; where they cannot (a regional look, too few
+        // storeys for a banded one), no storey is carried: the plain base, never single windows under the bands (#3191)
+        if (relief_dress > 3.5 && relief_dress < 5.5 && (look != 0 || storey_count < 2.5)) carried = 0.0;
+        // storeys carried under a semi-basement row: the row is one of them, an ordinary storey in the wall's render with
+        // its windows; stone and bars only in the base under them (#3191, bb1). Without them the row stays as it is
+        if (carried > 0.0) { carried += row0; row0 = 0.0; }
+        if (facade.y >= -row0) {
+            // the floor's own row: a semi-basement's windows, as they are
+        } else if (facade.y >= -row0 - carried) {
+            float row = look == 1 || look == 2 || look == 5 || storey_count < 2.5 ? 0.0
+                : 1.0 + mod(floor(-facade.y) + 1.0, max(storey_count - 2.0, 1.0));
+            facade.y = row + fract(facade.y);
+        } else if (carried > 0.0) {
+            // the base under the carried storeys: metres under its own top, its ledge and a few openings
+            float shift = carried + row0;
+            facade.y += shift;
+            carry_off = shift * h;
+        }
+    }
 #ifdef STYLE_REAL
     // the surface's frame, metres (along, up): a pitched roof's own, a wall's facade, else the ground plan
     bool rs_roof = roof_kind > 0.5 && roof_kind < 1.5;
@@ -1626,7 +1859,7 @@ void fragment() {
     // normal so the grid runs along each facade instead of along world axes.
     // Drop the pattern once a storey is thinner than a couple of pixels, otherwise it
     // aliases into confetti at the low internal render resolution.
-    float detail = fwidth(facade.y);
+    float detail = fwidth(facade_in.y);   // the wall's own storeys: no seam where a carried one starts (#2777)
     // stop a little below the wall plate so the eave never cuts a row in half
     float top = storey_count - 0.22;
     vec3 glow = vec3(0.0);
@@ -1805,6 +2038,13 @@ void fragment() {
         // houses' fronts (a sliver a few decimetres wide that showed a strip of window and shutter at the joint)
         float run_m = known_run(reg, int(relief_dress + 0.5), relief_len);
         windowed = windowed && (run_m <= 0.0 || cell.x * window_spacing + hi.x <= run_m && cell.x * window_spacing + lo.x >= 0.0);
+        // no window the ground covers (#2777, StoreyFoot.OpeningStays; Saillon's uphill side, Lutry's sloping pavement): its
+        // lower edge 0.8 m over the ground at both its corners, the ground's line the wall carries (a carried storey's true
+        // height under the floor)
+        if (windowed && base_drop > -50.0) {
+            float wg = base_drop + min((cell.x * window_spacing + lo.x - u) * carry_slope, (cell.x * window_spacing + hi.x - u) * carry_slope);
+            windowed = wg + (floor(facade_in.y) + wlo.y) * storey_h >= 0.8;
+        }
 
         // shutters on some houses, not on blocks of flats or a church: one paint a house; a row house's own (#2711: its
         // seed in UV2.y, -0.05 to -0.45, BuildingMeshBuilder.RowHouseFlag), else the building's own, from its baked colour
@@ -1840,14 +2080,24 @@ void fragment() {
         // the stand-in takes over unseen (#1112; every preset's distance since #1216)
         legible *= 1.0 - smoothstep(0.5 * world_building_box_from, 0.7 * world_building_box_from,
             length(world_pos - CAMERA_POSITION_WORLD));
+#ifndef STANDALONE
+        // its blind (#3253): on a plain wall of a house or block that has them, never with shutters nor on a church's tall
+        // storey; from the first storey up over a town centre's shops (a headset's and a phone's flat windows have none, as
+        // they have no shutters: their building shader is at the edge of a phone's compiler, adreno-building-shader)
+        bool blinded = blind_from > 0.5 && reg == 0 && !shuttered && storey_h < 5.5 && cell.y >= blind_from - 1.0
+            && windowed && in_row && in_col;
+        bool roller = fract(house * 7.3) < 0.33;
+        float sun_on = clamp(sun_f.z * 2.0, 0.0, 1.0) * smoothstep(0.1, 0.4, sun.y) * (1.0 - world_night);
+        vec3 wall_col = col, wall_n = n;
+#endif
 #ifdef STANDALONE
         if (windowed && in_row && in_col) {
             // a standalone headset (#1112): the window as flat glass, lit or not by the same per-window
             // hash; the recess traced into the wall, the room behind, the shutters, the sills and the
             // string courses cost a Quest 2 most of a city's frame seen from above
-            float r = hash(cell);
+            float r = hash(cell + nw_salt());
             float busy = occupancy(world_pos);
-            bool lit = r > mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps) - busy * 0.45;
+            bool lit = r > night_lit_from(cell) - busy * 0.45;
             vec3 win = lit ? window_lit : window_color;
             col = mix(col, win, legible);
             glass = legible;
@@ -1856,11 +2106,11 @@ void fragment() {
 #else
         if (windowed && in_row && in_col) {
             // stable per-window hash decides which ones are lit
-            float r = hash(cell);
+            float r = hash(cell + nw_salt());
             // someone inside lights more of them
             float busy = occupancy(world_pos);
-            // a few lit windows by day, most of a village at night
-            bool lit = r > mix(0.86, 0.35 - 0.2 * world_lights, world_night * world_lamps) - busy * 0.45;
+            // a few lit windows by day; at night by the hour and the building's use (#3284)
+            bool lit = r > night_lit_from(cell) - busy * 0.45;
             // a shuttered house keeps a few of its dark windows shut
             bool closed = shuttered && !lit && busy == 0.0 && hash(cell + 6.6) < 0.15;
             vec3 win = lit ? window_lit : window_color;
@@ -1931,6 +2181,27 @@ void fragment() {
                 float ao = mix(1.0, 0.62, clamp(d.z * th / window_recess, 0.0, 1.0));
                 col *= mix(1.0, ao * shade, legible);
                 if (lit) glow = window_lit * 0.3 * legible;
+            }
+            // its blind, in front of the glass and the reveal (#3253)
+            if (blinded) {
+                float bl_y = blind_down(cell, house, sun_on, lit) * (hi.y - lo.y);
+                if (!roller) bl_y = max(bl_y, min(0.1, 0.12 * (hi.y - lo.y)));   // the lamellae's packet under the head
+                if (hi.y - q.y < bl_y) {
+                    // in the reveal's shade, between its two guide rails, its bottom bar darker
+                    float gap;
+                    float yb = hi.y - q.y, rail = min(q.x - lo.x, hi.x - q.x);
+                    vec3 tone = blind_tone(house);
+                    vec3 slat = blind_slats(yb, tone, roller, px, gap) * mix(0.72, 0.86, smoothstep(0.0, 0.15, yb));
+                    if (yb > bl_y - 0.05) slat = tone * 0.45;
+                    if (rail < 0.045) { slat = vec3(0.22, 0.22, 0.23); gap = 0.0; }
+                    col = mix(wall_col, slat, legible);
+                    n = wall_n;
+                    glass = 0.0;
+                    glow = lit ? window_lit * gap * 0.5 * legible : vec3(0.0);
+#ifdef STYLE_REAL
+                    rs_paint = 0.45;   // painted metal
+#endif
+                }
             }
         } else if (windowed) {
             // --- around the opening: shutters folded back, the sill and its shadow ---------
@@ -2004,13 +2275,19 @@ void fragment() {
     // --- the plinth under a lifted ground floor (#2423): stone, cellar vents, a sloped old town's semi-basement --------
     // a wall only: a roof that is not a pitched roof's frame (flat, or a TIN's odd facet) has v = -1 and the storey count
     // too; a town's footing under a lifted wall (BuildingMeshBuilder.AppendFacedFooting) goes on below -1
-    if (facade.y < 0.0 && abs(n.y) < 0.3 && storey_count > 0.5 && roof_kind < 0.5 && !castle && !garage_wall && ont == 0
+    // a dressed base (#2777: BuildingMeshBuilder.DressedFootFlag 0.075), an Ontario glass tower's too, in stone, render or concrete
+    bool raised_foot = garage_flag > 0.07 && garage_flag < 0.1;
+    if (facade.y < 0.0 && abs(n.y) < 0.3 && storey_count > 0.5 && roof_kind < 0.5 && !castle && !garage_wall
+            && (ont == 0 || raised_foot && ont_tower(ont))
             && garage_flag > -0.5 && garage_flag < 3.5 && wall_frame.z > 0.0 && detail < 0.6) {
         float storey_h = max(wall_frame.z, 0.5);
         float legible = clamp(1.0 - detail / 0.6, 0.0, 1.0) * (1.0 - smoothstep(0.5 * world_building_box_from,
             0.7 * world_building_box_from, length(world_pos - CAMERA_POSITION_WORLD)));
+        // stone under a look or a town's dress, and on a footing piece flagged so (DressedStoneFlag 0.078); render elsewhere
+        int foot_mat = !raised_foot ? 0 : ont > 0 ? 2 : regional_look(COLOR.a) > 0 || relief_dress > 0.5 || garage_flag > 0.0765 ? 0 : 1;
         col = plinth_facade(col, facade.x, -facade.y * storey_h, storey_h, detail * storey_h, legible,
-            garage_flag > 0.025 && garage_flag < 0.1, garage_flag < 2.5, glass, glow SURF);
+            garage_flag > 0.025 && garage_flag < 0.07 && carry_off == 0.0, garage_flag < 2.5,
+            raised_foot || carry_off > 0.0, foot_mat, base_drop, carry_slope, carry_off, glass, glow SURF);
     }
 
     // --- festive lights (a running occasion's world_lights) ---------------------------
@@ -2037,7 +2314,17 @@ void fragment() {
     if (garage_flag < -1.5 && roof_kind < 0.5) {
         vec2 rq = vec2(facade.x, -1.0 - facade.y);
         float rpx = max(fwidth(rq.x), fwidth(rq.y));
-        if (garage_flag > -2.5) {
+        if (garage_flag < -3.5) {
+            // an awning's canvas (#3253): rq.y its share of the way out, storey_count its code and the balcony's fraction
+            float code = floor(storey_count + 1e-3);
+            float reach = awning_out(storey_count - code);
+#ifndef NO_DISCARD
+            if (rq.y > max(reach, 0.05)) {
+                discard;
+            }
+#endif
+            col = rq.y < 0.05 ? vec3(0.62, 0.62, 0.60) : awning_tone(int(code), rq.x);   // rolled in: its box
+        } else if (garage_flag > -2.5) {
             bool solid = railing(int(storey_count + 0.5), rq, rpx, FRAGCOORD.xy, col, glass);
 #ifndef NO_DISCARD
             if (!solid) {
@@ -2059,7 +2346,10 @@ void fragment() {
     // --- garage: the sign's light face, and a painted stripe under the eave -------------
     // The face is a light box: plain paint by day, lit at night like a window. The stripe is
     // paint, shaded like the wall, 0.5 m tall so it still reads as a line a kilometre off.
-    if (garage_flag > 0.5 && garage_flag < 1.5) {
+    if (garage_flag > 1.2 && garage_flag < 1.5) {
+        // an estate stairwell's glass (#3145, BuildingMeshBuilder.StairGlassFlag): lit from the stairs at night, as a window is
+        glow = max(glow, window_lit * 0.8);
+    } else if (garage_flag > 0.5 && garage_flag < 1.5) {
         col = garage_sign;
         glow = max(glow, garage_sign);
     } else if (garage_wall && facade.y > storey_count - 0.75 && facade.y < storey_count - 0.25) {
@@ -2122,11 +2412,11 @@ void fragment() {
     ROUGHNESS = 1.0;
 #endif
     // a lit window is its own light: at night it shines through the darkness around it
-    EMISSION = col * door_light(world_pos, n) + glow * world_night * world_lamps;
+    EMISSION = col * door_light(world_pos, n) + glow * night_tone(vec2(floor(facade.x / window_spacing), floor(facade.y))) * world_night * world_lamps;
 #else
     col *= world_tint + door_light(world_pos, n);
     // a lit window is its own light: at night it shines through the darkness around it
-    col = max(col, glow * world_night * world_lamps);
+    col = max(col, glow * night_tone(vec2(floor(facade.x / window_spacing), floor(facade.y))) * world_night * world_lamps);
     // valley mist of a running occasion; a no-op on an ordinary day
     col = occasion_mist(col, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX));
     col = retro_posterize(col, FRAGCOORD.xy);

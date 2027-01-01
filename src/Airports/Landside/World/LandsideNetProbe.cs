@@ -5,6 +5,7 @@ using UnitSport.Core;
 using UnitSport.Items;
 using UnitSport.Player;
 using UnitSport.Terrain.Format.Airports;
+using UnitSport.World;
 
 namespace UnitSport.Airports.Landside;
 
@@ -15,7 +16,7 @@ namespace UnitSport.Airports.Landside;
 /// <item>A (and SOLO) walks the marked way from the furthest car park to the door and into the hall, on its own feet, through every collision;</item>
 /// <item>B stands at the kerb and watches: A comes along the way it worked out itself, and one of the server's bots does too;</item>
 /// <item><c>--landsideterminal ID</c> takes another main terminal than the first, <c>--landsidefrom P2,Bus,Station</c> walks from those places one after the other (SOLO);</item>
-/// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb, and of the road signs;</item>
+/// <item>LOOK (windowed, offline, <c>--landsideshots DIR</c>): pictures of the walk, its posts and the kerb, and of the road signs, with <c>--landsidenight HOUR</c> each of them at that hour too;</item>
 /// <item>SOLO and LOOK with <c>--landsideitems walk:way/1:P1,drive:way/1,look:way/1:P1:bridge+kerb,signs:way/1</c> do these one after the other, each with
 /// its own time and result (#2999): walk from a place, drive a car the last of the ways in, the pictures whose names begin so, the road signs; under:way/1
 /// takes pictures of the buildings a way in runs under (#3056), from the lane and from the side.</item>
@@ -88,6 +89,8 @@ public partial class LandsideNetProbe : ChatProbe
                 case "look": if (Named(ready, Arg(2)) is { } walk) await Look(place, ready, walk, Arg(3)); else Expect(false, $"a way from {Arg(2)}"); break;
                 case "signs": await Signs(place); break;
                 case "under": await Under(place); break;
+                case "deck": await Across(place); break;
+                case "court": await Court(place); break;
                 default: Expect(false, $"{item[0]} is an item"); break;
             }
         }
@@ -118,6 +121,189 @@ public partial class LandsideNetProbe : ChatProbe
         var named = Named(ready, name);
         Expect(named != null, $"a way from {name}");
         if (named != null) await Walk(place, building, name, ready.Way(named));
+    }
+
+    /// <summary>
+    /// On foot over every street carried over a lowered lane near the terminal (#3112): from the ground onto it, to its other end, and against
+    /// both its railings over the lane; two pictures.
+    /// </summary>
+    private async Task Across(TerminalPlace place)
+    {
+        string dir = Path.Combine(CmdArgs.Value("--landsideshots", notFlag: true) ?? "test_output/landside", place.Terminal.Id.Replace('/', '-'));
+        Directory.CreateDirectory(dir);
+        int n = 0;
+        foreach (var d in place.Site.Landside.Decks)
+        {
+            var all = d.Pieces.SelectMany(p => new[] { place.In(p.From), place.In(p.To) }).Concat(d.Line.Select(place.In)).ToList();
+            var (over, on) = (place.In(d.Line[1]), (place.In(d.Line[^1]) - place.In(d.Line[0])).Normalized());
+            var line = all.OrderBy(q => (q - over).Dot(on)).ToList();
+            var (from, to) = (line[0] - on * 2, line[^1] + on * 2);
+            float top = Local(place, Me!.Origin!.ToWorld(GlobalPos.FromEcef(place.Site.Frame().ToEcef(d.Line[1].X, d.Up[1], -d.Line[1].Y)))).Y;
+            line = [from, .. line.Where((q, i) => i == 0 || q.DistanceTo(line[i - 1]) > 0.5f), to];
+            Me.DebugLaunch(World(place, from, top + 1), Vector3.Zero);
+            await Seconds(3);
+            await Until(() => Me is { } me && me.IsOnFloor(), 30);
+            int leg = 1;
+            float least = float.MaxValue;
+            Me.WalkControls = () =>
+            {
+                if (leg >= line.Count) return (Vector3.Zero, false);
+                var way = World(place, line[leg]) - Me.GlobalPosition;
+                way.Y = 0;
+                if (way.Length() < 0.4f) leg++;
+                least = Math.Min(least, Local(place, Me.GlobalPosition).Y);
+                return (way.Normalized(), false);
+            };
+            await Until(() => leg >= line.Count, 90);
+            Me.WalkControls = null;
+            Expect(leg >= line.Count && least > top - 1.5f, string.Create(CultureInfo.InvariantCulture, $"walked over the lane by its deck, point {leg} of {line.Count}, never lower than {least - top:F2} m to its middle, at {Local(place, Me.GlobalPosition)}"));
+            foreach (int side in new[] { -1, 1 })
+            {
+                Me.DebugLaunch(World(place, over, top + 0.6f), Vector3.Zero);
+                await Until(() => Me is { } me && me.IsOnFloor(), 10);
+                var aside = AirportTerminals.Instance!.Transform(place).Basis * (new Vector3(-on.Y, 0, on.X) * side);
+                Me.WalkControls = () => (aside, true);
+                await Seconds(4);
+                Me.WalkControls = null;
+                var at = Local(place, Me.GlobalPosition);
+                Expect(at.Y > top - 0.5f, string.Create(CultureInfo.InvariantCulture, $"its railing holds who runs at it, {new Vector2(at.X, at.Z).DistanceTo(over):F1} m from the middle, {at.Y - top:F2} m up"));
+            }
+            var camera = _camera?.Own ?? Camera();
+            var beside = on.Orthogonal();
+            await Picture($"deck{n}_lane", World(place, over + beside * 18, Ground(place, over + beside * 18) + 1.7f), World(place, over, top - 2));
+            await Picture($"deck{n++}_street", World(place, line[1] - on * 3, top + 2.5f), World(place, over, top));
+
+            async Task Picture(string name, Vector3 eye, Vector3 target)
+            {
+                Me!.DebugLaunch(eye + (eye - target).Normalized() * 6 + Vector3.Up, Vector3.Zero);
+                await Seconds(3);
+                await Until(() => AirportLandside.Instance!.Settled(camera.GlobalPosition), 40);
+                camera.LookAtFromPosition(eye, target);
+                await Seconds(2);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+                GD.Print($"{Log} wrote {name}.png");
+            }
+        }
+        Expect(n > 0, $"{n} streets over a lane");
+    }
+
+    /// <summary>
+    /// The covered forecourts (#3192): on foot along the upper street and along a street below it, against the parapets, and pictures from both
+    /// levels, from inside the terminal and from above.
+    /// </summary>
+    private async Task Court(TerminalPlace place)
+    {
+        string dir = Path.Combine(CmdArgs.Value("--landsideshots", notFlag: true) ?? "test_output/landside", place.Terminal.Id.Replace('/', '-'));
+        Directory.CreateDirectory(dir);
+        var site = place.Site;
+        Expect(site.Landside.Forecourts.Count > 0, $"{site.Landside.Forecourts.Count} covered forecourts");
+        foreach (var (court, n) in site.Landside.Forecourts.Select((c, i) => (c, i)))
+        {
+            var shape = ForecourtLeaves.ShapeOf(site, court);
+            if (shape.Deck.Count == 0) continue;
+            float Up(SitePoint p, double up) => Local(place, Me!.Origin!.ToWorld(GlobalPos.FromEcef(site.Frame().ToEcef(p.X, up, -p.Y)))).Y;
+            // the longest stretch of each level's streets under the deck or on it, the one through the solid first
+            List<SitePoint> Longest(List<SiteLane> of)
+            {
+                var best = new List<SitePoint>();
+                double most = -1;
+                foreach (var l in of)
+                {
+                    var on = Forecourts.Points(l.Line, l.Up).Select(q => q.At).Where(q => shape.OnDeck(q) && !double.IsNaN(shape.Low(q))).ToList();
+                    double score = on.Count - (on.Count == 0 ? 0 : on.Min(q => q.DistanceTo(court.At)) * 2);
+                    if (on.Count > 8 && (best.Count == 0 || score > most)) (best, most) = (on, score);
+                }
+                return best.Take(50).ToList();
+            }
+            var (high, low) = (Longest(court.Upper), Longest(court.Lower));
+            foreach (var (name, line, level) in new[] { ("upper", high, (Func<SitePoint, double>)(p => shape.High(p) + ForecourtShape.Over)), ("lower", low, shape.Low) })
+            {
+                Expect(line.Count > 8, $"a {name} street of {line.Count * 2} m on the forecourt");
+                if (line.Count <= 8) continue;
+                Me!.DebugLaunch(World(place, place.In(line[0]), Up(line[0], level(line[0])) + 1), Vector3.Zero);
+                // the ground is solid before the buildings are, and the deck is one: only then onto it
+                double asked = GameClock.Now;
+                bool solid = await Until(() => Solid(World(place, place.In(line[0]), Up(line[0], level(line[0])))), 60);
+                Expect(solid, string.Create(CultureInfo.InvariantCulture, $"the {name} street is solid {GameClock.Now - asked:F1} s after somebody came there"));
+                Me!.DebugLaunch(World(place, place.In(line[0]), Up(line[0], level(line[0])) + 1), Vector3.Zero);
+                await Seconds(1);
+                await Until(() => Me is { } me && me.IsOnFloor(), 30);
+                int leg = 1;
+                float off = 0;
+                Me.WalkControls = () =>
+                {
+                    if (leg >= line.Count) return (Vector3.Zero, false);
+                    var way = World(place, place.In(line[leg])) - Me.GlobalPosition;
+                    way.Y = 0;
+                    if (way.Length() < 0.5f) leg++;
+                    off = Math.Max(off, Math.Abs(Local(place, Me.GlobalPosition).Y - Up(line[leg - 1], level(line[leg - 1]))));
+                    return (way.Normalized(), false);
+                };
+                await Until(() => leg >= line.Count, 100);
+                Me.WalkControls = null;
+                Expect(leg >= line.Count && off < 1.2f, string.Create(CultureInfo.InvariantCulture, $"walked the {name} street, point {leg} of {line.Count}, never more than {off:F2} m off its height, at {Local(place, Me.GlobalPosition)}"));
+            }
+            // against a parapet, over a drop: the ones nearest to the solid and farthest from it
+            var rails = shape.Parapets.Where(r => !double.IsNaN(shape.Low(new(r.At.X - r.Out.X * 2, -(r.At.Y - r.Out.Y * 2))))).OrderBy(r => new SitePoint(r.At.X, -r.At.Y).DistanceTo(court.At)).ToList();
+            foreach (var r in rails.Count == 0 ? [] : new[] { rails[0], rails[rails.Count / 2], rails[^1] })
+            {
+                var (at, back) = (new SitePoint(r.At.X, -r.At.Y), new SitePoint(r.At.X - r.Out.X * 3, -(r.At.Y - r.Out.Y * 3)));
+                float top = Up(back, shape.High(back) + ForecourtShape.Over);
+                var to = place.In(at);
+                Me!.DebugLaunch(World(place, place.In(back), top + 0.6f), Vector3.Zero);
+                Expect(await Until(() => Solid(World(place, place.In(back), top)), 60), string.Create(CultureInfo.InvariantCulture, $"the deck at {back.X:F0},{back.Y:F0} is solid"));
+                Me!.DebugLaunch(World(place, place.In(back), top + 0.6f), Vector3.Zero);
+                await Seconds(0.5);
+                await Until(() => Me is { } me && me.IsOnFloor(), 10);
+                Me.WalkControls = () => { var way = World(place, to + (to - place.In(back)) * 3) - Me.GlobalPosition; way.Y = 0; return (way.Normalized(), true); };
+                await Seconds(4);
+                Me.WalkControls = null;
+                float now = Local(place, Me.GlobalPosition).Y;
+                Expect(now > top - 0.6f, string.Create(CultureInfo.InvariantCulture, $"the parapet at {at.X:F0},{at.Y:F0} holds who runs at it, {now - top:F2} m to the deck, {Local(place, Me.GlobalPosition).DistanceTo(new Vector3(to.X, now, to.Y)):F1} m from it"));
+            }
+            var camera = _camera?.Own ?? Camera();
+            if (high.Count > 8)
+            {
+                await Along("upper", high, p => shape.High(p) + ForecourtShape.Over);
+                // out of the hall: from inside the wall nearest to the upper street, at its height
+                var mid = high.MinBy(p => SiteGeometry.NearestOnRing(place.Terminal.Outline.Outer, p).Distance);
+                var wall = SiteGeometry.NearestOnRing(place.Terminal.Outline.Outer, mid).At;
+                var out1 = (mid - wall) * (1 / Math.Max(0.1, mid.DistanceTo(wall)));
+                double floor = shape.High(mid);
+                await Picture($"court{n}_hall", At(wall - out1 * 7, floor + 1.7), At(court.At, floor + 1));
+                await Picture($"court{n}_door", At(wall + out1 * 1.5, floor + 1.7), At(court.At, floor + 1));
+                await Picture($"court{n}_above", At(court.At + out1 * 55, floor + 38), At(court.At, floor));
+                await Picture($"court{n}_above2", At(wall + out1 * 4 + (court.At - wall) * 2.2, floor + 16), At(court.At, floor));
+            }
+            if (low.Count > 8) await Along("lower", low, shape.Low);
+
+            Vector3 At(SitePoint p, double up) => World(place, place.In(p), Up(p, up));
+
+            // something to stand on within half a metre of a height
+            bool Solid(Vector3 at)
+            {
+                var ray = PhysicsRayQueryParameters3D.Create(at + Vector3.Up * 0.5f, at + Vector3.Down * 0.5f);
+                if (Me is { } me) ray.Exclude = [me.GetRid()];
+                return GetViewport().World3D.DirectSpaceState.IntersectRay(ray).Count > 0;
+            }
+
+            async Task Along(string name, List<SitePoint> line, Func<SitePoint, double> level)
+            {
+                foreach (var (from, to, k) in new[] { (0, line.Count / 2, 0), (line.Count - 1, line.Count / 2, 1), (line.Count / 2, 0, 2) })
+                    await Picture($"court{n}_{name}{k}", At(line[from], level(line[from]) + 1.75), At(line[to], level(line[to]) + 1.6));
+            }
+
+            async Task Picture(string name, Vector3 eye, Vector3 target)
+            {
+                Me!.DebugLaunch(eye + (eye - target).Normalized() * 4 + Vector3.Up, Vector3.Zero);
+                await Seconds(3);
+                await Until(() => AirportLandside.Instance!.Settled(camera.GlobalPosition), 40);
+                camera.LookAtFromPosition(eye, target);
+                await Seconds(2);
+                GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+                GD.Print($"{Log} wrote {name}.png");
+            }
+        }
     }
 
     /// <summary>Goes to a terminal, and waits until it stands and its street side is planned; null where that does not come.</summary>
@@ -177,16 +363,17 @@ public partial class LandsideNetProbe : ChatProbe
                 if ((first ? d.DropFrom : d.DropTo) is < 0.1 or > 0.5) continue;
                 var line = first ? d.Line.ToList() : d.Line.Reverse().ToList();
                 var on = AccessWalks.Along(line, 14).At;
-                var before = line[0] + SitePoint.Dir(line[1].HeadingTo(line[0])) * 9;
+                // along the street that leads there: straight behind the bridge may be the bank beside it (#3084)
+                var before = AccessRoad.Onto(plan.Roads, line) ?? [line[0] + SitePoint.Dir(line[1].HeadingTo(line[0])) * 9];
                 Vector3 W(SitePoint p) => World(place, place.In(p), (float)d.HeightAt(p));
-                ends.Add(([W(before), W(line[0]), W(on)], W(on).DistanceTo(Me!.GlobalPosition)));
+                ends.Add(([.. before.Select(W), W(line[0]), W(on)], W(on).DistanceTo(Me!.GlobalPosition)));
             }
         }
         if (ends.Count == 0) { GD.Print($"{Log} no lane's bridge to drive onto"); return; }
         var (way, _) = ends.MinBy(e => e.Far);
         if (!await InCar(way[0], way[1])) { Expect(false, $"into a car before a bridge's end, at {Local(place, Me!.GlobalPosition)}"); return; }
         int stops = await Drive(place, i => way[i], way.Count, 2.5f);
-        Expect(stops == 0, $"drove a car slowly onto a bridge by its end at {Local(place, way[1])}, stopped {stops} times");
+        Expect(stops == 0, $"drove a car slowly onto a bridge by its end at {Local(place, way[^2])}, stopped {stops} times");
         Me!.SetRide(Player.RideKind.OnFoot);
     }
 
@@ -509,11 +696,26 @@ public partial class LandsideNetProbe : ChatProbe
             (foot, aim) = (Ground(place, from), Ground(place, to));
             camera.LookAtFromPosition(World(place, from, foot + up), World(place, to, aim + toUp));
             await Seconds(2);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
-            GD.Print($"{Log} wrote {name}.png");
+            await Shot(dir, name);
         }
 
         Away();
+    }
+
+    /// <summary>The picture, and with <c>--landsidenight HOUR</c> the same one again at that hour (#3322).</summary>
+    private async Task Shot(string dir, string name)
+    {
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}.png"));
+        GD.Print($"{Log} wrote {name}.png");
+        if (DayNight.Instance is not { } sky || !double.TryParse(CmdArgs.Value("--landsidenight"), CultureInfo.InvariantCulture, out double hour)) return;
+        // (the clock may stand, and would stay at the night's hour)
+        double day = sky.Hour;
+        sky.HourOverride = hour;
+        await Seconds(2);
+        GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"{name}_night.png"));
+        GD.Print($"{Log} wrote {name}_night.png");
+        sky.HourOverride = day;
+        await Seconds(1);
     }
 
     private (Camera3D Own, Camera3D? Before)? _camera;
@@ -547,12 +749,12 @@ public partial class LandsideNetProbe : ChatProbe
         await Until(() => AirportLandside.Instance!.RoadSigns(place.Site) != null, 120);
         var signs = AirportLandside.Instance!.RoadSigns(place.Site) ?? [];
         Expect(signs.Count > 0, $"{signs.Count} road signs lead here");
-        var picked = signs.Select((s, i) => (s.Sign, i)).GroupBy(s => (s.Sign.For[0].Kind, Math.Min(1, s.Sign.Over), s.Sign.For.Count)).OrderByDescending(g => g.Key)
-            .SelectMany(g => g.Take(2)).Take(12).ToList();
+        var picked = signs.Select((s, i) => (s.Sign, i)).GroupBy(s => (s.Sign.On is Terrain.Format.RoadClass.Motorway or Terrain.Format.RoadClass.Expressway, s.Sign.For[0].Kind, Math.Min(1, s.Sign.Over), s.Sign.For.Count)).OrderByDescending(g => g.Key)
+            .SelectMany(g => g.Take(2)).Take(14).ToList();
         var camera = Camera();
         foreach (var (sign, i) in picked)
         {
-            float back = sign.On is Terrain.Format.RoadClass.Motorway or Terrain.Format.RoadClass.Expressway ? 38 : 16;
+            float back = AirportRoadSigns.Back(sign.On);
             Vector3 At(float along, float up)
             {
                 var (s, at, ahead) = AirportLandside.Instance!.RoadSigns(place.Site)![i];
@@ -561,15 +763,26 @@ public partial class LandsideNetProbe : ChatProbe
                 var p = at + ahead * along + ahead.Cross(Vector3.Up).Normalized() * (along < 0 ? -left : 0);
                 return p with { Y = (Me?.Terrain is { } t && t.TryGetHeight(p, out float y) ? y : p.Y) + up };
             }
+            // (on the road they come along, which may bend; straight back from the sign only where that is not plain)
+            Vector3 Eye()
+            {
+                if (AirportLandside.Instance!.SignDrivers(place.Site)![i] is not { } p) return At(-back, 1.5f);
+                float ground = Me?.Terrain is { } t && t.TryGetHeight(p, out float y) ? y : p.Y;
+                // (a driver on a bridge: its deck, about as high as the road at the sign, not the ground under it)
+                var over = p with { Y = At(0, (float)sign.Lift).Y + 4 };
+                using var ray = PhysicsRayQueryParameters3D.Create(over, over + Vector3.Down * 8, 1);
+                using var hit = Me!.Space.IntersectRay(ray);
+                if (hit.Count > 0 && (float)((Vector3)hit["position"]).Y is var deck && deck > ground + 2) ground = deck;
+                return p with { Y = ground + 1.5f };
+            }
             Me!.DebugLaunch(At(-back - 8, 1), Vector3.Zero);
             await Seconds(6);
             await Until(() => Me is { } me && me.IsOnFloor(), 30);
-            camera.LookAtFromPosition(At(-back, 1.5f), At(0, 2.4f));
+            camera.LookAtFromPosition(Eye(), At(0, 2.4f + (float)sign.Lift));
             await Seconds(3);
-            camera.LookAtFromPosition(At(-back, 1.5f), At(0, 2.4f));
+            camera.LookAtFromPosition(Eye(), At(0, 2.4f + (float)sign.Lift));
             await Seconds(1);
-            GetViewport().GetTexture().GetImage().SavePng(Path.Combine(dir, $"sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}.png"));
-            GD.Print($"{Log} wrote sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}.png");
+            await Shot(dir, $"sign{i}_{sign.For[0].Kind}{sign.For[0].Label}_{sign.Turn}");
         }
         Away();
     }

@@ -68,12 +68,15 @@ public static partial class InteriorGenerator
     /// </summary>
     public static BuildingType ApartmentTypeFor(Footprint fp, BuildingKind kind, int storeys, bool bank) =>
         GarageRule.BlockType(fp.Key.ToString(), fp.Width * fp.Depth, kind, storeys, bank) is var t
-            && t == BuildingType.Apartments && fp.GroundShops ? BuildingType.MixedUse : t;   // shops on a town's street (#2261)
+            && fp.GroundShops && !bank && (t is BuildingType.Apartments or BuildingType.None) ? BuildingType.MixedUse : t;   // shops on a town's street (#2261, #3024)
 
     private enum AptFloor { Flats, Shops, Basement }
 
     /// <summary>Set while <see cref="StreetUnits"/> plans a block: its floors up to the ground floor only. Per thread.</summary>
     [ThreadStatic] private static bool GroundOnly;
+
+    /// <summary>Set to have the planner say, on this thread, which front doors it gives no stairwell and why (<see cref="EstateDoorSurvey"/>).</summary>
+    [ThreadStatic] internal static List<string>? WellTrace;
 
     /// <summary>A way into a region: a stretch of a circulation room's wall it may open a door in.</summary>
     private sealed record Way(int Room, float Lo, float Hi);
@@ -161,6 +164,10 @@ public static partial class InteriorGenerator
         public bool Mixed;
         /// <summary>The block's back faces a street too (#2573, <see cref="Footprint.StreetBack"/>): shop units run through to it.</summary>
         public bool StreetBack;
+        /// <summary>Its left and its right end wall face a street too (#3024, <see cref="Footprint.StreetLeft"/>): shop units along them.</summary>
+        public bool StreetLeft, StreetRight;
+        /// <summary>A wing entered from the next one (<see cref="AptOptions.Pinned"/>): its front is that wing's, no street's.</summary>
+        public bool Pinned;
         /// <summary>The flat size this building runs to, m²: one block is studios, the next family flats.</summary>
         public float Target;
         /// <summary>Where another wing joins this one off its front (#577): a corridor runs to each.</summary>
@@ -225,9 +232,10 @@ public static partial class InteriorGenerator
         var a = new Apt
         {
             L = l, Hw = hw, Hd = hd, RunZ0 = runZ0, RunZ1 = runZ1, ZM = zM, ZB1 = zB1, CoreW = coreW, Clear = clear,
-            Tread = tread, Lift = lift, Stairs = stairs, Passage = passage, Floors = floors, Below = below, Mixed = mixed, StreetBack = fp.StreetBack,
+            Tread = tread, Lift = lift, Stairs = stairs, Passage = passage, Floors = floors, Below = below, Mixed = mixed,
+            StreetBack = fp.StreetBack, StreetLeft = fp.StreetLeft, StreetRight = fp.StreetRight,
             Target = 55f + 60f * (float)new Random(StableHash(l.Key + "|flatsize")).NextDouble(),
-            Links = o.Links,
+            Links = o.Links, Pinned = o.Pinned,
         };
         if (o.Free != null) a.Free = o.Free;
 
@@ -243,17 +251,23 @@ public static partial class InteriorGenerator
             if (d.Unit) continue;   // a shop's or a venue's own door opens into its unit (#1292)
             cands.Add((rel.Dot(fp.AxisU), d.Slot));
         }
-        float spacing = wellW + (mixed ? 12f : 2 * MinFlatSide + 0.6f);
+        // at an estate's register entrances (#3145) every door is a stairwell people live behind: one flat, or a shop, between two is enough
+        float spacing = wellW + (fp.RegisterDoors ? MinFlatSide + 0.3f : mixed ? 12f : 2 * MinFlatSide + 0.6f);
         var kept = new List<(float X, int Slot)> { cands[0] };
         // where the next wing joins this one's front (#598) a stairwell is a must, not a nicety:
         // one flat between it and the next is enough
         foreach (var c in cands.Skip(1).OrderBy(c => Math.Abs(c.X - cands[0].X)))
             if (kept.All(k => Math.Abs(k.X - c.X) >= (c.Slot >= LinkSlot ? wellW + MinFlatSide + 0.3f : spacing))) kept.Add(c);
+            else WellTrace?.Add(FormattableString.Invariant($"slot {c.Slot} at {c.X:F1} of {W:F1} too near {string.Join(", ", kept.Select(k => FormattableString.Invariant($"{k.Slot} at {k.X:F1}")))}, spacing {spacing:F1}"));
         foreach (var (x, slot) in kept.OrderBy(k => k.X))
         {
             float cx = Fit(x, -hw + wellW / 2, hw - wellW / 2);
             var w = new Well { X0 = cx - wellW / 2, X1 = cx + wellW / 2, DoorX = x, Slot = slot };
-            if (a.Wells.Count > 0 && w.X0 < a.Wells[^1].X1 + MinFlatSide) continue;
+            if (a.Wells.Count > 0 && w.X0 < a.Wells[^1].X1 + MinFlatSide)
+            {
+                WellTrace?.Add(FormattableString.Invariant($"slot {slot} at {x:F1} of {W:F1} leaves no flat after {a.Wells[^1].Slot} at {a.Wells[^1].DoorX:F1}"));
+                continue;
+            }
             a.Wells.Add(w);
         }
         if (a.Wells.All(w => w.Slot != fp.Door.Slot)) return false;
@@ -653,12 +667,17 @@ public static partial class InteriorGenerator
                 foreach (var r in regions) FillFlats(a, floor, r, f, rng, ref unit);
                 break;
             case AptFloor.Shops:
+                var ends = EndStrips(a, regions);
                 foreach (var r in regions)
                     // a shop only where it has the street in front of it: the front, and a back street's side too (#2573), a unit
                     // reaching it one sales floor through from street to street (or, behind a deep block's stairwells, from its spine)
                     if (r.Side is Side.Left or Side.Right && (r.R.Z0 <= -hd + 0.01f || a.StreetBack && r.R.Z1 >= a.Hd - 0.01f))
                         Shop(a, floor, r, f, rng, ref unit, a.StreetBack && r.R.Z1 >= a.Hd - 0.01f);
-                    else FillFlats(a, floor, r, f, rng, ref unit);
+                    else if (!StreetStrip(a, r) || !StripShops(a, floor, r, f, ref unit)) FillFlats(a, floor, r, f, rng, ref unit);
+                foreach (var e in ends)
+                    // a whole region with no corner shop to open off stays flats, off its spine
+                    if (!EndShops(a, floor, e, f, rng, ref unit) && e.Ways.Count > 0)
+                        FillFlats(a, floor, new Region(e.R, e.Side == Side.Left ? Side.Right : Side.Left, e.Ways), f, rng, ref unit);
                 break;
             default:
                 Basement(a, floor, regions, carStrip, rng);
@@ -1815,6 +1834,139 @@ public static partial class InteriorGenerator
         }
     }
 
+    /// <summary>
+    /// Whether a strip served by a corridor or a landing along it stands on a street (#3024): in a wing the next one joins, the rooms
+    /// either side of its corridor were flats even on the street; the front strip, and the back one where a street runs behind.
+    /// </summary>
+    private static bool StreetStrip(Apt a, Region reg) => BuildingFootprint.EndShops && reg.Side switch
+    {
+        Side.Back => !a.Pinned && reg.R.Z0 <= -a.Hd + 0.01f && a.Free(Side.Front, reg.R.X0, reg.R.X1) >= 0.95f * (reg.R.X1 - reg.R.X0),
+        Side.Front => a.StreetBack && reg.R.Z1 >= a.Hd - 0.01f && a.Free(Side.Back, reg.R.X0, reg.R.X1) >= 0.95f * (reg.R.X1 - reg.R.X0),
+        _ => false,
+    };
+
+    /// <summary>Such a strip as shop units side by side, each one sales floor with a door to the corridor (#3024); false when one would have none.</summary>
+    private static bool StripShops(Apt a, FloorPlan floor, Region reg, int f, ref int unit)
+    {
+        var R = reg.R;
+        int n = Math.Max(1, (int)MathF.Round((R.X1 - R.X0) / UnitWidth));
+        float w = (R.X1 - R.X0) / n, top = Math.Min(2.05f, a.Clear - 0.2f);
+        if (w < 2.6f || w * (R.Z1 - R.Z0) < 20f) return false;
+        var ways = new List<(int Room, float C)>();
+        for (int k = 0; k < n; k++)
+        {
+            float x0 = R.X0 + k * w, x1 = x0 + w;
+            if (reg.Ways.Count == 0 || reg.Ways.MaxBy(y => Overlap(y, x0, x1)) is not { } way || Overlap(way, x0, x1) < WayMin) return false;
+            float o0 = Math.Max(way.Lo, x0 + 0.15f), o1 = Math.Min(way.Hi, x1 - 0.15f);
+            ways.Add((way.Room, Fit((o0 + o1) / 2, o0 + FlatDoor / 2 + 0.1f, o1 - FlatDoor / 2 - 0.1f)));
+        }
+        for (int k = 0; k < n; k++)
+        {
+            float x0 = R.X0 + k * w;
+            int shop = Add(floor.Rooms, new RoomPlan { X0 = x0, Z0 = R.Z0, X1 = x0 + w, Z1 = R.Z1, Type = RoomType.Shop, Unit = unit });
+            Opening(floor.Rooms, shop, reg.Side, ways[k].Room, ways[k].C, FlatDoor, top, OpeningKind.Door);
+            a.L.InnerDoors.Add(new InnerDoorPlan { Floor = f, Room = shop, Side = reg.Side, Center = ways[k].C, Width = FlatDoor, Top = top, Unit = unit });
+            unit++;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// How deep the shops along an end wall or a deep block's back are, stockroom included, m (#3024), and the least that is left
+    /// beside them for a flat.
+    /// </summary>
+    internal const float EndDepth = 9f, EndRest = 5f;
+
+    /// <summary>
+    /// The strips of a deep block's ground floor along its other street walls (#3024), taken out of <paramref name="regions"/>: a
+    /// whole city block drawn as one solid had its shops along its main door's wall alone, and Rue des Eaux-Vives runs past the ends
+    /// of two. Its back strip stays a region of shop units, off the same spine; its end strips are returned, for <see cref="EndShops"/>.
+    /// Only what lies behind the stairwells' depth: nearer the front the corner shop has the end wall.
+    /// </summary>
+    private static List<Region> EndStrips(Apt a, List<Region> regions)
+    {
+        var ends = new List<Region>();
+        if (!BuildingFootprint.EndShops) return ends;
+        for (int i = regions.Count - 1; i >= 0; i--)
+        {
+            var reg = regions[i];
+            if (reg.Side is not (Side.Left or Side.Right) || reg.R.Z0 < a.ZB1 - 0.01f) continue;
+            // the back street's shops as deep as a shop is, not from the stairwells through to the street: flats between
+            if (a.StreetBack && reg.R.Z1 >= a.Hd - 0.01f && reg.R.Z1 - reg.R.Z0 >= EndDepth + EndRest)
+            {
+                float z = reg.R.Z1 - EndDepth;
+                regions.Add(new Region(new RectPlan(reg.R.X0, z, reg.R.X1, reg.R.Z1), reg.Side, Clip(reg.Ways, z, reg.R.Z1)));
+                reg = regions[i] = new Region(new RectPlan(reg.R.X0, reg.R.Z0, reg.R.X1, z), reg.Side, Clip(reg.Ways, reg.R.Z0, z));
+            }
+            var R = reg.R;
+            foreach (var side in new[] { Side.Left, Side.Right })
+            {
+                bool left = side == Side.Left;
+                if (!(left ? a.StreetLeft : a.StreetRight) || Math.Abs(left ? R.X0 + a.Hw : R.X1 - a.Hw) > 0.01f) continue;
+                // the region opens off its spine on the other side
+                if (reg.Side == side || R.X1 - R.X0 < EndRest || R.Z1 - R.Z0 < UnitWidth / 2) continue;
+                // the wall is a facade, not the next wing's
+                if (a.Free(side, R.Z0, R.Z1) < 0.95f * (R.Z1 - R.Z0)) continue;
+                // no room for a flat beside them: the shops as deep as the region
+                if (R.X1 - R.X0 < EndDepth + EndRest)
+                {
+                    ends.Add(new Region(R, side, reg.Ways));
+                    regions.RemoveAt(i);
+                    break;
+                }
+                float x = left ? R.X0 + EndDepth : R.X1 - EndDepth;
+                ends.Add(new Region(left ? new RectPlan(R.X0, R.Z0, x, R.Z1) : new RectPlan(x, R.Z0, R.X1, R.Z1), side, new List<Way>()));
+                regions[i] = new Region(left ? new RectPlan(x, R.Z0, R.X1, R.Z1) : new RectPlan(R.X0, R.Z0, x, R.Z1), reg.Side, reg.Ways);
+                break;
+            }
+        }
+        return ends;
+    }
+
+    private static List<Way> Clip(List<Way> ways, float lo, float hi) =>
+        ways.Select(w => w with { Lo = Math.Max(w.Lo, lo), Hi = Math.Min(w.Hi, hi) }).Where(w => w.Hi - w.Lo >= WayMin).ToList();
+
+    /// <summary>
+    /// Shop units side by side along an end wall (#3024): each its sales floor on the street, its stockroom and WC behind, a door
+    /// to the unit before it, the first one's to the corner shop. False with no corner shop to open off: none.
+    /// </summary>
+    private static bool EndShops(Apt a, FloorPlan floor, Region reg, int f, Random rng, ref int unit)
+    {
+        var R = reg.R;
+        var rooms = floor.Rooms;
+        float top = Math.Min(2.05f, a.Clear - 0.2f);
+        bool left = reg.Side == Side.Left;
+        const float stock = 2.6f;
+        float s0 = left ? R.X0 : R.X0 + stock, s1 = left ? R.X1 - stock : R.X1;
+        // the corner shop's room the strip starts at, sales floor or stockroom
+        int prev = -1;
+        float shared = 0;
+        for (int i = 0; i < rooms.Count; i++)
+        {
+            if (rooms[i].Type is not (RoomType.Shop or RoomType.Storage) || Math.Abs(rooms[i].Z1 - R.Z0) > 0.02f) continue;
+            float over = Math.Min(rooms[i].X1, s1) - Math.Max(rooms[i].X0, s0);
+            if (over > shared) (shared, prev) = (over, i);
+        }
+        if (prev < 0 || shared < FlatDoor + 0.4f) return false;
+        int n = Math.Max(1, (int)MathF.Round((R.Z1 - R.Z0) / UnitWidth));
+        float w = (R.Z1 - R.Z0) / n;
+        for (int k = 0; k < n; k++)
+        {
+            float z0 = R.Z0 + k * w, z1 = z0 + w, wc = Math.Min(1.6f, w * 0.35f);
+            int shop = Add(rooms, new RoomPlan { X0 = s0, Z0 = z0, X1 = s1, Z1 = z1, Type = RoomType.Shop, Unit = unit });
+            float b0 = left ? s1 : R.X0, b1 = left ? R.X1 : s0;
+            Add(rooms, new RoomPlan { X0 = b0, Z0 = z0, X1 = b1, Z1 = z1 - wc, Type = RoomType.Storage, Unit = unit });
+            Add(rooms, new RoomPlan { X0 = b0, Z0 = z1 - wc, X1 = b1, Z1 = z1, Type = RoomType.WC, Unit = unit });
+            ConnectFlat(rooms, shop, rooms.Count, shop, a.Clear, rng);
+            float c = (Math.Max(rooms[prev].X0, s0) + Math.Min(rooms[prev].X1, s1)) / 2;
+            Opening(rooms, shop, Side.Front, prev, c, FlatDoor, top, OpeningKind.Door);
+            a.L.InnerDoors.Add(new InnerDoorPlan { Floor = f, Room = shop, Side = Side.Front, Center = c, Width = FlatDoor, Top = top, Unit = unit });
+            prev = shop;
+            unit++;
+        }
+        return true;
+    }
+
     /// <summary>A street shop wider than this is cut into units (#1292), m.</summary>
     internal const float SplitOver = 14f;
 
@@ -2025,7 +2177,11 @@ public static partial class InteriorGenerator
                     r.Openings.Add(new OpeningPlan { Side = s, Center = c, Width = width, Top = height, Kind = OpeningKind.Entry });
                     break;
                 }
-                if (room == null) continue;
+                if (room == null)
+                {
+                    WellTrace?.Add(FormattableString.Invariant($"slot {d.Slot} at {at.X:F1},{at.Y:F1} facing {faces.X:F1},{faces.Y:F1} opens into no room of {l.Width:F1} x {l.Depth:F1}, wells {string.Join(" ", a.Wells.Select(w => FormattableString.Invariant($"{w.Slot}:{w.X0:F1}..{w.X1:F1}")))}"));
+                    continue;
+                }
             }
             var (fx, fz) = Facing(side);
             var line = side switch
@@ -2047,11 +2203,12 @@ public static partial class InteriorGenerator
                 DoorX = d.Position.X, DoorY = d.Position.Y, DoorZ = d.Position.Z,
                 DoorOutX = d.Outward.X, DoorOutZ = d.Outward.Z,
                 DoorWidth = d.Width, DoorHeight = d.Height, Hang = d.Hang, Vehicle = d.Vehicle,
+                Glazed = d.Entrance != null, BoxesOutside = d.Entrance is { Boxes: > 0 },
             });
         }
         // one door is the plan's single front door: AllEntrances builds it from the fields above
         // (a wing of a bigger building keeps it: its door may be a link, #577)
-        if (l.Entrances.Count == 1 && fp.Extra.Count == 0 && fp.Door.Slot == 0) l.Entrances.Clear();
+        if (l.Entrances.Count == 1 && fp.Extra.Count == 0 && fp.Door is { Slot: 0, Entrance: null }) l.Entrances.Clear();
     }
 
     /// <summary>Which rooms a unit's own street door may open into (#1292): a shop's sales floor only.</summary>

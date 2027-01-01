@@ -96,6 +96,9 @@ no AI traffic.
     larger one is used, by the terminal's gates and by the traffic (`SiteFacilities.Reachable`).
   - `StandRules.UnderBuilding` (#3068): a stand with a measured building over its aircraft's body, behind the nose, is left out: the map and
     the survey do not agree (Zurich's B32 and B34). Hangars do not count. Its neighbours keep the size they have beside it.
+  - `StandRules.StopAtBridges` (#3346): the front door is on the left, level with the nose wheel. A line painted on toward the wall ends where a mapped bridge's cab is beside it
+    (1 to 10 m left, 6 to 25 m short of the end: Geneva's Terminal 1); a line between two taxiways, whose nose end nothing tells, is rolled along with the cab on the left
+    (Geneva's satellites, where the four aircraft then stand round like a pinwheel). The stand belongs to the bridge's terminal. A map built before needs `--airport-sites` once.
   - `StandRules`: size from the room to the neighbours, contact or remote from the wall's distance (60 m), stands side by side
     along a terminal that has none, gates to the stand of their number (120 m, never through another terminal: `InSight`), then
     the nearest; gate numbers in walking order from the kerb; bridges at big terminals. Positions painted over one another name
@@ -162,6 +165,12 @@ no AI traffic.
   - The old stairs, wherever they were pushed, are cleared first. The stand fills at the next
     review, because a node of the same name must be gone before a new one is spawned. A wreck still
     lying there holds the name until housekeeping removes it.
+  - **Empty while its aircraft is about** (#3281): flown (`AirportStands._away`, who sits in it), or left elsewhere, where it keeps the
+    stand's name (`VehicleManager.Kept`). The object containers do not keep what has such a name (`IsStands`): they never let a vehicle go, so
+    there was one more each time. The usual clean-up takes it, 5 min after the last player went.
+  - One cleared as lonely with no player near the stand counts as never filled: it is there again for the next who comes.
+  - Also the first time after a start it looks for what stands there, and waits while the container of that ground still sleeps
+    (`ObjectContainers.Asleep`): a car left on an empty stand before a restart.
 - **Bug fixed on the way** (`VehicleBody` spawn): a server-placed aircraft was drawn facing north on
   every client. Its replicated `Tilt` stayed identity, because the dedicated server never flies it,
   and remote copies pose from `Tilt`. A flyer now starts with `Tilt` = its yaw.
@@ -186,6 +195,7 @@ no AI traffic.
   - the player sent 1.5 km away: refilled, its stairs docked again, two in all (not doubled).
 - `tools/airportnetcheck.sh` (net): the same as a client of a dedicated server
   (`--standrespawn 4`). The client's copies dock their stairs to the server-placed A320s.
+- `tools/standaircraftnetcheck.sh` (net, #3281): with object containers: one aircraft taken, left elsewhere, a lorry on its stand, the server restarted.
 - `shots` windowed (`--airportcheck shots --style cartoon --chunks <real tiles> --airports <file>
   --at E,N`) writes `test_output/airports/apron|an124|freighter|runway-<style>.png`.
 

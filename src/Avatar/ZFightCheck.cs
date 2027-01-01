@@ -158,7 +158,7 @@ public static class ZFightCheck
                 better++;
             }
             if (hits.Count > 0 || verdict.Length > 0)
-                GD.Print($"[{Tag}] {key}: {ZFightScan.Describe(scene, hits, CmdArgs.Int("--zfightplaces") ?? 3)}{verdict}");
+                GD.Print($"[{Tag}] {key}: {ZFightScan.Describe(scene, hits, CmdArgs.Int("--zfightplaces") ?? 3)}{verdict}{(scene.Unplaced > 0 && hits.Count > 0 ? $"  ({scene.Unplaced} instances set one by one: read at the origin)" : "")}");
             double took = clock.Elapsed.TotalSeconds - started;
             if (took >= ListedSeconds) seconds[key] = Math.Round(took, 1);
             if (took > 2.0) GD.Print(string.Create(ci, $"[{Tag}]   slow: {key} took {took:0.0} s ({scene.Tris.Count} triangles)"));

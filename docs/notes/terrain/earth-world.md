@@ -91,7 +91,8 @@ decisions were made with the user on 2026-11-08.
   `LeafCollision/StandInChunkSource` loads its grid, roads, buildings and trees by name (`ClientWorld.WorldSource`,
   given to `InteriorManager` and `VenueTerraces`). `GroundTile.Lv95Tile` of a leaf is its stand-in name.
 - **Left out** (PR 3 or later): ground cut at tunnel portals and site pits (the leaf's holes are still cut), piers and
-  stadiums (their catalogues are LV95), castles and venues matched by LV95 position, C5's per-leaf ids, rewards and
+  stadiums (their catalogues are LV95), castles and the IKEA landmarks matched by LV95 position (venues are matched on
+  leaves since #3236: `Venues.Contained` indexes every row by its leaf and reads its place through `Venues.PlaceOf`), C5's per-leaf ids, rewards and
   fields.
 
 ## The fill and the fixture courses (PR 3)
@@ -132,6 +133,10 @@ decisions were made with the user on 2026-11-08.
   - Then (PR 2) the leaves round the start furnished: roads, buildings, trees, water, 20 doors on the ground within 600 m, an interior planned behind one. `BARE=1` (`--earthbare`): a start with no town round it needs the roads alone; `GROUND=1` (`--earthground`, #2195): leaves of heights alone (London, Ontario before P2), no roads either.
   - A ray that lands over the ground names its collider: [#1626](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/1626), a border leaf's own patch ~27 m over its query in some runs, still open.
 - `--frame earth --earthcheck --chunks fixture:straight` (quick tier, `@realtime`, PR 3): the course's leaves, east along its longest reach and 300 m into its margin at 60 m/s (3.3 km, one re-anchor at 3 km), roads furnished; no town expected.
+- Interiors (#3095): it plans behind the 20 street doors nearest the start, by key, and any `DOOR=<key,key>` (`--earthdoor`);
+  it took the first door loaded before, so which one was tested changed from run to run. A main door or a shop's or venue's own
+  door with no doorway fails; a plain side door with none is only named (the door warden's, off in a test run, #1766).
+  `tools/earthcheck.sh servette`: Servette with `107983_108153_1_4`.
 - The border into the fill (PR 3): `AT=2578113,1115406 BARE=1 tools/earthcheck.sh` (north of Riddes, NE into the fill).
 - Geneva (2026-11-08):
   - the ground under the start in 15-30 s;

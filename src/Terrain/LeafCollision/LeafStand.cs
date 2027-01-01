@@ -21,6 +21,14 @@ public sealed class LeafStand
     /// <summary>The bare ground (not blended to the roads, as a tile's grid), 1 m, quantised.</summary>
     public required ChunkGrid Grid { get; init; }
 
+    /// <summary>
+    /// The grid the buildings were planned on (floor lift, doors, shop units): the leaf's ground before the town paving's grade
+    /// (#2673), the same as <see cref="Grid"/> where the grade moved nothing. What plans a building again by its tile name (an
+    /// interior's entrances, a bot's doors) reads this one, so it finds the leaf's own doors.
+    /// </summary>
+    public ChunkGrid PlanGrid { get => _planGrid ?? Grid; init => _planGrid = value; }
+    private readonly ChunkGrid? _planGrid;
+
     /// <summary>Each 2 m sample's nearest lattice vertex (−1 off the leaf): the water layer reads the leaf's water through it.</summary>
     public required int[] Nearest { get; init; }
 
@@ -60,6 +68,9 @@ public sealed class LeafStand
 
     /// <summary>The street trees (#2289, <see cref="StreetTreeLayout"/>) in the tile's frame, planned with the lights; null with none.</summary>
     public List<StreetTree>? StreetTrees { get; init; }
+
+    /// <summary>What closes the leaf's tunnel and underpass mouths (#3343); null where it has none.</summary>
+    public MouthWorks? Mouths { get; init; }
     /// <summary>The sidewalk clutter (#2297, <see cref="StreetClutterPlan"/>) in the tile's frame; null with none.</summary>
     public List<ClutterItem>? Clutter { get; init; }
 
@@ -90,13 +101,28 @@ public sealed class LeafStand
     /// <summary>The leaf's vertices as walked on (anchor frame): the bare lattice, the roads blended at clearance 0, its sites graded.</summary>
     public float[] Walked { get; init; } = [];
 
+    /// <summary>Whether a point of a leaf's stand-in square is on the leaf itself.</summary>
+    public static Func<float, float, bool> OnLeaf(CubeKey key)
+    {
+        var t = LeafFrames.Swiss.TransformOf(key);
+        return (x, z) =>
+        {
+            var (i, j) = t.LocalToLatticeGuess(x - LeafStandIn.Offset, z - LeafStandIn.Offset);
+            return i >= 0 && j >= 0 && i <= t.Cells && j <= t.Cells;
+        };
+    }
+
     /// <summary>
     /// The leaf's stand-in from its content and its vertices (anchor frame; the collision's, blended to the roads). The
     /// sites' areas are graded into <paramref name="vertices"/> first (<see cref="Pads"/>), so the grid and all that is
     /// planned on it stand on the graded ground.
     /// </summary>
     /// <param name="drawn">Whether it will be drawn too: a server's leaves plan no vine rows (they do not collide).</param>
-    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true)
+    /// <summary>Stopwatch ticks spent on the plan's own grid (<c>planBare</c>, #2673), for the grade's cost line.</summary>
+    public static long PlanTicks;
+
+    public static LeafStand Make(CubeLeafContent leaf, float[] bare, int side, Action<float[]>? blend = null, bool drawn = true,
+        float[]? planBare = null, Func<float, float, bool>? underRoad = null)
     {
         var id = LeafStandIn.Id(leaf.Key);
         var nearest = new int[WaterTile.Size * WaterTile.Size];
@@ -120,10 +146,32 @@ public sealed class LeafStand
         blend?.Invoke(vertices);
         var pads = PadsOf(planned, vertices);
         SitePads.Apply(vertices, pads);
-        var grid = LeafStandIn.Grid(id, vertices, side, nearest);
+        bool planned0 = planBare != null && buildings != null;
+        var grid = LeafStandIn.Grid(id, vertices, side, nearest, out var rastered, keep: planned0);
         // each ground floor lifted to the street walk in front of it (#2271), as the flat chain lifts a tile's (#3031): before
         // the doors, sites, rows and the mesh read the floors, on every peer alike; under it the plinth and cellar vents (#2423)
-        if (buildings != null) FloorLift.Apply(buildings, grid, roads);
+        // the town paving's grade (#2673) never changes a building's plan: the floors and the doors are read off the ground as
+        // the leaf had it (planBare), so a forecourt graded a few metres out moves no door, unit or floor. The facade's foot keeps
+        // its height (PavingGrade.FootM), so a sill still meets the ground it stands on
+        var planGrid = grid;
+        if (planBare != null && buildings != null)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var plan = (float[])planBare.Clone();
+            blend?.Invoke(plan);
+            SitePads.Apply(plan, pads);
+            // the same grid as one built from the plan's vertices: only where the grade moved a point (#3169)
+            var moved = new bool[side * side];
+            bool any = false;
+            for (int k = 0; k < moved.Length; k++)
+            {
+                float p = plan[k * 3 + 1], w = vertices[k * 3 + 1];
+                if (p != w && !(float.IsNaN(p) && float.IsNaN(w))) moved[k] = any = true;
+            }
+            if (any) planGrid = LeafStandIn.Patched(id, rastered!, plan, side, moved);
+            Interlocked.Add(ref PlanTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+        }
+        if (buildings != null) FloorLift.Apply(buildings, planGrid, roads);
 
         var sites = new List<ConstructionSite>();
         DoorSpot[]? doors = null;
@@ -149,7 +197,7 @@ public sealed class LeafStand
                 }
             }
             // a door its plan has no doorway for is not there (#1766)
-            var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, grid, sites);
+            var rawDoors = BuildingFootprint.ComputeDoors(buildings, roads, planGrid, sites);
             doors = DoorWarden.Openable(buildings, rawDoors);
             // the street lights (#2252), from the doors before the warden's filter: their poles collide like a building
             // and the street trees (#2289) on the same slots, their trunks in pits colliding too
@@ -170,7 +218,7 @@ public sealed class LeafStand
                 }
             }
             // the sidewalk clutter (#2297): its solid pieces collide like the poles
-            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees) is { } placed)
+            if (StreetClutterPlan.For(roads, buildings, rawDoors, ownTrees, RulesProfile.Of(leaf.Profile).Street, OnLeaf(leaf.Key)) is { } placed)
             {
                 clutter = placed;
                 extra.AddRange(StreetClutterPlan.CollisionFaces(placed));
@@ -184,17 +232,24 @@ public sealed class LeafStand
         // pieces with the ground, both ways round like the sites' (a door's steps are a ramp, a patch collides front faces only)
         var vineCover = Vineyard.VineyardBuilder.HasVineyard(leaf.Cover)
             ? LeafStandIn.Cover(leaf.Cover!, LeafFrames.Swiss.TransformOf(leaf.Key), side) : null;
-        var dressing = TileDressing.Plan(id, grid, buildings, roads, doors, vineCover, drawn);
+        var ground = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side, vertices,
+            doors?.Select(d => new DoorFoot(new Vector2(d.Position.X, d.Position.Z), new Vector2(d.Outward.X, d.Outward.Z))).ToArray(), underRoad) : leaf.Cover;
+        var dressing = TileDressing.Plan(id, grid, buildings, roads, doors, vineCover, drawn,
+            ground != null && Village.VillagePlan.HasEstate(buildings) ? LeafStandIn.Cover(ground, LeafFrames.Swiss.TransformOf(leaf.Key), side) : null);
         if (dressing != null) siteFaces.AddRange(BothWindings(dressing.Faces()));
         // the placed Ontario cobra heads lit, with or without buildings (#2470): lenses and pools, their poles the furniture's
         if (OntarioFurniture.Lights(roads) is { Count: > 0 } cobras) lights = [.. lights ?? [], .. cobras];
+        // the tunnel and underpass mouths' faces, and the walls and railings along the edges over their trenches (#3343): with the
+        // ground, both ways round
+        var mouths = roads != null ? MouthWorks.Plan(roads, grid) : null;
+        if (mouths != null) siteFaces.AddRange(BothWindings(mouths.Collision(grid).ToArray()));
         return new LeafStand
         {
-            Leaf = leaf.Key, Id = id, Grid = grid, Nearest = nearest, Roads = roads, Buildings = buildings,
+            Leaf = leaf.Key, Id = id, Grid = grid, PlanGrid = planGrid, Nearest = nearest, Roads = roads, Buildings = buildings,
             Sites = sites, Pits = pits, Doors = doors,
             Rows = buildings?.Houses,
-            StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing,
-            Cover = ChunkManager.GroundByClass ? VillageGround.OnLeaf(leaf.Cover, buildings, leaf.Key, id, bare, side) : leaf.Cover,
+            StreetLights = lights, StreetTrees = streetTrees, Clutter = clutter, Dressing = dressing, Mouths = mouths,
+            Cover = ground,
             ExtraFaces = extra.ToArray(), SiteFaces = siteFaces.ToArray(), Pads = pads, Walked = vertices,
         };
     }

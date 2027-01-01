@@ -51,8 +51,14 @@ public sealed class LeafCollision
     /// <summary>The leaf as its stand-in tile: grid, records, sites and doors (#1510).</summary>
     public LeafStand Stand { get; }
 
-    /// <summary>The lattice vertices before the blend.</summary>
+    /// <summary>The lattice vertices before the blend (the town paving graded, #2673).</summary>
     public float[] Bare { get; }
+
+    /// <summary>
+    /// How far the paving grade moved each lattice vertex it moved (index to metres up; null: none moved, #2673): what was
+    /// placed on the leaf's own heights (its trees) follows the graded ground by it.
+    /// </summary>
+    public Dictionary<int, float>? PavingLift { get; private init; }
 
     /// <summary>The lattice vertices as the patches hold them (blended), x y z a vertex, row-major from the south-west.</summary>
     public ReadOnlySpan<float> Vertices => _vertices;
@@ -61,19 +67,53 @@ public sealed class LeafCollision
     public int Side => _n;
 
     /// <summary>
+    /// <c>--nopavinggrade</c>: the town paving as the preprocessor laid it, ungraded (#2673): the way back, and the "before"
+    /// of a pair of pictures. Every peer must agree on it, as on the ground. Set only by <c>--pavingdoorcheck</c>, which
+    /// prepares the same leaves both ways in one run.
+    /// </summary>
+    public static bool NoPavingGrade { get; set; } = Core.CmdArgs.Has("--nopavinggrade");
+
+    /// <summary>
+    /// What preparing the leaves costs on their workers, and the paving grade's share of it (#2673): a line in the log every
+    /// <see cref="CostEvery"/> leaves.
+    /// </summary>
+    private static class Cost
+    {
+        private static long _leaves, _all, _grade;
+        public const int CostEvery = 50;
+
+        public static void Add(long all, long grade)
+        {
+            long n = Interlocked.Increment(ref _leaves);
+            long a = Interlocked.Add(ref _all, all), g = Interlocked.Add(ref _grade, grade);
+            if (n % CostEvery != 0) return;
+            double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            GD.Print($"[earth] leaves prepared: {n}, {a * ms / n:F0} ms a leaf on its worker, the paving grade {g * ms / n:F1} ms of it ({100.0 * g / Math.Max(1, a):F1} %, #2673: "
+                + $"footprints {LeafPaving.FootprintTicks * ms / n:F1}, lattice {LeafPaving.LatticeTicks * ms / n:F1}, bands {LeafPaving.BandTicks * ms / n:F1}, grade {LeafPaving.GradeTicks * ms / n:F1} ms; "
+                + $"the plan's own ground {LeafStand.PlanTicks * ms / n:F1} ms, {100.0 * (g + LeafStand.PlanTicks) / Math.Max(1, a):F1} % with it)");
+        }
+    }
+
+    /// <summary>
     /// A leaf's collision from its content (heights needed; roads, holes and buildings when it has them) and its
     /// neighbours' roads (for the blend at its edges; null: its own only).
     /// </summary>
     public static LeafCollision Prepare(CubeLeafContent leaf, Func<CubeKey, RoadTile?>? neighbourRoads, LeafFrames? frames = null,
-        Stadiums.StadiumLeaves? stadiums = null, LeafPiers? piers = null, bool drawn = true)
+        Stadiums.StadiumLeaves? stadiums = null, LeafPiers? piers = null, bool drawn = true, Func<CubeKey, CubeLeafContent?>? neighbours = null)
     {
         var heights = leaf.Heights ?? throw new ArgumentException($"leaf {leaf.Key} has no heights");
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         int n = (1 << heights.Bits) + 1;
-        var bare = CubeGeometry.Vertices(leaf.Key, heights.Bits, heights.Heights);
         var bands = LeafRoadBlend.For(leaf.Key, leaf.Roads, neighbourRoads);
+        // the town paving graded into the bare ground (#2673), so all that follows (collision, stand-in, drawn) starts from it
+        var vertices0 = CubeGeometry.Vertices(leaf.Key, heights.Bits, heights.Heights);
+        long graded = System.Diagnostics.Stopwatch.GetTimestamp();
+        var bare = NoPavingGrade ? vertices0 : LeafPaving.Grade(leaf, vertices0, n, bands, neighbours);
+        graded = System.Diagnostics.Stopwatch.GetTimestamp() - graded;
         // the roads blended, then the sites' pads graded over them (#1731): the ground as walked on, what the stand-in's grid
         // is made from (#1704); the drawn mesh does the same at its own clearance
-        var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0, leaf.Floored); }, drawn);
+        var stand = LeafStand.Make(leaf, bare, n, v => { if (bands != null) LeafRoadBlend.Apply(v, bands, 0, leaf.Floored); }, drawn,
+            ReferenceEquals(bare, vertices0) ? null : vertices0, bands is null ? null : (x, z) => LeafRoadBlend.UnderRoad(bands, x, z));
         var vertices = stand.Walked;
 
         var faces = new List<Vector3>[PerSide * PerSide];
@@ -138,7 +178,15 @@ public sealed class LeafCollision
                 }
             }
         }
-        return new LeafCollision(leaf.Key, n, vertices, holes, pitCells, faces, buildingFaces, bands, stand, bare);
+        Cost.Add(System.Diagnostics.Stopwatch.GetTimestamp() - started, graded);
+        Dictionary<int, float>? lift = null;
+        if (!ReferenceEquals(bare, vertices0))
+            for (int k = 0; k < n * n; k++)
+            {
+                float dy = bare[k * 3 + 1] - vertices0[k * 3 + 1];
+                if (dy != 0 && !float.IsNaN(dy)) (lift ??= new())[k] = dy;
+            }
+        return new LeafCollision(leaf.Key, n, vertices, holes, pitCells, faces, buildingFaces, bands, stand, bare) { PavingLift = lift };
     }
 
     /// <summary>
@@ -287,7 +335,7 @@ public sealed class LeafCollisionSource(Func<CubeKey, CubeLeafContent?> leaves, 
         // the unpinned ones past the kept: dropped together (a pinned leaf is held by its own entry)
         if (_prepared.Count - _pinned.Count > KeptLeaves) Trim();
         var lazy = _prepared.GetOrAdd(leaf, k => new Lazy<LeafCollision?>(() =>
-            leaves(k) is { Heights: not null } content ? LeafCollision.Prepare(content, n => leaves(n)?.Roads, frames, Stadiums, Piers, Drawn) : null));
+            leaves(k) is { Heights: not null } content ? LeafCollision.Prepare(content, n => leaves(n)?.Roads, frames, Stadiums, Piers, Drawn, leaves) : null));
         var value = lazy.Value;
         if (value == null) _prepared.TryRemove(new KeyValuePair<CubeKey, Lazy<LeafCollision?>>(leaf, lazy));
         return value;

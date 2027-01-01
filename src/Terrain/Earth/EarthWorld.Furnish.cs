@@ -53,7 +53,7 @@ public sealed partial class EarthWorld
 
     /// <summary>A leaf's furniture, on a worker: as the flat world's chunk build makes a near tile's.</summary>
     /// <param name="drawn">The leaf's drawn vertices (anchor frame), which a village's paths are laid on.</param>
-    private Furniture? Furnish(LeafStand stand, CubeLeafContent content, int side, float[] drawn)
+    private Furniture? Furnish(LeafStand stand, CubeLeafContent content, int side, float[] drawn, Dictionary<int, float>? pavingLift = null)
     {
         var flat = Flat;
         if (flat == null || _gone) return null;
@@ -69,7 +69,7 @@ public sealed partial class EarthWorld
         {
             f.RoadCount = roads.Segments.Count;
             // the street ground's old town from the stand-in tile's buildings (S1's map, #2296)
-            if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id)) is { } roadData)
+            if (RoadMeshBuilder.Build(roads, grid, detail, places: SettlementMap.For(stand.Buildings, stand.Id), works: stand.Mouths) is { } roadData)
             {
                 // the ground beside its paths, for the realistic styles' overgrown edges (#2732)
                 if (content.Cover is { } cells && cells.Length >= side * side)
@@ -109,7 +109,8 @@ public sealed partial class EarthWorld
             f.ClutterCells = clutterData.Select(c => c is { } d ? ChunkNode.ToPropMesh(d, clutterProp) : null).ToArray();
         // what the street's stationary people read (#2318)
         if (stand.Buildings is { } standBuildings)
-            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads, stand.Dressing?.VillageItems);
+            f.StreetLife = new StreetLife(stand.Clutter, SettlementMap.For(standBuildings, stand.Id), stand.Roads, stand.Dressing?.VillageItems,
+                Interiors.StreetPosts.Of(stand.Roads, stand.StreetLights, stand.StreetTrees, content.Trees is { } own ? LeafStandIn.Trees(own) : null, stand.Clutter));
 
         // the village dressing (#2267) and the vineyards (#2530), planned with the stand-in (#2676)
         if (stand.Dressing is { } dressing && m.Prop is { } dressProp)
@@ -170,7 +171,8 @@ public sealed partial class EarthWorld
 
         if ((content.Trees is { Count: > 0 } || f.Dressing?.Trees != null) && m.Tree is { } treeMaterial)
         {
-            var trees = content.Trees is { } leafTrees ? LeafStandIn.Trees(leafTrees) : [];
+            var trees = content.Trees is { } leafTrees
+                ? LeafStandIn.Trees(pavingLift != null ? OnGradedPaving(leafTrees, content.Key, side, pavingLift) : leafTrees) : [];
             if (f.Dressing?.Trees is { } garden) trees.AddRange(garden);
             // the street trees the plan draws (#2289)
             if (stand.StreetTrees is { } streetTrees)
@@ -276,6 +278,39 @@ public sealed partial class EarthWorld
     /// <summary>The leaf's stand-in, prepared with its collision (kept for the last few leaves).</summary>
     public LeafStand? StandOf(CubeKey leaf) => _collisionSource.Prepared(leaf)?.Stand;
 
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under an Earth place: 0 off graded paving; null while its leaf is
+    /// not here (a streamed one not come yet, or none), for the caller to ask again. The leaf prepared as its collision is, so
+    /// the server and every client answer alike. Any thread.
+    /// </summary>
+    public float? PavingLiftAt(Core.GlobalPos place)
+    {
+        var ecef = place.Ecef;
+        var key = CubeKey.FromEcef(ecef, LeafFrames.LeafLevel);
+        if (_collisionSource.Prepared(key) is not { } prepared) return null;
+        if (prepared.PavingLift is not { Count: > 0 } lift) return 0f;
+        var (x, y, z) = key.Anchor.ToLocal(ecef);
+        var (i, j, _) = LeafFrames.Swiss.TransformOf(key).LocalToLattice(x, y, z);
+        return PavingGrade.LiftAt(lift, prepared.Side, i, j);
+    }
+
+    /// <summary>
+    /// The graded bare ground under an Earth place, in its leaf's anchor frame (only differences between near points mean
+    /// anything), and what the town paving's grade (#2673) moved it there; null while its leaf is not here. For a parked
+    /// vehicle's rest (<see cref="PavingGrade.SlotRise"/>). Any thread.
+    /// </summary>
+    public (float Ground, float Lift)? PavingAt(Core.GlobalPos place)
+    {
+        var ecef = place.Ecef;
+        var key = CubeKey.FromEcef(ecef, LeafFrames.LeafLevel);
+        if (_collisionSource.Prepared(key) is not { } prepared) return null;
+        var (x, y, z) = key.Anchor.ToLocal(ecef);
+        var (i, j, _) = LeafFrames.Swiss.TransformOf(key).LocalToLattice(x, y, z);
+        float ground = PavingGrade.HeightAt(prepared.Bare, prepared.Side, i, j);
+        if (float.IsNaN(ground)) return null;
+        return (ground, PavingGrade.LiftAt(prepared.PavingLift, prepared.Side, i, j));
+    }
+
     /// <summary>A chunk source answering the leaves' stand-in tiles too, over <paramref name="inner"/>.</summary>
     public StandInChunkSource Source(IChunkSource inner) => new(inner, StandOf, Leaves.Get);
 
@@ -299,4 +334,22 @@ public sealed partial class EarthWorld
     }
 
     private bool ResolveAliases(string key) => LeafStandIn.RegisterAliases(key, leaf => Leaves.Get(leaf)?.Buildings);
+
+    /// <summary>
+    /// The leaf's trees, which stand on its own heights, moved with the ground where the paving grade moved it (#2673): by
+    /// the lift of the lattice vertex nearest each.
+    /// </summary>
+    private static IReadOnlyList<TreeInstance> OnGradedPaving(IReadOnlyList<TreeInstance> trees, CubeKey key, int side, Dictionary<int, float> lift)
+    {
+        var t = LeafFrames.Swiss.TransformOf(key);
+        double k = (side - 1) / (double)t.Cells;
+        var list = new List<TreeInstance>(trees.Count);
+        foreach (var tree in trees)
+        {
+            var (i, j) = t.LocalToLatticeGuess(tree.X, tree.Z);
+            int ci = (int)Math.Round(i * k), cj = (int)Math.Round(j * k);
+            list.Add((uint)ci < (uint)side && (uint)cj < (uint)side && lift.TryGetValue(cj * side + ci, out float dy) ? tree with { Y = tree.Y + dy } : tree);
+        }
+        return list;
+    }
 }

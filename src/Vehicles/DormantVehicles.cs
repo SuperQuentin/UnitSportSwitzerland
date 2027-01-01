@@ -129,6 +129,27 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     private double _sincePool = PoolEvery;
 
     /// <param name="ground">The world's ground, flat or leaves (#1684): its anchors, collision and tile files (<see cref="IWorldGround.Content"/>).</param>
+    /// <summary>
+    /// Under the earth frame: the graded ground and what the town paving's grade (#2673) moved it under a place (null:
+    /// its leaf not here yet, the tile asked again; <see cref="PavingGrade.SlotRise"/>). A slot's height is the tile's ground, so a car on graded paving rises
+    /// (or sinks) with it, on the server and every client alike. Null in the flat world, which is not graded.
+    /// </summary>
+    public Func<GlobalPos, (float Ground, float Lift)?>? PavingLift { get; init; }
+
+    /// <summary>
+    /// Which leaves the game laid something on since (#3363): an airport that comes after the fleets round it adds bays to its car parks and moves
+    /// their ground, and a fleet worked out before stood without them. Null in the flat world.
+    /// </summary>
+    public Func<Terrain.Leaves.LeafChanges?>? Changes { get; init; }
+
+    /// <summary>The count of <see cref="Changes"/> a tile's fleet was read at, and the last one looked at.</summary>
+    private readonly Dictionary<TileId, int> _readAt = new();
+    private int _changesSeen;
+
+    /// <summary>The fills a tile waited for its leaves (<see cref="PavingLift"/>); past <see cref="LiftTries"/> it goes on ungraded.</summary>
+    private readonly Dictionary<TileId, int> _liftTries = new();
+    private const int LiftTries = 30;
+
     public DormantVehicles(IWorldGround ground, WorldOrigin origin)
     {
         Name = "DormantVehicles";
@@ -200,6 +221,24 @@ public partial class DormantVehicles : Node3D, IOriginContainer
             if (!_pending.Contains(id)) _pending.Add(id);
         }
     }
+
+    /// <summary>The fleets of the leaves that changed are worked out again (<see cref="Changes"/>). The awake ones stay awake.</summary>
+    private void KeepUp()
+    {
+        if (Changes?.Invoke() is not { } changes || changes.Count == _changesSeen) return;
+        _changesSeen = changes.Count;
+        _drop.Clear();
+        foreach (var id in _slots.Keys) if (Outdated(changes, id, _readAt.GetValueOrDefault(id))) _drop.Add(id);
+        if (_drop.Count > 0) GD.Print($"[dormant] {_drop.Count} tiles read again: their leaves changed");
+        foreach (var id in _drop)
+        {
+            Drop(id);
+            if (!_pending.Contains(id)) _pending.Add(id);
+        }
+    }
+
+    private static bool Outdated(Terrain.Leaves.LeafChanges? changes, TileId id, int read) =>
+        changes != null && changes.Count != read && Terrain.Leaves.LeafStandIn.TryLeaf(id, out var leaf) && changes.Since(read, [leaf]);
 
     private static bool InTheWay(List<(Airports.Terminal.TerminalPlace Place, Airports.Landside.ClearGround Ground)> clear, TileId id, VehicleSlot s)
     {
@@ -337,6 +376,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     public bool TryResleep(VehicleBody vehicle)
     {
         if (!Decides || _awakeInfo.Count == 0 || vehicle.Wrecked || vehicle.InHold) return false;
+        // a rented car stays that car until it is given back, in whichever bay it stands (#3226)
+        if (Airports.Rental.RentalDesks.Instance?.Rented(vehicle.Name) == true) return false;
         var s = vehicle.Capture();
         bool pristine = s.Health >= vehicle.Ride.MaxHealth - 0.01f && s.Tuning == 0 && s.Setup == 0
             && (s.DoorsOpen & 15) == 0 && s.Cd == "" && s.Radio == 0 && !s.EngineOn;
@@ -561,23 +602,6 @@ public partial class DormantVehicles : Node3D, IOriginContainer
             or BodyShape.Coupe or BodyShape.Fastback)
         .Select(c => (int)c.Kind).ToArray();
 
-    /// <summary>
-    /// What stands in an industrial yard beyond cars (#496 phase 3): the goods vehicles only —
-    /// the tractor and the rigid, never a bus or a coach, which belong to an operator's depot and
-    /// not to a haulier's. Buses would read as a mistake outside a warehouse.
-    /// </summary>
-    private static readonly int[] YardHeavies = HeavyCatalog.All
-        .Where(h => h.Takes != Coupling.None || h.Sections.Length == 1 && h.Label.Contains("rigid"))
-        .Select(h => (int)h.Kind).ToArray();
-
-    /// <summary>
-    /// The trailers a yard holds, as <c>TrailerCatalog</c> codes with a load already in them. Each
-    /// trailer appears empty, part and fully loaded, so a row of them is not all the same.
-    /// </summary>
-    private static readonly int[] YardTrailers = Enumerable.Range(0, TrailerCatalog.All.Count)
-        .SelectMany(i => new[] { TrailerCatalog.Code(i, 0f), TrailerCatalog.Code(i, 0.55f), TrailerCatalog.Code(i, 1f) })
-        .ToArray();
-
     // ---- the fleet of a tile -----------------------------------------------------------------
 
     /// <summary>
@@ -592,6 +616,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
         if (_sinceCheck < CheckEvery) return;
         _sinceCheck = 0;
         KeepClear();
+        KeepUp();
         Restock();
         AwaitedLong();
         if (_unposed.Count > 0)
@@ -671,6 +696,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     {
         Clear(id);
         _slots.Remove(id);
+        _readAt.Remove(id);
         PalletService.Instance?.HideYard(id);
     }
 
@@ -706,7 +732,11 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                 // has no bay list at all — it derives its standing positions from the building's
                 // plan box and the cover around it — and joins by adding one call here.
                 var ct = _leaving.Token;
+                var paving = PavingLift;
+                bool giveUp = _liftTries.TryGetValue(id, out int tries) && tries >= LiftTries;
                 int ways = Airports.Landside.LandsideStore.Version;
+                var changes = Changes?.Invoke();
+                int read = changes?.Count ?? 0;
                 var terminals = Airports.Terminal.AirportTerminals.Known;
                 var (slots, pallets) = await Task.Run(() =>
                 {
@@ -727,6 +757,8 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                     list.RemoveAll(v => Terrain.Stadiums.StadiumClip.InsideAny(v.E, v.N));
                     // nor before an airport's terminal or on its marked ways (#2633)
                     list.RemoveAll(v => InTheWay(clear, id, v));
+                    // on the graded paving's ground (#2673): null when a leaf is not here yet
+                    if (paving != null && !Graded(list, paving, giveUp)) return ((List<VehicleSlot>?)null, stacks);
                     return (list, stacks);
                 }, ct);
                 // the world may have been left (and this node freed) while the worker read
@@ -735,9 +767,15 @@ public partial class DormantVehicles : Node3D, IOriginContainer
                 if (!Within(id, KeepRings)) continue;
                 // an airport came in while it was read
                 if (ways != Airports.Landside.LandsideStore.Version || terminals != Airports.Terminal.AirportTerminals.Known) { _pending.Add(id); continue; }
+                // or its leaf changed
+                if (Outdated(changes, id, read)) { _pending.Add(id); continue; }
+                // a leaf under it not come yet: asked again after the others
+                if (slots == null) { _liftTries[id] = tries + 1; _pending.Add(id); continue; }
+                _liftTries.Remove(id);
 
                 Watch();
                 _slots[id] = slots;
+                _readAt[id] = read;
                 // the yards' pallets live and die with the tile's fleet, but are the pallets' to draw
                 if (pallets.Count > 0) PalletService.Instance?.ShowYard(id, pallets);
                 if (slots.Count > 0)
@@ -793,7 +831,7 @@ public partial class DormantVehicles : Node3D, IOriginContainer
 
         var map = BuildingTypes.For(tile);
         int before = into.Count;
-        DormantSlots.ForSite(id, yards, ParkedKinds, YardHeavies, YardTrailers, (int)RideKind.Trailer, into);
+        DormantSlots.ForSite(id, yards, ParkedKinds, YardFleet.Heavies, YardFleet.Trailers, (int)RideKind.Trailer, YardFleet.Accepts, into);
         // a warehouse's and a works' forklift, on the apron beside the facade (#583 phase 3)
         foreach (var front in fronts)
             if (DormantSlots.ForkliftOf(id, front, (int)RideKind.Forklift) is { } lift) into.Add(lift);
@@ -884,13 +922,43 @@ public partial class DormantVehicles : Node3D, IOriginContainer
     /// where a box set down on a slope comes to rest; for a goods vehicle, the ground at its origin
     /// (its sections are posed on the ground axle by axle, <see cref="Poses"/>).
     /// </summary>
+    private static bool IsHeavy(VehicleSlot s) =>
+        s.Train != 0 || s.KindId == (int)RideKind.Trailer || HeavyCatalog.For((RideKind)s.KindId) != null;
+
+    /// <summary>
+    /// The slots raised (or lowered) with the graded paving under them (#2673, <see cref="PavingLift"/>), as the ground they
+    /// stand on was: false, and nothing changed, while a leaf under one is not here yet (unless <paramref name="anyway"/>, then
+    /// that slot keeps its height). Worker thread.
+    /// </summary>
+    private static bool Graded(List<VehicleSlot> slots, Func<GlobalPos, (float Ground, float Lift)?> paving, bool anyway)
+    {
+        var lifts = new float[slots.Count];
+        for (int k = 0; k < slots.Count; k++)
+        {
+            var s = slots[k];
+            bool missing = false;
+            var place = PlaceOf(s);
+            float lift = PavingGrade.SlotRise((east, north) =>
+            {
+                if (paving(east == 0 && north == 0 ? place : place.Moved(east, north)) is { } at) return at;
+                missing = true;
+                return (0f, 0f);
+            }, s.Yaw, IsHeavy(s));
+            if (missing && !anyway) return false;
+            lifts[k] = lift;
+        }
+        for (int k = 0; k < slots.Count; k++)
+            if (lifts[k] != 0) slots[k] = slots[k] with { Height = slots[k].Height + lifts[k] };
+        return true;
+    }
+
     private static double GroundUnder(ChunkGrid grid, VehicleSlot s, bool heavy)
     {
         double ground = grid.SampleMeshHeight(s.E, s.N);
         if (heavy) return ground;
         // yaw 0 = -Z = north: forward is (-sin, cos) in LV95 (east, north), right is (cos, sin)
         double fe = -Math.Sin(s.Yaw), fn = Math.Cos(s.Yaw), re = Math.Cos(s.Yaw), rn = Math.Sin(s.Yaw);
-        const double halfLength = 2.2, halfWidth = 0.9;
+        const double halfLength = PavingGrade.CarHalfLength, halfWidth = PavingGrade.CarHalfWidth;
         for (int a = -1; a <= 1; a += 2)
             for (int b = -1; b <= 1; b += 2)
                 ground = Math.Max(ground, grid.SampleMeshHeight(

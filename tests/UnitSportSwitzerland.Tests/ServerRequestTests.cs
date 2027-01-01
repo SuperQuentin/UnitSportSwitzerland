@@ -62,6 +62,22 @@ public class ServerRequestTests
         Assert.True(book.Remove(A, RideKind.Train, 257));   // driven from the far end
     }
 
+    /// <summary>A rented car is known by its name alone, and only the driver's game knows that otherwise (#3226).</summary>
+    [Fact]
+    public void The_name_a_vehicle_had_in_the_world_is_kept_while_it_is_driven()
+    {
+        var book = new VehicleLedger();
+        Assert.Equal("", book.NameOf(A, Truck));
+        book.Add(A, Truck, 5, "park_7");
+        Assert.Equal(("park_7", ""), (book.NameOf(A, Truck), book.NameOf(A, RideKind.Trailer)));
+        Assert.True(book.Drives(A, "park_7"));
+        Assert.False(book.Drives(B, "park_7") || book.Drives(A, ""));
+        Assert.True(book.Remove(A, RideKind.Trailer, 5));   // uncoupled: still that truck
+        Assert.True(book.Drives(A, "park_7"));
+        Assert.True(book.Remove(A, Truck, 0));
+        Assert.False(book.Drives(A, "park_7"));
+    }
+
     [Fact]
     public void A_peer_that_left_holds_nothing()
     {

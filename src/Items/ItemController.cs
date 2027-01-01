@@ -73,6 +73,7 @@ public partial class ItemController : Node
     private bool _wasSprinting;
     private double _padNextAt = -1;
     private bool _padNextDone;
+    private Build.TapHold _padTurn;   // D-pad up with the hammer: a tap turns the piece, a hold opens the build wheel (#2414)
 
     // the Polaroid: the print coming out and developing (DevelopSeconds), then the Photo item
     public const float DevelopSeconds = 3f;
@@ -220,7 +221,7 @@ public partial class ItemController : Node
             var p = CurrentPlayer();
             // downed (#475): no items until a team-mate picks you up; in a fist fight (#495) the hands are fists
             // the phone out (#889): both hands are on it
-            return p is { IsViewing: true, RidingAlong: false, IsSwimming: false, IsClimbing: false, Downed: false, InDuel: false, GameBusy: false, PhoneState: 0 } && p.Ride == RideKind.OnFoot ? p : null;
+            return p is { IsViewing: true, RidingAlong: false, IsSwimming: false, IsClimbing: false, Downed: false, InDuel: false, GameBusy: false, PhoneState: 0, LiftSeated: false } && p.Ride == RideKind.OnFoot ? p : null;
         }
     }
 
@@ -241,6 +242,7 @@ public partial class ItemController : Node
         UpdateDevelop((float)delta);
         if (player == null)
         {
+            _build.SetTakeBack(false);   // no body, no mode (#2434)
             PutToolsAway((float)delta);
             return;
         }
@@ -285,6 +287,7 @@ public partial class ItemController : Node
             && (PlayerInput.Held(PlayerInput.AimItem) || _forceAim))
             DrawHeld(player);
         StepHolster(player, usable);
+        StepPadTurn(usable);
         var def = ItemDefs.Get(_inventory.HeldId);
         bool aiming = usable && !UiFocus.TextEntryActive
                       && (PlayerInput.Held(PlayerInput.AimItem) || _forceAim)
@@ -294,8 +297,9 @@ public partial class ItemController : Node
         // switching item or getting on a bike all fall back to normal without a special case
         _aimingPhoto = aiming && def!.Use == ItemUse.Photo;
         _aimingScope = aiming;
+        // the hammer's ghost has the wheel (#3092): plain turns it, with Aim it picks the piece; zoom stays on = and -
         WheelClaimed = _aimingPhoto || _aimingScope
-                       || (_inventory.HeldId == ItemId.Hammer && PlayerInput.Held(PlayerInput.AimItem));
+                       || (_inventory.HeldId == ItemId.Hammer && (PlayerInput.Held(PlayerInput.AimItem) || (usable && !_build.TakeBack)));
         _ui.PhotoFocalMm = _focalMm;
         // binoculars breathe: a slow tiny zoom drift, and the overlay drifts with it
         float breath = (float)Time.GetTicksMsec() / 1000f;
@@ -323,6 +327,8 @@ public partial class ItemController : Node
         // a placeable in hand shows where it goes; an empty hand, the fire or bench it would take back
         var placeable = Placeables.ForItem(_inventory.HeldId);
         _flagGhost.Step(player, usable && !_planting && !_ui.IsOpen && (placeable != null || _inventory.Held.IsEmpty), placeable);
+        // take-back mode ends when the hammer is put away, so nobody comes back to it later and removes something by surprise (#2434)
+        if (_inventory.HeldId != ItemId.Hammer || _inventory.Holstered) _build.SetTakeBack(false);
         _build.Step(player, usable && !UiFocus.TextEntryActive && _inventory.HeldId == ItemId.Hammer,
             PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
         _gadgets.Step(usable && !UiFocus.TextEntryActive ? player : null, _inventory.HeldId, PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
@@ -403,9 +409,17 @@ public partial class ItemController : Node
         }
         else if (_inventory.HeldId == ItemId.Hammer && e.IsActionPressed(PlayerInput.BuildTurn))
         {
-            // the hammer in hand: R turns the piece, Aim + R changes its material (the travel picker waits)
-            if (PlayerInput.Held(PlayerInput.AimItem)) _build.CycleMaterial();
-            else _build.Turn();
+            // the hammer in hand: R turns the piece, Aim + R changes its material (the travel picker waits). The pad's
+            // D-pad up is also the build wheel's (#2414), Aim held or not: a tap turns when it lets go, a hold opens the wheel (StepPadTurn)
+            if (e is InputEventJoypadButton) _padTurn.Press(GameClock.Now);
+            else if (PlayerInput.Held(PlayerInput.AimItem)) { _build.CycleMaterial(); Click(); }
+            else if (_build.Turn()) Click();   // take-back mode has nothing to turn (#2434)
+            GetViewport().SetInputAsHandled();
+        }
+        else if (HammerAimPad(e))
+        {
+            // Aim + D-pad left: the next material, the mirror of Aim + D-pad right, the next piece (#2448); the quick wheel waits
+            _build.CycleMaterial();
             Click();
             GetViewport().SetInputAsHandled();
         }
@@ -414,6 +428,18 @@ public partial class ItemController : Node
             // Aim + wheel: the next piece instead of the camera's zoom
             _build.CyclePiece(StepNext(e) ? 1 : -1);
             Click();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (HammerOut && !_build.TakeBack && !PlayerInput.Held(PlayerInput.AimItem)
+                 && e is InputEventMouseButton { AltPressed: false, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        {
+            // the mouse wheel turns the piece (#3092), up clockwise seen from above; a free-spinning wheel or a
+            // trackpad sends a burst, so one step per gap
+            if (GameClock.Now - _wheelTurnAt >= WheelTurnGap)
+            {
+                _wheelTurnAt = GameClock.Now;
+                if (_build.Turn(wheel.ButtonIndex == MouseButton.WheelUp ? 1 : -1) && _build.TurnShows) Click();
+            }
             GetViewport().SetInputAsHandled();
         }
         else if (_aimingPhoto && (StepNext(e) || StepPrev(e)))
@@ -467,7 +493,17 @@ public partial class ItemController : Node
         }
     }
 
+    private const double WheelTurnGap = 0.12;
+    private double _wheelTurnAt;
+
     private void Click() => Play(SfxSynth.Tick, 1.4f);
+
+    /// <summary>The hammer in hand and Aim held: a pad's D-pad left (the quick wheel's button) is the material's (#2448). A key, or VR's hip wheel (an action), is not.</summary>
+    internal bool HammerAimPad(InputEvent e) => e is InputEventJoypadButton && e.IsActionPressed(PlayerInput.QuickWheel)
+        && _inventory.HeldId == ItemId.Hammer && PlayerInput.Held(PlayerInput.AimItem);
+
+    /// <summary>The hammer is in a usable hand: R turns its piece there, so the travel picker is not R's (#2448).</summary>
+    internal bool HammerOut => _inventory.HeldId == ItemId.Hammer && UsablePlayer != null;
 
     private static bool StepNext(InputEvent e) =>
         e.IsActionPressed(PlayerInput.NextItem) || e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown };
@@ -510,6 +546,9 @@ public partial class ItemController : Node
                     || _ui.IsOpen || _ui.WheelOpen || _photoUi.Blocking || UiFocus.TextEntryActive || player.PhoneState != 0
                     || _fishing.State != UnitSport.Items.Fishing.FishingRod.Phase.Idle
                     || PlayerInput.Held(PlayerInput.UseItem) || PlayerInput.Held(PlayerInput.AimItem) || ForceUse || _forceAim
+                    // walking about for a spot is using the hammer (#3092): it stays until the player puts it away, idle or
+                    // sprinting (a jump or a step while sprinting read as a new sprint and pocketed it)
+                    || _inventory.HeldId == ItemId.Hammer
                     || player.Sword.Shown != Combat.SwordMove.None;   // a sword mid-blow, charge or dodge (#1371)
         // a NEW sprint start puts the item in the pocket at once (Genshin-style); drawing on the run is allowed and stays out
         // (not with a sword: its dodge shares the sprint's Shift, and a dodge must not put the blade away, #1371)
@@ -517,6 +556,17 @@ public partial class ItemController : Node
         _wasSprinting = player.SprintIntent;
         if (busy) _lastActive = now;
         else if (sprintStart || now - _lastActive >= AutoHolsterSeconds) _inventory.SetHolstered(true);
+    }
+
+    /// <summary>The hammer's pad turn (#2414): D-pad up let go early turns the piece, held for <see cref="PadHolsterHold"/> opens the build wheel.</summary>
+    private void StepPadTurn(bool usable)
+    {
+        if (!_padTurn.Active) return;
+        bool hammer = usable && _inventory.HeldId == ItemId.Hammer;
+        var gesture = _padTurn.Update(GameClock.Now, hammer && Input.IsActionPressed(PlayerInput.BuildTurn), PadHolsterHold);
+        if (!hammer) _padTurn.Cancel();
+        else if (gesture == Build.PressGesture.Tap) { if (_build.Turn()) Click(); }
+        else if (gesture == Build.PressGesture.Hold) _build.Wheel.Open();
     }
 
     /// <summary>A sound in the player's ears (the item channel): the rod's reel and its plop (#493).</summary>

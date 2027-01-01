@@ -21,14 +21,14 @@ public static partial class TileRewriter
     /// <summary>What the planner wrote, for the region report.</summary>
     public sealed class LayoutWriteStats
     {
-        public int Junctions, Skipped, Unplanned, Transitions, Pieces, Lines, Marks, Trimmed, Extended, Orphaned, CoreVertices, CapVertices, Bars, Refuges, Signs, Ramps, Signals, SignalsInvalid, Poles, CoreLines, SingleLeftGuides, CoreLinesLeftOut, BikeMarksLeftOut, BikeCrossings, BikeRightTurns, PathCrossings, PathsCarried, PathsThrough, PathsCrossingInCorner, CornersLanded, Paths, PathsLeftOut, PathRides, SignalsRetimed, SignalsNotRetimed, RiderGroups, TwoStage, TwoStageDropped, RiderBoxes, RiderBoxAll, RiderRights, RidersRightOnRed, ConflictPairs, ConflictLines, InnerEmptied, Aprons, Fallbacks, RingsAsLaid, Caps, HeldAtCrossing, KerbWins, HeldOld, CoresAtCap, PolesRejected, SignsOnPoles,
+        public int Junctions, Skipped, Unplanned, Transitions, Pieces, Lines, Marks, Trimmed, Extended, Orphaned, CoreVertices, CapVertices, Bars, Refuges, Signs, Ramps, Signals, SignalsInvalid, RiderLeftsDropped, Poles, CoreLines, SingleLeftGuides, CoreLinesLeftOut, BikeMarksLeftOut, BikeCrossings, BikeRightTurns, PathCrossings, PathsCarried, PathsThrough, PathsCrossingInCorner, CornersLanded, Paths, PathsLeftOut, PathRides, SignalsRetimed, SignalsNotRetimed, RiderGroups, TwoStage, TwoStageDropped, RiderBoxes, RiderBoxAll, RiderRights, RidersRightOnRed, ConflictPairs, ConflictLines, InnerEmptied, Aprons, Fallbacks, RingsAsLaid, Caps, HeldAtCrossing, KerbWins, HeldOld, CoresAtCap, PolesRejected, SignsOnPoles,
             OverheadArms, OverheadRefugeArms, OverheadPortals, OverheadSpans, OverheadsRejected,
             FarSideArms, FarSideHeads, FarSideNoCorner, FarSideNoHeads, FarSideHeadsOutOfReach, FarSideAcrossT, FarSideOnCorner, FarSideOutOfRange, FarSideOwnLeft, FarSideTransit, FarSideNoTurnOnRed, FarSideStopHere, FarSideStopHereNoRoom,
             SharedPermissive, SharedProtected, SharedDualLefts, SharedAdvanceLefts, SharedBrtLefts, SharedRightArrows, SharedBrtJunctions,
             GantriesSitg, GantriesRule, GantrySigns, GantrySignsOsm, GantriesRejected,
             TramCores, TramPaths, TramLitPaths, TramLanes, TramStopLines, TramGroups, TramWaysLeftOut, TramStops, TramLeads, TramLeadsLong, TramNoLead, TramLeadsDropped, TramTimedShort, TramUntimed, TramPolesOwn, CyclesSqueezed, StagesLit, StagesUnlit, StageRefuges, ExitCrossingPoles, TrackCrossingsPaved, TramStopLinesUnpaved, BusStops, BusStopsUnplaced, StopShelters, StopBenches, StopBins, TramPlatforms, TramPlatformsNoRoom,
             BusGroups, BusPolesOwn, BusHeadsNone, BusLeads, BusLeadsLong, BusNoLead, BusLeadsDropped,
-            MainHeadsLeft, MainHeadsNear, MainHeadsNone, BandsKept, BandsNarrowed, SignsMoved, SignsNoRoom;
+            MainHeadsLeft, MainHeadsNear, MainHeadsNone, MainHeadsRefuge, MainHeadsMastArm, ApproachesHeadless, BandsKept, BandsNarrowed, SignsMoved, SignsNoRoom;
         public readonly Dictionary<StripKind, int> BandsKeptOf = new();
         public readonly List<Vec2> BandsKeptAt = new();
         /// <summary>Main poles with no clear spot (#1709): by what kept their tries off, every blocker once, joined by '+'.</summary>
@@ -64,7 +64,7 @@ public static partial class TileRewriter
             + string.Create(CultureInfo.InvariantCulture, $"{CoresAtCap:N0} written cores with a mouth held at the most (#2930); ")
             + (HeldAtCrossing + KerbWins + HoldsReleased > 0 ? string.Create(CultureInfo.InvariantCulture,
                 $"mouths held at their mapped crossing (#2930) {HeldAtCrossing:N0} ({KerbWins:N0} at a kerb line nearer than the crossing, {HoldsReleased:N0} let go where the core failed held, {HeldOld:N0} junctions with a held mouth not written, {ClaimsMoved:N0} crosswalks not where the mouth was held); ") : "")
-            + string.Create(CultureInfo.InvariantCulture, $"{Transitions:N0} transitions over {Pieces:N0} pieces ({BandsKept:N0} side bands kept from the street where the transition had none{(BandsKeptOf.Count > 0 ? " (" + string.Join(", ", BandsKeptOf.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + ")" : "")}, {BandsNarrowed:N0} of them narrowed off a building{(BandsKeptAt.Count > 0 ? "; at " + string.Join(" ", BandsKeptAt.OrderBy(v => v.X).ThenBy(v => v.Y).Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")}, #1770), {Lines:N0} lines and {Marks:N0} marks; arms trimmed to their mouth {Trimmed:N0}, run on to it {Extended:N0}; pieces lost by a later cut {Orphaned:N0}{(OrphanedAt.Count > 0 ? " (at " + string.Join("; ", OrphanedAt.Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}; cap vertices {CapVertices:N0} of the cores' {CoreVertices:N0}; exterior: {Bars:N0} bars, {Refuges:N0} refuges, {Signs:N0} signs ({SignsMoved:N0} moved off a car's way, {SignsNoRoom:N0} left out with no clear spot, #1929), {Ramps:N0} crosswalks with lowered kerbs; lights {Signals:N0} ({SignalsInvalid:N0} plans invalid, {SignalsRetimed:N0} timed from conflict times, {SignalsNotRetimed:N0} not, {RiderGroups:N0} with riders given a group of their own, {TwoStage:N0} crosswalks in two stages (#1030; {TwoStageDropped:N0} more crossing in one go, their island wait not kept within 3 s more cycle), {RiderBoxes:N0} riders' left-turn groups waiting in a bike box (never ending before the cars behind them), {RiderBoxAll:N0} riders' groups off a lone bike lane into a box, every move (#1184), {RiderRights:N0} riders' right-turn lanes with a group and head of their own (#1165), {RidersRightOnRed:N0} approaches where riders turn right on red (#711, signal 5.18), {ConflictLines:N0} movements and {ConflictPairs:N0} pairs for the debug trails and movers (each green start's and end's tightest)), {Poles:N0} poles ({PolesRejected:N0} with no clear spot{(MainPolesBlocked.Count > 0 ? $"; {MainHeadsLeft:N0} main heads on the approach's left for want of a spot on its right, {MainHeadsNear:N0} on the clear spot nearest it, {MainHeadsNone:N0} with none (#1709); main poles by what blocked them: " + string.Join(", ", MainPolesBlocked.Select(kv => $"{kv.Key} x{kv.Value}")) : "")}, {SignsOnPoles:N0} priority signs on them), overhead heads (#1037) on {OverheadArms:N0} mast arms, {OverheadRefugeArms:N0} from refuges, {OverheadPortals:N0} portals, {OverheadSpans:N0} span wires ({OverheadsRejected:N0} with nothing to stand on), {(FarSideArms + FarSideNoCorner > 0 ? $"far-side mast arms (#2223) {FarSideArms:N0} with {FarSideHeads:N0} heads ({FarSideOnCorner:N0} on a corner's walkers' pole, {FarSideOwnLeft:N0} BRT approaches with their own left-arrow head, {FarSideTransit:N0} with a transit pair, {FarSideAcrossT:N0} across a T, {FarSideOutOfRange:N0} outside OTM Book 12's 12-55 m past the line; {FarSideNoCorner:N0} approaches with no clear far corner, {FarSideNoHeads:N0} with no head in reach, {FarSideHeadsOutOfReach:N0} heads past an arm's reach, {FarSideNoTurnOnRed:N0} NO RIGHT TURN ON RED plates on their poles, {FarSideStopHere:N0} STOP HERE ON RED signs at the line ({FarSideStopHereNoRoom:N0} with no clear spot, #2438); cycles (#2246): {SharedPermissive:N0} junctions permissive only, {SharedProtected:N0} with protected turns ({SharedDualLefts:N0} dual-left arrows, {SharedAdvanceLefts:N0} advance arrows, {SharedRightArrows:N0} right arrows), {SharedBrtJunctions:N0} BRT junctions with {SharedBrtLefts:N0} protected-only left heads), " : "")}gantries of lane signs with heads in them (#1110) {GantriesSitg:N0} from SITG and {GantriesRule:N0} by the rule ({GantrySigns:N0} signs, {GantrySignsOsm:N0} of them named by OSM's destinations; {GantriesRejected:N0} wanted with no clear ground for a post), {CoreLines:N0} lines through the cores ({SingleLeftGuides:N0} of them single left lanes' guides toward an exit's median, #2930){(CoreLinesLeftOut + BikeMarksLeftOut > 0 ? $" ({CoreLinesLeftOut:N0} guides and {BikeMarksLeftOut:N0} riders' marks left out by the profile, #2441)" : "")}, {BikeCrossings:N0} bike lanes through them ({BikeRightTurns:N0} right-turn bike lanes round the corner, #1165), {PathCrossings:N0} path crossings ({PathsCarried:N0} ends carried to the kerb, {PathsCrossingInCorner:N0} of them crossing another in a corner: left to it), {PathsThrough:N0} paths carried along a kerb, {CornersLanded:N0} corners a path crossing ends on; paths for traffic (JPTH) {Paths:N0} ({PathRides:N0} riders' ways from path to path), left out {PathsLeftOut:N0}; merged cores written {MergedAt.Count:N0} (of {MergedAt.Sum(m => m.Nodes):N0} nodes{(MergedAt.Count > 0 ? "; at " + string.Join(" ", MergedAt.GroupBy(m => m.Nodes).OrderBy(g => g.Key).SelectMany(g => g.OrderBy(m => m.At.X).Take(4)).Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.At.X:F0},{m.At.Y:F0}x{m.Nodes}"))) : "")}), streets under them {InnerEmptied:N0}; roundabouts written whole {RingsAt.Count:N0}{(RingsAt.Count > 0 ? " (at " + string.Join(" ", RingsAt.OrderBy(v => v.X).Take(8).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")} (#854{(RingsUnpaved.Count > 0 ? ", UNPAVED in their carriageway at " + string.Join(" ", RingsUnpaved.OrderBy(v => v.At.X).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.At.X:F0},{v.At.Y:F0} {v.Share:P0}"))) : "")}{(RingsPlain.Count > 0 ? ", NOT AS A RING at " + string.Join(" ", RingsPlain.OrderBy(v => v.X).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")})")
+            + string.Create(CultureInfo.InvariantCulture, $"{Transitions:N0} transitions over {Pieces:N0} pieces ({BandsKept:N0} side bands kept from the street where the transition had none{(BandsKeptOf.Count > 0 ? " (" + string.Join(", ", BandsKeptOf.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key} {kv.Value}")) + ")" : "")}, {BandsNarrowed:N0} of them narrowed off a building{(BandsKeptAt.Count > 0 ? "; at " + string.Join(" ", BandsKeptAt.OrderBy(v => v.X).ThenBy(v => v.Y).Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")}, #1770), {Lines:N0} lines and {Marks:N0} marks; arms trimmed to their mouth {Trimmed:N0}, run on to it {Extended:N0}; pieces lost by a later cut {Orphaned:N0}{(OrphanedAt.Count > 0 ? " (at " + string.Join("; ", OrphanedAt.Take(6).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}; cap vertices {CapVertices:N0} of the cores' {CoreVertices:N0}; exterior: {Bars:N0} bars, {Refuges:N0} refuges, {Signs:N0} signs ({SignsMoved:N0} moved off a car's way, {SignsNoRoom:N0} left out with no clear spot, #1929), {Ramps:N0} crosswalks with lowered kerbs; lights {Signals:N0} ({SignalsInvalid:N0} plans invalid, {RiderLeftsDropped:N0} kept by dropping their riders' left-turn groups (#3262), {SignalsRetimed:N0} timed from conflict times, {SignalsNotRetimed:N0} not, {RiderGroups:N0} with riders given a group of their own, {TwoStage:N0} crosswalks in two stages (#1030; {TwoStageDropped:N0} more crossing in one go, their island wait not kept within 3 s more cycle), {RiderBoxes:N0} riders' left-turn groups waiting in a bike box (never ending before the cars behind them), {RiderBoxAll:N0} riders' groups off a lone bike lane into a box, every move (#1184), {RiderRights:N0} riders' right-turn lanes with a group and head of their own (#1165), {RidersRightOnRed:N0} approaches where riders turn right on red (#711, signal 5.18), {ConflictLines:N0} movements and {ConflictPairs:N0} pairs for the debug trails and movers (each green start's and end's tightest)), {Poles:N0} poles ({PolesRejected:N0} with no clear spot{(MainPolesBlocked.Count > 0 ? $"; {MainHeadsLeft:N0} main heads on the approach's left for want of a spot on its right, {MainHeadsNear:N0} on the clear spot nearest it, {MainHeadsRefuge:N0} on a refuge and {MainHeadsMastArm:N0} on a mast arm further back (#3395), {MainHeadsNone:N0} with none (#1709); main poles by what blocked them: " + string.Join(", ", MainPolesBlocked.Select(kv => $"{kv.Key} x{kv.Value}")) : "")}; {ApproachesHeadless:N0} approaches with no car head facing them (#3395, the [WARN] lines), {SignsOnPoles:N0} priority signs on them), overhead heads (#1037) on {OverheadArms:N0} mast arms, {OverheadRefugeArms:N0} from refuges, {OverheadPortals:N0} portals, {OverheadSpans:N0} span wires ({OverheadsRejected:N0} with nothing to stand on), {(FarSideArms + FarSideNoCorner > 0 ? $"far-side mast arms (#2223) {FarSideArms:N0} with {FarSideHeads:N0} heads ({FarSideOnCorner:N0} on a corner's walkers' pole, {FarSideOwnLeft:N0} BRT approaches with their own left-arrow head, {FarSideTransit:N0} with a transit pair, {FarSideAcrossT:N0} across a T, {FarSideOutOfRange:N0} outside OTM Book 12's 12-55 m past the line; {FarSideNoCorner:N0} approaches with no clear far corner, {FarSideNoHeads:N0} with no head in reach, {FarSideHeadsOutOfReach:N0} heads past an arm's reach, {FarSideNoTurnOnRed:N0} NO RIGHT TURN ON RED plates on their poles, {FarSideStopHere:N0} STOP HERE ON RED signs at the line ({FarSideStopHereNoRoom:N0} with no clear spot, #2438); cycles (#2246): {SharedPermissive:N0} junctions permissive only, {SharedProtected:N0} with protected turns ({SharedDualLefts:N0} dual-left arrows, {SharedAdvanceLefts:N0} advance arrows, {SharedRightArrows:N0} right arrows), {SharedBrtJunctions:N0} BRT junctions with {SharedBrtLefts:N0} protected-only left heads), " : "")}gantries of lane signs with heads in them (#1110) {GantriesSitg:N0} from SITG and {GantriesRule:N0} by the rule ({GantrySigns:N0} signs, {GantrySignsOsm:N0} of them named by OSM's destinations; {GantriesRejected:N0} wanted with no clear ground for a post), {CoreLines:N0} lines through the cores ({SingleLeftGuides:N0} of them single left lanes' guides toward an exit's median, #2930){(CoreLinesLeftOut + BikeMarksLeftOut > 0 ? $" ({CoreLinesLeftOut:N0} guides and {BikeMarksLeftOut:N0} riders' marks left out by the profile, #2441)" : "")}, {BikeCrossings:N0} bike lanes through them ({BikeRightTurns:N0} right-turn bike lanes round the corner, #1165), {PathCrossings:N0} path crossings ({PathsCarried:N0} ends carried to the kerb, {PathsCrossingInCorner:N0} of them crossing another in a corner: left to it), {PathsThrough:N0} paths carried along a kerb, {CornersLanded:N0} corners a path crossing ends on; paths for traffic (JPTH) {Paths:N0} ({PathRides:N0} riders' ways from path to path), left out {PathsLeftOut:N0}; merged cores written {MergedAt.Count:N0} (of {MergedAt.Sum(m => m.Nodes):N0} nodes{(MergedAt.Count > 0 ? "; at " + string.Join(" ", MergedAt.GroupBy(m => m.Nodes).OrderBy(g => g.Key).SelectMany(g => g.OrderBy(m => m.At.X).Take(4)).Select(m => string.Create(CultureInfo.InvariantCulture, $"{m.At.X:F0},{m.At.Y:F0}x{m.Nodes}"))) : "")}), streets under them {InnerEmptied:N0}; roundabouts written whole {RingsAt.Count:N0}{(RingsAt.Count > 0 ? " (at " + string.Join(" ", RingsAt.OrderBy(v => v.X).Take(8).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")} (#854{(RingsUnpaved.Count > 0 ? ", UNPAVED in their carriageway at " + string.Join(" ", RingsUnpaved.OrderBy(v => v.At.X).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.At.X:F0},{v.At.Y:F0} {v.Share:P0}"))) : "")}{(RingsPlain.Count > 0 ? ", NOT AS A RING at " + string.Join(" ", RingsPlain.OrderBy(v => v.X).Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")})")
             + string.Create(CultureInfo.InvariantCulture, $"\n      trams (#1057): {TramPaths:N0} tram paths through {TramCores:N0} cores ({TramLitPaths:N0} at lights, {TramGroups:N0} tram groups, {TramLanes:N0} tram lanes on approaches ({TramStopLines:N0} with their stop line across the track, #1155), {TramPolesOwn:N0} tram heads on a pole of their own right of the track), {TramWaysLeftOut:N0} tracks through a core not from one arm to another; {TramStops:N0} tram stop signs; tram groups leading the cars starting after them: {TramLeads:N0} by 1-3 s, {TramLeadsLong:N0} by 3 s or more, {TramNoLead:N0} not at all ({TramLeadsDropped:N0} junctions not timed with their tram leads: of those {TramTimedShort:N0} timed for a 26 m tram, {TramUntimed:N0} with their trams out of the conflict times{(TramUntimedAt.Count > 0 ? " at " + string.Join(" ", TramUntimedAt.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) : "")}){(TramNoLeadAt.Count > 0 ? " (at " + string.Join(" ", TramNoLeadAt.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}")
             + string.Create(CultureInfo.InvariantCulture, $"\n      bus lanes at the lights (#1107): {BusGroups:N0} bus transit groups ({BusPolesOwn:N0} heads on a pole of their own, {BusHeadsNone:N0} approaches with no pole for them); leading the cars starting after them: {BusLeads:N0} by 1-3 s, {BusLeadsLong:N0} by 3 s or more, {BusNoLead:N0} not at all{(BusNoLeadAt.Count > 0 ? " (at " + string.Join(" ", BusNoLeadAt.Select(v => string.Create(CultureInfo.InvariantCulture, $"{v.X:F0},{v.Y:F0}"))) + ")" : "")}; {BusLeadsDropped:N0} junctions not timed with their leads")
             + string.Create(CultureInfo.InvariantCulture, $"\n      bus stops (#2064, #2071): {BusStops:N0} totems, {BusStopsUnplaced:N0} stops with no carriageway or no clear spot beside them; {StopShelters:N0} shelters, {StopBenches:N0} benches, {StopBins:N0} bins; tram platforms {TramPlatforms:N0} ({TramPlatformsNoRoom:N0} stops with no room beside the track)")
@@ -179,12 +179,12 @@ public static partial class TileRewriter
         IReadOnlyDictionary<int, Junctions.Junction> junctions)
     {
         string? no = null;
+        bool slabMerge = false;
         // the core that stands for the planned one, its surface on the arms' heights at the mouths
         void Lay(JunctionCore core)
         {
             jp.Core = core;
-            CorePlanner.Lift(core, m => result.Network.Links[jp.Arms.First(a => a.Arm == m.Arm).LinkId].Tag is Source source
-                ? source.SampleHeight((m.Left + m.Right) * 0.5) : 0);
+            CorePlanner.Lift(core, m => MouthHeight(result.Network, jp, m));
         }
         // a ring its builder refuses (an arm running past it): laid as any junction instead (#854)
         if (jp.Core is { Refused: not null } && jp.Merged?.Ring is not null)
@@ -193,7 +193,15 @@ public static partial class TileRewriter
         // (#854, the user, Oct 20)
         if (jp.Core is { Refused: null } failing && jp.CoreFails)
         {
-            if (!jp.Beyond) Interlocked.Increment(ref FailingWritten);
+            if (!jp.Beyond)
+            {
+                Interlocked.Increment(ref FailingWritten);
+                // (#3241) which checks it fails: an outline crossing itself, or only kerbs not tangent or connectors outside
+                if (!failing.Simple) Interlocked.Increment(ref FailingNotSimple);
+                else if (failing.KerbsNotTangent > 0 && failing.ConnectorsOutside > 0) Interlocked.Increment(ref FailingTangentAndOutside);
+                else if (failing.KerbsNotTangent > 0) Interlocked.Increment(ref FailingTangentOnly);
+                else Interlocked.Increment(ref FailingOutsideOnly);
+            }
             if (failing.IsRing) failing.AsLaid = true;
             else
             {
@@ -201,10 +209,15 @@ public static partial class TileRewriter
                 // instead was tried and left out: where the mouths sit inside today's cap its area to them is negative, and caps
                 // were laid over straight road)
                 var plain = CorePlanner.Fallback(jp, failing, a => JoinLimit(result, a));
-                if (jp.SlabGuards && !jp.Beyond && jp.OldAreaToMouths > 0 && PavesFarMore(plain.Area, jp.OldAreaToMouths))
+                if (PlainSlab(jp, plain.Area))
                 {
-                    Interlocked.Increment(ref FallbacksLarge);
-                    Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths"));
+                    slabMerge = TakenApart(jp, plain.Area);
+                    if (!jp.Beyond)
+                    {
+                        if (slabMerge) Interlocked.Increment(ref MergesWrittenTooLarge);
+                        else Interlocked.Increment(ref FallbacksLarge);
+                        Console.WriteLine(FormattableString.Invariant($"[fallback-large] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0}: {plain.Area:F0} m² for today's {jp.OldAreaToMouths:F0} m² to its mouths{(slabMerge ? ", taken apart" : "")}"));
+                    }
                 }
                 Lay(plain);
             }
@@ -262,6 +275,7 @@ public static partial class TileRewriter
                     else if ((so.Segment.Flags & (RoadFlags.Bridge | RoadFlags.Tunnel)) != 0 && a.Transition is not null) no ??= "a bridge or tunnel";
         // what no plain core can hold (a road joining right at the node, a path's stub meeting it; #2934: a planner that threw, an
         // outline still crossing itself): today's cap, written by the planner (#854, the user, Oct 20)
+        if (slabMerge) no ??= MergedSlab;
         if (no is not (null or "a transition misses its mouth" or "a street beyond the block" or "a bridge or tunnel") && jp.Merged is null
             && junctions.GetValueOrDefault(jp.Node) is { } today)
         {
@@ -275,6 +289,23 @@ public static partial class TileRewriter
             ringCore.AsLaid = true;
             no = null;
         }
+        // (#3201) every gore written where the profile guards against slabs, counted; one between a loop's two legs listed: no slip
+        // road or ramp is ever one
+        if (no is null && !jp.Beyond && jp.SlabGuards && jp.Core is { } written)
+            foreach (var c in written.Corners.Where(c => c.Shape == CornerShape.Gore))
+            {
+                Interlocked.Increment(ref GoresWritten);
+                if (jp.Arms.Any(a => (a.Arm == c.ArmA || a.Arm == c.ArmB) && a.Lane)) Interlocked.Increment(ref LaneGoresWritten);
+                if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.Twin == c.ArmB) Interlocked.Increment(ref TwinGoresWritten);
+                if (jp.Arms.FirstOrDefault(a => a.Arm == c.ArmA)?.LoopPartner == c.ArmB)
+                {
+                    Interlocked.Increment(ref LoopGoresWritten);
+                    // (each leg's road class, one-way legs marked: a Ramp or Link class, or a one-way leg, here would be a slip road, not a loop)
+                    string Leg(int arm) => jp.Arms.FirstOrDefault(a => a.Arm == arm) is { } a && segmentOf.TryGetValue(a.LinkId, out var so)
+                        ? so.Segment.Class + (so.Segment.Attributes.OneWay != 0 ? " one-way" : "") : "?";
+                    Console.WriteLine(FormattableString.Invariant($"[loop-gore] {(jp.Merged is null ? $"node {jp.Node}" : "merged")} {jp.Centre.X:F0},{jp.Centre.Y:F0} tile {Plane.TileAt(jp.Centre.X, jp.Centre.Y).E}_{Plane.TileAt(jp.Centre.X, jp.Centre.Y).N}: arms {c.ArmA} ({Leg(c.ArmA)}) and {c.ArmB} ({Leg(c.ArmB)}) {c.Angle * 180 / Math.PI:F0} deg apart, core {written.Area:F0} m² (today's {jp.OldAreaToMouths:F0} m² to its mouths)"));
+                }
+            }
         return no;
     }
 
@@ -652,7 +683,10 @@ public static partial class TileRewriter
             return back.ToArray();
         }
 
-        // 2. every arm's street trimmed to its mouth, or run on to it along the axis
+        // 2. every arm's street trimmed to its mouth, or run on to it along the axis: every run-on first (#2998: a short street's
+        // one piece, between one mouth and the far junction's old trim, went whole under the first mouth's trim before the far
+        // arm could run it on to its own, and the street between the two mouths was gone)
+        for (int phase = 0; phase < 2; phase++)
         foreach (var jp in mine)
             foreach (var a in jp.Arms)
             {
@@ -664,6 +698,7 @@ public static partial class TileRewriter
                 int endAt = first.TowardJunction ? p.Length - 3 : 0;
                 var end = new Vec2(Plane.West(first.Tile) + p[endAt], Plane.North(first.Tile) - p[endAt + 2]);
                 double delta = mouth - a.Axis!.StationPast(end);
+                if (phase == 0 ? delta >= -0.01 : delta <= 0.01) continue;
                 touched.Add(a.LinkId);
                 if (delta > 0.01)
                 {
@@ -817,6 +852,7 @@ public static partial class TileRewriter
                 for (int k = 0; k < m.Lines.Count; k++)
                     if (m.Lines[k].To >= old - 0.01) m.Lines[k] = m.Lines[k] with { To = own };
         }
+        double streetFound = 0;   // (#2998) the street Cover found last (m), its pieces' chords
         List<(StreetPiece Piece, double From, double To)> Cover(Transition t, bool cut)
         {
             var street = Street(t.Arm);
@@ -839,6 +875,12 @@ public static partial class TileRewriter
                 touched.Add(sp.Link);
                 d += len;
             }
+            // (#2998) a street that runs out a little before its transition does (its pieces' chords, a centimetre off the alignment
+            // on a bend): the transition's far end on the street's last piece, not just short of it. One much shorter than planned
+            // is a warning, its paint never squeezed onto what is there
+            if (!cut && d < length - 0.01 && length - d <= 0.5 && covered.Count > 0 && covered[^1].To >= d - 0.01)
+                covered[^1] = covered[^1] with { To = length };
+            streetFound = d;
             return covered;
         }
         BuildProgress.Enter(BuildProgress.Stage.Paint);
@@ -846,6 +888,18 @@ public static partial class TileRewriter
         foreach (var t in all)
         {
             var covered = Cover(t, cut: false);
+            // (#2998) the street written is the one planned: a transition over less of it ends in the street's middle
+            // (the street as its pieces' chords: on a bend a quarter percent shorter than the alignment the mouths stand on)
+            double got = covered.Count == 0 ? 0 : streetFound;
+            // (no street left between two mouths that meet: one junction, #3017)
+            if (got == 0 && t.Length <= Layout.TransitionPlanner.ShortestStreet + Layout.TransitionPlanner.MouthTolerance) Interlocked.Increment(ref MouthsMeeting);
+            else if (got < t.Length - Layout.TransitionPlanner.MouthTolerance - 0.0025 * t.Length)
+            {
+                Interlocked.Increment(ref TransitionsWrittenShort);
+                var at = t.Arm.Axis?.At(0, 0) ?? default;
+                Console.Error.WriteLine(FormattableString.Invariant(
+                    $"  [WARN] layout write (#2998): link {t.Arm.LinkId}'s {(t.Far is null ? "transition" : "joined transition")} is written over {got:F2} m of street, planned over {t.Length:F2} m, mouth at {at.X:F1},{at.Y:F1}"));
+            }
             var clear = ClearOf(t, mine);
             var clearRiders = ClearOf(t, mine, riders: true);
             foreach (var (sp, from, to) in covered)

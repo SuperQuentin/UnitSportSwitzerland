@@ -129,7 +129,8 @@ public partial class Globe
         double cap = FarBandMode == "off" ? 0 : FarCap(Core.GameSettings.Current.EffectiveDetail);
         bool changed = _farBand.SetCap(cap);
         if (FarBandMode != "auto") _farBand.Pin(cap);
-        else
+        // in the background the frames are capped, not the machine's: the band holds (#3115)
+        else if (!Core.FrameCap.Held)
         {
             double fps = Engine.GetFramesPerSecond();
             double target = Engine.MaxFps > 0 ? Engine.MaxFps : XR.XrSession.Active ? 72 : 60;

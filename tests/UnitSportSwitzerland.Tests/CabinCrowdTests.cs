@@ -2,6 +2,7 @@ using Godot;
 using UnitSport.Airports.Flights;
 using UnitSport.Airports.Passenger;
 using UnitSport.Airports.People;
+using UnitSport.Airports.Terminal;
 using Xunit;
 
 namespace UnitSport.Tests;
@@ -240,6 +241,34 @@ public class CabinCrowdTests
         }
     }
 
+    /// <summary>A terminal of two countries (#3027) has the passengers of both in its bridges, out and in (#3491).</summary>
+    [Fact]
+    public void BothCountriesPassengersGoThroughTheBridges()
+    {
+        const int hour = 60 * CrowdFlight.Minute;
+        var day = new DateTime(2027, 7, 15, 2, 0, 0, DateTimeKind.Utc);
+        var plan = PlannedTerminals.Airport("LSGG").Terminals.Single(t => t.Place.Terminal.Name == "Terminal 1").Plan!;
+        var places = new CrowdPlaces(plan);
+        Assert.NotNull(places.Other);
+        var library = new FlightLibrary(FlightLibrary.Recorded(typeof(CabinCrowdTests).Assembly));
+        var airport = library.FindAirport("gva")!;
+        library.SetSite(airport, "Europe/Zurich", new AirportFacilities(
+            [.. plan.Gates.Select(g => new StandSpot(g.Stand, g.Seats > 200 ? StandSize.E : StandSize.C, g.Contact, plan.Key, [g.Ref]))],
+            [.. plan.Gates.Select(g => new GateSpot(g.Ref, plan.Key, null, !g.Contact))], 60, 6, 3000));
+        var book = library.Book(airport.Icao, new FlightClock(FlightClockMode.Real, null, DateOnly.FromDateTime(day), []))!;
+        var flights = book.Between(day.AddHours(-CrowdPlan.HoursBefore), day.AddHours(10 + CrowdPlan.HoursAfter))
+            .Select(f => CrowdFlight.Of(f, plan, day)).OfType<CrowdFlight>().ToList();
+        var walkers = CrowdPlan.Of(places, flights, 8 * hour, 10 * hour).Walkers;
+        // (who sits at the back is out of the door well within the twenty minutes)
+        var landed = flights.Where(f => f.Arrives && f.Gate >= 0 && f.DoorsOpen > 8 * hour && f.DoorsOpen < 10 * hour - 20 * CrowdFlight.Minute && places.Serves(f)).ToList();
+        Assert.Contains(landed, f => f.Second);
+        Assert.Contains(landed, f => !f.Second);
+        Assert.All(landed, f => Assert.Equal(f.People, walkers.Count(w => w.Flight == f.Id && !w.Boards)));
+        Assert.Contains(walkers, w => w.Boards && flights.Single(f => f.Id == w.Flight).Second);
+        Assert.Contains(walkers, w => w.Boards && !flights.Single(f => f.Id == w.Flight).Second);
+        Assert.Equal(walkers.OrderBy(w => w.At).ThenBy(w => w.Id), walkers);
+    }
+
     /// <summary>Those on their way as one part of the day ends are there in the next too, the same.</summary>
     [Fact]
     public void ThePartsOfADayShareThoseInTheBridge()
@@ -251,5 +280,34 @@ public class CabinCrowdTests
         // (who boards after the end is still in the hall for the first part; who came in before it is in the hall for the second)
         foreach (var w in then.Values.Where(w => w.Boards && w.At < 8 * hour)) Assert.Equal((first[w.Id].At, first[w.Id].Gate), (w.At, w.Gate));
         foreach (var w in first.Values.Where(w => !w.Boards && w.At > 8 * hour)) Assert.Equal((then[w.Id].At, then[w.Id].Carry), (w.At, w.Carry));
+    }
+
+    /// <summary>Nobody goes out to an aircraft while others still come from it: neither a bridge nor stairs have room for both ways (#3102).</summary>
+    [Fact]
+    public void WhoBoardsWaitsForWhoGetsOff()
+    {
+        // (as from gates one walks a minute and a half from; without the wait some do meet)
+        Assert.NotEmpty(Meet(AirportCrowdTests.Afoot("gva-t1", 6, 14, 60_000, waits: false), out _));
+        var meet = Meet(AirportCrowdTests.Afoot("gva-t1", 6, 14, 60_000, waits: true), out int turns);
+        Assert.True(turns > 5 && meet.Count == 0, $"{turns} turns, {meet.Count} meet: {string.Join("; ", meet.Take(8))}");
+    }
+
+    private static List<string> Meet(BridgeWalker[] walkers, out int turns)
+    {
+        turns = 0;
+        var meet = new List<string>();
+        foreach (var gate in walkers.GroupBy(w => w.Gate))
+        {
+            var on = gate.Where(w => w.Boards).GroupBy(w => w.Flight).Select(g => (g.Key, From: g.Min(w => w.At), To: g.Max(w => w.At))).ToList();
+            var off = gate.Where(w => !w.Boards).GroupBy(w => w.Flight).Select(g => (g.Key, From: g.Min(w => w.At), To: g.Max(w => w.At))).ToList();
+            foreach (var a in off)
+                foreach (var b in on)
+                {
+                    if (b.To < a.From || b.From - a.To > 60 * CrowdFlight.Minute) continue;
+                    turns++;
+                    if (b.From < a.To) meet.Add($"gate {gate.Key}: {a.Key} until {a.To / 1000} s, {b.Key} from {b.From / 1000} s");
+                }
+        }
+        return meet;
     }
 }

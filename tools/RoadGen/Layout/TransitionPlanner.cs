@@ -40,6 +40,9 @@ public static class TransitionPlanner
     /// </summary>
     public const double FlatArrowsLength = 40;
 
+    /// <summary>(#3272) An arm's own piece shorter than this (m) gets no flat transition: no room for an arrow.</summary>
+    public const double FlatLeast = 6;
+
     private sealed class End
     {
         public required ArmPlan Arm;
@@ -103,7 +106,8 @@ public static class TransitionPlanner
             if (b is not null && !done.Contains(b))
             {
                 var eb = EndOf(b, merged: b.MergedWith is not null && b.MergedWith == a);
-                double d = Math.Max(1, a.TransitionRoom);
+                // (#2998: as long as the street the writer leaves between the mouths, a street under a metre too)
+                double d = Math.Max(ShortestStreet, a.TransitionRoom);
                 // (#2944) a held end only where the street leaves the far end its least: else planned as without the hold
                 if (ea.Held && !HoldFits(ea.Length, d, Least(eb))) { ea = EndOf(a, merged: a.MergedWith is not null && a.MergedWith == b, mayHold: false); Interlocked.Increment(ref _holdsDropped); }
                 if (eb.Held && !HoldFits(eb.Length, d, Least(ea))) { eb = EndOf(b, merged: b.MergedWith is not null && b.MergedWith == a, mayHold: false); Interlocked.Increment(ref _holdsDropped); }
@@ -112,24 +116,105 @@ public static class TransitionPlanner
                 {
                     done.Add(b);
                     a.Transition = b.Transition = t;
+                    Interlocked.Increment(ref _joins);
+                    Check(a, "joined");
+                    Check(b, "joined");
                     continue;
                 }
+                if (together) Interlocked.Increment(ref _joinsApart);
                 // apart: each takes at most its share of the street
                 double share = ea.Held ? double.MaxValue : ea.Length + eb.Length > d ? d * ea.Length / (ea.Length + eb.Length) : double.MaxValue;
                 a.Transition = Single(ea, share);
                 b.Transition = Single(eb, eb.Held ? double.MaxValue : ea.Length + eb.Length > d ? (ea.Held ? d - ea.Length : d - share) : double.MaxValue);
                 done.Add(b);
+                Check(a, together ? "planned apart" : "own");
+                Check(b, together ? "planned apart" : "own");
                 continue;
             }
             a.Transition = Single(ea, b is null ? a.TransitionRoom : double.MaxValue);
+            Check(a, "own");
         }
+    }
+
+    /// <summary>
+    /// (#2998) Transitions shared by both ends of a short street, those that could not be and were planned apart, and ends of either
+    /// kind (or of an arm's own) that do not begin on their mouth (<see cref="OffMouth"/>), since the process started; and of the
+    /// joined, how many have a lane line steeper than <see cref="EasePerMetre"/> allows (<see cref="Steepness"/>) and the steepest.
+    /// </summary>
+    public static (int Joined, int Apart, int OffJoined, int OffApart, int OffOwn, int Steep, double Steepest, int UnderMetre) Joins
+    {
+        get { lock (Gate) return (_joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins, _steepest, _underMetre); }
+    }
+    private static readonly object Gate = new();
+    private static readonly HashSet<(long, bool)> OffEnds = [];
+    private static int _joins, _joinsApart, _offJoined, _offApart, _offOwn, _steepJoins, _underMetre;
+    private static double _steepest;
+
+    // an end that is not its mouth's: counted and told where; a joined transition's lines measured once, from its near end
+    private static void Check(ArmPlan x, string how)
+    {
+        if (x.Transition is not { } t) return;
+        if (how == "joined" && t.Arm == x)
+        {
+            var (slope, _) = Steepness(t);
+            lock (Gate)
+            {
+                // (a street under a metre is counted apart: any line between two mouths that differ is steep there, #3017)
+                if (t.Length < 1) _underMetre++;
+                else
+                {
+                    if (slope > 1 / EasePerMetre + 1e-6) _steepJoins++;
+                    _steepest = Math.Max(_steepest, slope);
+                }
+            }
+        }
+        if (OffMouth(ExteriorPlanner.SectionAt(x, 0), x.Mouth) is not { } why) return;
+        lock (Gate)
+            // (each end once: the planner passes over a junction more than once)
+            if (!OffEnds.Add((x.LinkId, x.AtEnd))) return;
+            else if (how == "joined") _offJoined++;
+            else if (how == "planned apart") _offApart++;
+            else _offOwn++;
+        var at = x.Axis?.At(0, 0) ?? default;
+        Console.Error.WriteLine(FormattableString.Invariant(
+            $"  [WARN] transition planner (#2998): the street of link {x.LinkId} ({how}) does not begin on its mouth at {at.X:F1},{at.Y:F1}: {why}"));
+    }
+
+    /// <summary>
+    /// (#2998) How steeply a transition's lane lines move across the street: the most a car or bus lane's edge moves sideways per metre
+    /// along it (a lane there at both ends of the stretch), and the narrowest a lane running its whole length gets (m). Exact: widths and
+    /// the centre line are linear between the stations.
+    /// </summary>
+    public static (double Slope, double Narrowest) Steepness(Transition t)
+    {
+        double slope = 0, narrowest = double.PositiveInfinity;
+        bool Lane(int k) => t.Strips[k].Strip.IsCarLane || t.Strips[k].Strip.IsBusLane;
+        for (int k = 0; k < t.Strips.Count; k++)
+        {
+            if (!Lane(k)) continue;
+            var w = t.Strips[k].Widths;
+            if (w[0] >= 2 && w[^1] >= 2) narrowest = Math.Min(narrowest, w.Min());
+            for (int i = 1; i < t.Stations.Length; i++)
+            {
+                double ds = t.Stations[i] - t.Stations[i - 1];
+                if (ds < 1e-6 || w[i - 1] < 0.1 || w[i] < 0.1) continue;
+                var (f0, t0) = t.SpanAt(k, t.Stations[i - 1]);
+                var (f1, t1) = t.SpanAt(k, t.Stations[i]);
+                slope = Math.Max(slope, Math.Max(Math.Abs(f1 - f0), Math.Abs(t1 - t0)) / ds);
+            }
+        }
+        return (slope, narrowest);
     }
 
     /// <summary>
     /// An arm's transition planned again alone, in <paramref name="room"/> metres: the junction it shared one with keeps its street
     /// as it is (#2934, <see cref="ArmPlan.GiveUpTransition"/>).
     /// </summary>
-    public static void PlanAlone(ArmPlan a, double room) => a.Transition = Single(EndOf(a, merged: false), room);
+    public static void PlanAlone(ArmPlan a, double room)
+    {
+        a.Transition = Single(EndOf(a, merged: false), room);
+        Check(a, "own");
+    }
 
     /// <summary>
     /// Which strips of a section lie right of its centre line, by <see cref="Section.CentreLine"/>'s own rule: from the first arriving
@@ -431,10 +516,12 @@ public static class TransitionPlanner
         }
         double length = Math.Max(centre.End, widths.Values.Select(p => p.End).DefaultIfEmpty(0).Max());
         // (#2505) nothing changes width, but the lanes arriving have moves to show: a flat transition for their arrows
-        if (length < 1e-6 && a.Wants.ArrowsAlong && mouth.CarLanes(StripWay.In).Any(l => l.Strip.Moves != SignalMoves.None))
+        // (#3272) on the arm's own piece only (Length: its segment between the mouths): it carries that piece's section, so it never
+        // runs on over a narrower piece beyond (London, a Major's 17 m on to a Road's 10 m) and up to a far mouth it is wider than
+        if (length < 1e-6 && a.Wants.ArrowsAlong && mouth.CarLanes(StripWay.In).Any(l => l.Strip.Moves != SignalMoves.None) && a.Length > FlatLeast)
         {
-            length = FlatArrowsLength;
-            events.Add(string.Create(inv, $"flat {FlatArrowsLength:F0} m for the lane arrows"));
+            length = Math.Min(FlatArrowsLength, a.Length);
+            events.Add(string.Create(inv, $"flat {length:F0} m for the lane arrows"));
         }
         return new End { Arm = a, Order = order, Widths = widths, Right = right, Centre = centre, Events = events, Length = length, Held = seamEnd is not null };
     }
@@ -478,15 +565,152 @@ public static class TransitionPlanner
         var t = Joined(a, b, d, held: false);
         // (#2991: one whose section cannot be made at some station is not asked for its ends: held instead, and where held is
         // not buildable either, the two ends apart)
-        if (t is null || t.FirstInvalid() is null && !MissesLane(t.At(0), a.Arm.Mouth) && !MissesLane(ExteriorPlanner.Mirrored(t.At(t.Length)), b.Arm.Mouth))
+        // (#2998: on its mouth to the centimetre at both ends, not only with every lane's middle on some lane: the core's paths are
+        // laid on the mouth, and a street a little off it had them step sideways onto its lanes)
+        if (t is null || t.FirstInvalid() is null && OffMouth(t.At(0), a.Arm.Mouth) is null && OffMouth(ExteriorPlanner.Mirrored(t.At(t.Length)), b.Arm.Mouth) is null)
             return t;
         if (t.FirstInvalid() is { } bad) Unbuildable(a.Arm, "joined", bad);
         var held = Joined(a, b, d, held: true);
-        if (held?.FirstInvalid() is not { } badHeld) return held;
-        // the near mouth's kerb-side verge easing shut where the far end's kerb-side pocket opens outside it: the verge to the kerb
-        if (held.WithKerbSideVerges() is { } kerb && kerb.FirstInvalid() is null) return kerb;
-        Unbuildable(a.Arm, "joined with both mouths held", badHeld);
-        return null;
+        if (held is null) return null;
+        if (held.FirstInvalid() is { } badHeld)
+        {
+            // the near mouth's kerb-side verge easing shut where the far end's kerb-side pocket opens outside it: the verge to the kerb
+            if (held.WithKerbSideVerges() is { } kerb && kerb.FirstInvalid() is null) held = kerb;
+            else
+            {
+                Unbuildable(a.Arm, "joined with both mouths held", badHeld);
+                return null;
+            }
+        }
+        // (#2998) held, the other end's changes are eased in over the street, each over its own length: on a street shorter than
+        // they are its lines can swing more steeply than the planner's 1:6 and than the two mouths need. Every line then runs
+        // straight from mouth to mouth, the least steep a street can be that begins and ends on both (what the street had between,
+        // a median the mouths narrow away, is given up for it)
+        double steep = Steepness(held).Slope;
+        if (steep <= 1 / EasePerMetre + 1e-6) return held;
+        // the least steep of: held, held with each end's offset eased off over the whole street, every line straight; of those that
+        // keep every lane and pocket held has (#2998: a double left and a right pocket tapered away over 34.8 m lost their arrows)
+        var best = held;
+        foreach (var other in (Transition?[])[Buildable(Joined(a, b, d, held: true, spread: true)), Straight(held)])
+            if (other is not null && OnMouths(other) && Steepness(other).Slope < steep - 1e-6)
+            {
+                if (KeepsLanes(held, other)) (best, steep) = (other, Steepness(other).Slope);
+                else Interlocked.Increment(ref _lanesKept);
+            }
+        return best;
+
+        bool OnMouths(Transition x) => OffMouth(x.At(0), a.Arm.Mouth) is null && OffMouth(ExteriorPlanner.Mirrored(x.At(x.Length)), b.Arm.Mouth) is null;
+        static Transition? Buildable(Transition? x) =>
+            x is null ? null : x.FirstInvalid() is null ? x : x.WithKerbSideVerges() is { } k && k.FirstInvalid() is null ? k : null;
+    }
+
+    /// <summary>
+    /// (#2998) Whether <paramref name="other"/> keeps every car lane and pocket <paramref name="held"/> has at either mouth: the same
+    /// strip (id and way) at the same width there (5 cm), and its storage from that mouth (how far it stays at 95 % of that width or
+    /// more) no shorter than in <paramref name="held"/> by more than <see cref="StorageGiven"/>.
+    /// </summary>
+    internal static bool KeepsLanes(Transition held, Transition other)
+    {
+        for (int k = 0; k < held.Strips.Count; k++)
+        {
+            var strip = held.Strips[k].Strip;
+            if (!strip.IsCarLane) continue;
+            int j = other.Strips.FindIndex(x => x.Strip.Id == strip.Id && x.Strip.Way == strip.Way);
+            foreach (bool far in (bool[])[false, true])
+            {
+                var w = held.Strips[k].Widths;
+                double mouth = far ? w[^1] : w[0];
+                if (mouth < 2) continue;
+                if (j < 0) return false;
+                var o = other.Strips[j].Widths;
+                if (Math.Abs((far ? o[^1] : o[0]) - mouth) > 0.05) return false;
+                if (Storage(other, j, far, 0.95 * mouth) < Storage(held, k, far, 0.95 * mouth) - StorageGiven) return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>(#2998) How much storage a candidate may give up against held before held is kept instead (m).</summary>
+    public const double StorageGiven = 2;
+
+    /// <summary>(#2998) How far from one end a strip stays at least <paramref name="width"/> wide (m): linear between stations.</summary>
+    internal static double Storage(Transition t, int k, bool fromFar, double width)
+    {
+        var w = t.Strips[k].Widths;
+        var st = t.Stations;
+        int n = st.Length;
+        double sum = 0;
+        for (int q = 1; q < n; q++)
+        {
+            int i0 = fromFar ? n - q : q - 1, i1 = fromFar ? n - 1 - q : q;
+            double ds = Math.Abs(st[i1] - st[i0]), w0 = w[i0] - width, w1 = w[i1] - width;
+            if (w0 < 0) break;
+            if (w1 >= 0) { sum += ds; continue; }
+            sum += ds * w0 / (w0 - w1);
+            break;
+        }
+        return sum;
+    }
+
+    /// <summary>(#2998) Held joins on streets of <see cref="ShortMedianFrom"/> to <see cref="ShortMedianTo"/> m whose far straddling median
+    /// still eases at the near mouth, by link: the street, the median's width there, whether it was taken off there, and the near mouth.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (double Street, double Across, bool TakenOff, UnitSport.Tools.RoadGen.Geometry.Vec2 At)> ShortMedianStreets = new();
+    public const double ShortMedianFrom = 1.5, ShortMedianTo = 12;
+
+    /// <summary>(#2998) Held joins kept steeper than a less steep candidate that lost a lane or a pocket's storage, since the process started.</summary>
+    public static int LanesKept => _lanesKept;
+    private static int _lanesKept;
+
+    /// <summary>
+    /// (#2998) A transition with its two ends only, every width and the centre line straight between them: null where that section
+    /// cannot be made (a strip that is no carriageway opening between two lanes).
+    /// </summary>
+    internal static Transition? Straight(Transition t)
+    {
+        if (t.Stations.Length <= 2) return null;
+        var straight = new Transition
+        {
+            Arm = t.Arm, Far = t.Far, Stations = [0, t.Length], Centre = [t.Centre[0], t.Centre[^1]], Anchor = t.Anchor,
+            Strips = t.Strips.Select(x => new TransitionStrip(x.Strip, [x.Widths[0], x.Widths[^1]])).ToList(),
+            KerbLeftCm = t.KerbLeftCm, KerbRightCm = t.KerbRightCm, HeldToSeam = t.HeldToSeam,
+        };
+        if (straight.FirstInvalid() is not null)
+        {
+            if (straight.WithKerbSideVerges() is not { } kerb || kerb.FirstInvalid() is not null) return null;
+            straight = kerb;
+        }
+        straight.Events.AddRange(t.Events);
+        straight.Events.Add(string.Create(CultureInfo.InvariantCulture, $"every line straight from mouth to mouth over {t.Length:F1} m (#2998), steepest {Steepness(straight).Slope:F2} m/m"));
+        return straight;
+    }
+
+    /// <summary>The shortest street a joined transition is planned over (m, #2998): a street between two mouths this close is all but none.</summary>
+    public const double ShortestStreet = 0.05;
+
+    /// <summary>How far a transition's end may lie off its mouth (m): the centimetre the file keeps (#2998).</summary>
+    public const double MouthTolerance = 0.01;
+
+    /// <summary>
+    /// Where <paramref name="end"/>, the section a street's transition has at a mouth, leaves <paramref name="mouth"/> (#2998): a car or
+    /// bus lane more or fewer, one going the other way, a lane's middle or the centre line more than <see cref="MouthTolerance"/> off.
+    /// Null where it is the mouth's: the core's paths, laid on the mouth, meet the street's lanes.
+    /// </summary>
+    public static string? OffMouth(Section end, Section mouth)
+    {
+        static List<(StripWay Way, double Mid)> Lanes(Section s) =>
+            Enumerable.Range(0, s.Strips.Count).Where(k => (s.Strips[k].IsCarLane || s.Strips[k].IsBusLane) && s.Strips[k].Width > 0.1)
+                .Select(k => (s.Strips[k].Way, (s.Span(k).From + s.Span(k).To) * 0.5)).ToList();
+        var got = Lanes(end);
+        var want = Lanes(mouth);
+        if (got.Count != want.Count) return $"{got.Count} lanes, the mouth {want.Count}";
+        for (int k = 0; k < want.Count; k++)
+        {
+            if (got[k].Way != want[k].Way) return $"lane {k} goes the other way";
+            if (Math.Abs(got[k].Mid - want[k].Mid) > MouthTolerance)
+                return string.Create(CultureInfo.InvariantCulture, $"lane {k} at {got[k].Mid:F2}, on the mouth {want[k].Mid:F2}");
+        }
+        double c = end.CentreLine ?? 0, cm = mouth.CentreLine ?? 0;
+        return Math.Abs(c - cm) > MouthTolerance ? string.Create(CultureInfo.InvariantCulture, $"centre line at {c:F2}, on the mouth {cm:F2}") : null;
     }
 
     /// <summary>Joined transitions that could not be built and were planned another way (#2991), since the process started.</summary>
@@ -515,7 +739,7 @@ public static class TransitionPlanner
 
     /// <param name="held">The section at each end is that arm's mouth, strip for strip: what the other end's changes still do there is
     /// taken off it, easing in at <see cref="EasePerMetre"/> (over the whole street at most).</param>
-    private static Transition? Joined(End a, End b, double d, bool held)
+    private static Transition? Joined(End a, End b, double d, bool held, bool spread = false)
     {
         var na = a.Arm.Normal.Strips;
         var nb = b.Arm.Normal.Strips;
@@ -539,8 +763,9 @@ public static class TransitionPlanner
         var rightSide = a.Order.Where(x => a.Right.Contains(x.Id)).ToList();
         // (#2930) a strip left of both ends' centre lines (a merged dual carriageway's median: the centre line runs along the
         // arriving lanes' edge at each end) is one strip, on the near end's side; the far end's centre line, on its other edge,
-        // is moved across it below
-        var straddles = mirrored.Where(x => x.Right && x.Strip.Kind == StripKind.Island && left.Any(y => y.Id == x.Strip.Id)).Select(x => x.Strip.Id).ToHashSet();
+        // is moved across it below. Any such strip, an island or a striped median alike (#2998: a hatch taken in on both sides
+        // was drawn twice as wide, the centre line moved across it at the mouth)
+        var straddles = mirrored.Where(x => x.Right && left.Any(y => y.Id == x.Strip.Id)).Select(x => x.Strip.Id).ToHashSet();
         mirrored = mirrored.Where(x => !(x.Right && straddles.Contains(x.Strip.Id))).ToList();
         MergeInto(left, mirrored.Where(x => !x.Right).Select(x => x.Strip));
         MergeInto(rightSide, mirrored.Where(x => x.Right).Select(x => x.Strip));
@@ -586,12 +811,34 @@ public static class TransitionPlanner
         (double Near, double Far) OffWidth(int id) => held
             ? (Math.Max(0, WidthAt(id, 0)) - (a.Widths.TryGetValue(id, out var pa) ? pa.At(0) : NormalA(id)), Math.Max(0, WidthAt(id, d)) - (bWidths.TryGetValue(id, out var pb) ? pb.At(0) : NormalB(id)))
             : (0, 0);
-        var offCentre = held ? (Near: CentreAt(0) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
-        double Ease(double most) => Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
+        // (a straddling strip: the far end's centre line taken to its near-end edge, its normal width eased in along the street
+        // and its width at the far end's stations on top, #2930)
+        double Across(double s) => straddles.Sum(id => NormalB(id) * (s / d - 1) + (bWidths.TryGetValue(id, out var p) ? p.At(d - s) : NormalB(id)));
+        // (#2998) held, the far end's straddling strip still easing at the near mouth is taken off there with the rest: left on, it
+        // moved the near mouth's centre line by the median's width (a pocket that is the far end's median at its mouth)
+        // (#2998) kept on only where the far mouth's left pocket comes out of that straddling strip and the street, 1.5 to 6 m
+        // (EaseMin), has no room to ease it: taken off there, the pocket was eased away within the street and lost its arrow and
+        // stop line (London 42.9839,-81.1978, link 1945: 1.77 m), so the near joint stays off its centre line (a lane before a joint).
+        // Under 1.5 m no arrow or stop line fits and on a longer street the pocket keeps its storage: the joint first. EaseMin lies
+        // between the two streets measured, 1.77 m (kept) and link 1600's 11.8 m (taken off); the stage lists those between
+        bool farPocketOut = b.Arm.Mouth.Strips.Any(x => PocketRules.Left.Owns(x.Id))
+            && straddles.Any(id => bWidths.TryGetValue(id, out var p) && p.At(0) < NormalB(id) - 0.05);
+        bool keepAcross = farPocketOut && d >= ShortMedianFrom && d < EaseMin;
+        var offCentre = held ? (Near: CentreAt(0) + (keepAcross ? 0 : Across(0)) - a.Centre.At(0), Far: CentreAt(d) + b.Centre.At(0)) : (0, 0);
+        if (held && !spread && d >= ShortMedianFrom && d < ShortMedianTo && Math.Abs(Across(0)) > 0.01 && a.Arm.Axis is { } axis)
+            ShortMedianStreets.TryAdd(a.Arm.LinkId, (d, Across(0), !keepAcross, axis.At(0, 0)));
+        // (#2998) spread: each end's offset eased off over the whole street, the least it can swing on top of the street's own changes
+        double Ease(double most) => spread ? d : Math.Min(d, Math.Max(EaseMin, most * EasePerMetre));
         double near = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Near)).Append(Math.Abs(offCentre.Near)).Max());
         double far = Ease(order.Select(x => Math.Abs(OffWidth(x.Id).Far)).Append(Math.Abs(offCentre.Far)).Max());
-        double Off((double Near, double Far) off, double s) => off.Near * Math.Max(0, 1 - s / near) + off.Far * Math.Max(0, 1 - (d - s) / far);
-        if (held) stations = stations.Append(near).Append(d - far).Distinct().OrderBy(s => s).ToList();
+        // (#2998) each strip's offset, and the centre line's, eased off over its own length: eased over the largest (a far island
+        // wider than the street is long), a near pocket was tapered away over the whole street and lost its arrows
+        double Off((double Near, double Far) off, double s) => off.Near * Math.Max(0, 1 - s / Ease(Math.Abs(off.Near)))
+            + off.Far * Math.Max(0, 1 - (d - s) / Ease(Math.Abs(off.Far)));
+        if (held)
+            stations = stations.Concat(order.Select(x => OffWidth(x.Id)).Append(offCentre)
+                    .SelectMany(o => (double[])[Ease(Math.Abs(o.Near)), d - Ease(Math.Abs(o.Far))]))
+                .Distinct().OrderBy(s => s).ToList();
         Dedupe(stations);
         var at0 = stations.ToArray();
         var strips = new List<TransitionStrip>();
@@ -600,9 +847,6 @@ public static class TransitionPlanner
             var off = OffWidth(x.Id);
             strips.Add(new TransitionStrip(x, at0.Select(s => Math.Max(0, held ? Math.Max(0, WidthAt(x.Id, s)) - Off(off, s) : WidthAt(x.Id, s))).ToArray()));
         }
-        // (a straddling strip: the far end's centre line taken to its near-end edge, its normal width eased in along the street
-        // and its width at the far end's stations on top, #2930)
-        double Across(double s) => straddles.Sum(id => NormalB(id) * (s / d - 1) + (bWidths.TryGetValue(id, out var p) ? p.At(d - s) : NormalB(id)));
         var centre = at0.Select(s => (held ? CentreAt(s) - Off(offCentre, s) : CentreAt(s)) + Across(s)).ToArray();
         var t = new Transition
         {

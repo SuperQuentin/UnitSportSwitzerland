@@ -103,6 +103,7 @@ public partial class CdLibrary
             Say(peer, "Tracking the video: this takes a few minutes.", true);
             int code = await CdBurner.RunAsync(python, args.ToArray(), line =>
             {
+                if (line.StartsWith("microphone:", StringComparison.Ordinal)) GD.Print($"[cd] {line}");   // hand microphone or headset
                 if (!CdMotion.TryProgress(line, out int percent, out string text) || percent == last) return;
                 bool loud = percent / 25 != last / 25 || last < 0;
                 last = percent;

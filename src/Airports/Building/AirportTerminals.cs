@@ -53,6 +53,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     private readonly HashSet<TerminalPlace> _laid = [];
     private readonly List<Vector3> _at = [];
     private double _wait;
+    private HallLight? _hallLight;
 
     /// <param name="ground">The world's ground, whose source's networks this node reads; null in a region, which uses what was read.</param>
     /// <param name="eyes">Adds where the bodies (and the camera) are that need the buildings, in this frame.</param>
@@ -73,6 +74,13 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
     /// <summary>Every terminal of the networks, planned or not.</summary>
     public static IReadOnlyList<TerminalPlace> Known { get; private set; } = [];
     public IReadOnlyDictionary<string, TerminalBuilding> Standing => _standing;
+
+    /// <summary>How the passengers of a stand get to its aircraft (#3102); through a bridge where nothing is known of it.</summary>
+    public UnitSport.Airports.People.GateWay WayTo(string airport, string stand)
+    {
+        foreach (var (key, b) in _standing) if (_stood[key].Site.Code == airport && b.Shape.Ways.TryGetValue(stand, out var way)) return way;
+        return UnitSport.Airports.People.GateWay.Bridged;
+    }
     /// <summary>For the checks: every terminal of an airport stands, but for those no plan fits.</summary>
     internal bool Whole(string code)
     {
@@ -95,6 +103,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         foreach (var p in TerminalGround.Places) _laid.Add(p);
         if (_ground == null) return;
         Instance = this;
+        if (!_solidOnly) AddChild(_hallLight = new HallLight());
         var source = _ground.Content;
         int era = _era;
         var sites = await Task.Run(() => World.AirportSites.LoadAsync(source));
@@ -201,6 +210,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         if (Instance == this && !Came.IsEmpty) Take();
         if ((_wait -= delta) > 0 || Known.Count == 0 && _stood.Count == 0 && _laid.Count == 0) return;
         _wait = CheckSeconds;
+        _hallLight?.Follow(this, GetViewport().GetCamera3D()?.GlobalPosition);
         _at.Clear();
         _eyes(_at);
         foreach (var p in Known)
@@ -223,12 +233,14 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             if (_laid.Add(p)) _changed?.Invoke(TerminalGround.Leaves(p, LeafFrames.LeafLevel));
             var building = TerminalBuilding.Create(made.Shape, made.Shell, _solidOnly, GroundMaterial?.Invoke());
             building.Name = p.Key;
+            building.Floor = HallFloor.Of(p.Site.Code);
             building.Eyes = EyesAcross;
             building.Bridges.Frame = _origin;
             foreach (var g in building.BusGates) g.Place = p;
             AddChild(building);
             building.GlobalTransform = Transform(p, made.Shape.Plan);
             (_standing[p.Key], _stood[p.Key]) = (building, p);
+            Changes++;
             GD.Print($"[terminals] {p.Key} stands: {made.Shape.Plan.Outline.Area:F0} m2, {made.Shape.Plan.Gates.Count} gates, {made.Shape.Bridges.Count} jet bridges, plan {made.Shape.Plan.Fingerprint():x16}{(_solidOnly ? ", solid only" : "")}");
         }
         // what a newer network no longer has, and the ground it had laid
@@ -245,6 +257,7 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
             // (out of the tree at once: another of its name may come in this frame)
             RemoveChild(building);
             building.QueueFree();
+            Changes++;
         }
         _stood.Remove(key);
         _roofs.Remove(key);
@@ -318,6 +331,9 @@ public partial class AirportTerminals : Node3D, IOriginContainer, IOriginShiftAw
         roof.Building = building;
         return roof;
     }
+
+    /// <summary>Another number whenever a terminal came or went: who asked <see cref="Inside"/> once asks again.</summary>
+    public static int Changes { get; private set; }
 
     /// <summary>Whether a point of this world is inside a terminal, under its roof.</summary>
     public static bool Inside(Vector3 at) => Instance?.At(at) != null;

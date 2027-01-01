@@ -17,13 +17,19 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
     /// <summary>A leaf's whole stand-in by its name; null for a real tile, or a leaf that is not there.</summary>
     public async Task<LeafStand?> StandAsync(TileId id, CancellationToken ct = default) => LeafStandIn.TryLeaf(id, out var leaf) ? await Stand(leaf, ct) : null;
 
+    /// <summary>A leaf's own content with its stand-in (the herds', #3279); null for a real tile, or a leaf that is not there.</summary>
+    public async Task<(CubeLeafContent Leaf, LeafStand Stand)?> LeafAsync(TileId id, CancellationToken ct = default) =>
+        LeafStandIn.TryLeaf(id, out var leaf) && await Stand(leaf, ct).ConfigureAwait(false) is { } stand && leaves(leaf) is { } content ? (content, stand) : null;
+
     public Task<TerrainManifest> LoadManifestAsync(CancellationToken ct = default) => Inner.LoadManifestAsync(ct);
 
+    // the grid the leaf's buildings were planned on (LeafStand.PlanGrid, #2673): what loads a tile by its name plans its doors
+    // again, and finds the leaf's own; it differs from the walked ground only on paving the grade moved, never at a facade's foot
     public async Task<ChunkGrid?> LoadChunkAsync(TileId id, CancellationToken ct = default) =>
-        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Grid : await Inner.LoadChunkAsync(id, ct);
+        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.PlanGrid : await Inner.LoadChunkAsync(id, ct);
 
     public async Task<ChunkGrid?> LoadCoarseChunkAsync(TileId id, CancellationToken ct = default) =>
-        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Grid.Decimate(ChunkFormat.CoarseStride) : await Inner.LoadCoarseChunkAsync(id, ct);
+        LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.PlanGrid.Decimate(ChunkFormat.CoarseStride) : await Inner.LoadCoarseChunkAsync(id, ct);
 
     public async Task<RoadTile?> LoadRoadsAsync(TileId id, CancellationToken ct = default) =>
         LeafStandIn.TryLeaf(id, out var leaf) ? (await Stand(leaf, ct))?.Roads : await Inner.LoadRoadsAsync(id, ct);
@@ -89,6 +95,17 @@ public sealed class StandInChunkSource(IChunkSource inner, Func<CubeKey, LeafSta
         if (content?.Pistes is not { Records.Count: > 0 } pistes) return null;
         var stand = await Stand(leaf, ct);
         return stand == null ? null : LeafStandIn.Pistes(pistes, id, (1 << content.Bits) + 1, stand.Nearest);
+    }
+
+    /// <summary>
+    /// A leaf's cover (<see cref="CoverClass"/>) at its stand-in's 2 m samples, <see cref="WaterTile.Size"/> a side: the class of the lattice
+    /// vertex nearest each, <see cref="CoverClass.Open"/> off the leaf; null for a real tile or a leaf without cover (#3370).
+    /// </summary>
+    public async Task<byte[]?> LoadLeafCoverAsync(TileId id, CancellationToken ct = default)
+    {
+        if (!LeafStandIn.TryLeaf(id, out var leaf)) return null;
+        if ((await Task.Run(() => leaves(leaf), ct))?.Cover is not { } cover || await Stand(leaf, ct) is not { } stand) return null;
+        return Array.ConvertAll(stand.Nearest, k => k >= 0 && k < cover.Length ? cover[k] : (byte)CoverClass.Open);
     }
 
     /// <summary>

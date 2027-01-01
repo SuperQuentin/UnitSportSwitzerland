@@ -289,6 +289,7 @@ public class ServiceTests(ITestOutputHelper log)
                 if (runs.Count > 0) { done++; if (r.Length == site.Runways.Max(x => x.Length)) main++; }
                 Drives(runs);
                 Within(runs, w, r.Id, roads);
+                Assert.All(runs, x => Assert.True(Enumerable.Range(0, 1500).Any(k => x.At(w.Said + k) is { } s && RampDoing.WorksAt(s.Act))));
                 w = w with { Task = RunwayTask.Birds, From = 1000 + RunwayWork.Lead(RunwayTask.Birds), Until = 1000 + RunwayWork.Lead(RunwayTask.Birds) + RunwayWork.Takes(RunwayTask.Birds) };
                 var round = patrol.Birds(w, []);
                 log.WriteLine(FormattableString.Invariant($"{r.Id} {turn}, birds: {(round == null ? patrol.Why : $"{round.Legs[1].Way.Length:0} m, out {round.Begins - w.Said:0} s after the word, home at {round.Ends - w.Said:0}")}"));
@@ -374,7 +375,7 @@ public class ServiceTests(ITestOutputHelper log)
             for (double t = stays ? begins : Math.Max(begins, other.Begins); t <= (stays ? Math.Max(end, other.Ends) : Math.Min(end, other.Ends)); t += 1) meets |= Meets(t, 0.5f);
             Assert.Equal(meets, double.IsNaN(plan.Free(RampVehicle.FireEngine, way, begins, 15, 1)));
             bool fits = true;
-            for (double t = Math.Ceiling(Math.Max(begins, other.Begins)); t <= Math.Min(mine.Ends, other.Ends); t += 1) fits &= !Meets(t, 0.2f);
+            for (double t = Math.Ceiling(Math.Max(begins, other.Begins)); t <= Math.Min(mine.Ends, other.Ends); t += 0.25) fits &= !Meets(t, 0.2f);
             Assert.Equal(fits, plan.Fits(mine));
             if (meets) met++;
         }

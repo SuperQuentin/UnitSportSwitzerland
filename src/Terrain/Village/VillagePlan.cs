@@ -100,6 +100,17 @@ public static partial class VillagePlan
     /// <summary>A run of fence is cut into pieces of at most this length, a hedge or a wall 1.6 times it (each piece stands on its own ground).</summary>
     public const float PieceMax = 2.5f;
 
+    /// <summary>
+    /// On a slope (#3094): a piece stands level on the ground at its middle and its posts and solids reach
+    /// <see cref="VillagePieces.Sink"/> below, so an end may be at most <see cref="StepMax"/> off that ground. A piece whose end is
+    /// further off is cut in half, so the run steps with the ground as a real fence does, down to <see cref="StepPieceMin"/>; a
+    /// piece on a bank steeper than <see cref="SteepMax"/> (rise over length) is left out: rails out of the slope, posts inside it.
+    /// </summary>
+    public const float StepMax = VillagePieces.Sink * 0.8f, StepPieceMin = 0.6f, SteepMax = 0.5f;
+
+    /// <summary>How far in front of and behind a piece the ground is read: more than <see cref="StepMax"/> off there and it is left out (#3094).</summary>
+    public const float AcrossM = 0.5f;
+
     /// <summary>Free ground for a garden piece: so far from any building and the carriageway, this level.</summary>
     public const float GardenClear = 1.0f, GardenRoadClear = 3f, GardenSlope = 0.7f;
 
@@ -178,6 +189,9 @@ public static partial class VillagePlan
         /// <summary>Every door's way, forecourts, and plot edges closed to their house (#2570). Off for a before/after (<c>--nodoorways</c>).</summary>
         public bool DoorWays { get; init; } = true;
 
+        /// <summary>Whether the ground at a place is paved (<see cref="IsPaved"/>): where an estate's path may end (#3145). Null: not known, streets and footpaths only.</summary>
+        public Func<Vector2, bool>? Paved { get; init; }
+
         /// <summary>
         /// Every building's oriented box in plan (index-aligned, null where none): what keeps a building without a plot clear.
         /// Without it such a building is its triangles' axis-aligned bounds, which for a block set across the grid reach far
@@ -233,6 +247,8 @@ public static partial class VillagePlan
         if (input.Region == DressRegion.Mountain && !input.FarmsOnly && input.Roads != null) ctx.Alleys(map);
         // the plot edges along the streets (#2461), round what the houses and the lanes already have
         if (!input.FarmsOnly && input.Edges) ctx.Edges(map);
+        // the slab paths to the estates' stairwells (#3145), where no plot edges were planned round them
+        if (!input.FarmsOnly) ctx.EstateWays();
         if (!input.FarmsOnly && input.Overhead)
         {
             ctx.Town();
@@ -292,6 +308,9 @@ public static partial class VillagePlan
     private sealed partial class Ctx(VillageInput input, BoxIndex boxes, RoadReach roads, Vector2[] centres, List<DressItem> items)
     {
         private float G(Vector2 p) => input.Ground(p);
+        /// <summary>The streets with the footpaths, built once for the alleys' walls and the plot edges.</summary>
+        private RoadReach StreetsAndPaths => _streetsAndPaths ??= new RoadReach(input.Roads, paths: true);
+        private RoadReach? _streetsAndPaths;
         private ulong H(int i, int salt) => Hash(input.Id, i, salt);
         private float U(int i, int salt) => Unit(H(i, salt));
 
@@ -391,13 +410,33 @@ public static partial class VillagePlan
             float most = k is DressKind.Hedge or DressKind.StoneWall or DressKind.WallFence ? PieceMax * 1.6f : PieceMax;
             int n = Math.Max(1, (int)Math.Ceiling(len / most));
             float piece = len / n;
-            for (int p = 0; p < n; p++)
+            for (int p = 0; p < n; p++) Piece(k, origin, dir, from + piece * p, piece, outward, variant);
+        }
+
+        /// <summary>
+        /// One piece of a run from <paramref name="start"/> along it, level on the ground at its middle: halved while an end is more
+        /// than <see cref="StepMax"/> off that ground, left out on a bank steeper than <see cref="SteepMax"/>, or with the ground across it
+        /// (<see cref="AcrossM"/> in front and behind) further off than that (#3094).
+        /// </summary>
+        private void Piece(DressKind k, Vector2 origin, Vector2 dir, float start, float len, Vector2 outward, int variant)
+        {
+            var c = origin + dir * (start + len * 0.5f);
+            float y = G(c);
+            if (float.IsNaN(y)) return;
+            // across the run: on a bank's crest the ground falls away in front or behind, and no shorter piece helps
+            foreach (float side in (ReadOnlySpan<float>)[AcrossM, -AcrossM])
+                if (G(c + outward * side) is var q && !float.IsNaN(q) && Math.Abs(q - y) > StepMax) return;
+            float a = G(origin + dir * start), b = G(origin + dir * (start + len));
+            float off = Math.Max(float.IsNaN(a) ? 0 : Math.Abs(a - y), float.IsNaN(b) ? 0 : Math.Abs(b - y));
+            if (off > StepMax)
             {
-                var c = origin + dir * (from + piece * (p + 0.5f));
-                float y = G(c);
-                if (float.IsNaN(y)) continue;
-                items.Add(new DressItem(k, c, y, YawOf(outward), piece, variant));
+                if (!float.IsNaN(a) && !float.IsNaN(b) && Math.Abs(b - a) > SteepMax * len) return;
+                if (len * 0.5f < StepPieceMin) return;
+                Piece(k, origin, dir, start, len * 0.5f, outward, variant);
+                Piece(k, origin, dir, start + len * 0.5f, len * 0.5f, outward, variant);
+                return;
             }
+            items.Add(new DressItem(k, c, y, YawOf(outward), len, variant));
         }
 
         /// <summary>Beside and behind the house: a vegetable patch, fruit trees, a laundry line, on free level ground.</summary>
@@ -501,7 +540,7 @@ public static partial class VillagePlan
         {
             // every street and footpath: a wall stands clear of all of them, not only of its own stretch (a lane's wall ran
             // across a footpath branching off it, and past a bend across the lane's next stretch)
-            var ways = new RoadReach(input.Roads, paths: true);
+            var ways = StreetsAndPaths;
             foreach (var s in input.Roads!.Segments)
             {
                 if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
@@ -859,34 +898,141 @@ public static partial class VillagePlan
         // a piece is listed in the cells within this of it: every question the plan asks is answered nearer than this
         private const float Cell = 20f, Reach = 10f;
         private const int N = (int)(ChunkFormat.TileSizeM / Cell) + 2;   // one cell of margin each way
-        private readonly List<(Vector2 A, Vector2 B, float Half, float Side)>?[] _cells = new List<(Vector2, Vector2, float, float)>?[N * N];
-        public bool Empty { get; }
+        private readonly List<Piece>?[] _cells = new List<Piece>?[N * N];
+        private List<Core>?[]? _cores;   // the junctions' surfaces (#3357): the arms end at their edge
+
+        /// <summary>A triangle of a junction's surface with its box.</summary>
+        private readonly record struct Core(Vector2 A, Vector2 B, Vector2 C, Vector2 Lo, Vector2 Hi);
+
+        /// <summary>A piece of street: how far its carriageway reaches left and right of the line at each end, and what lies beside it.</summary>
+        private readonly record struct Piece(Vector2 A, Vector2 B, float L0, float R0, float L1, float R1, float SideL, float SideR)
+        {
+            private readonly Vector2 _lo = A.Min(B), _hi = A.Max(B);
+            private readonly float _half = Math.Max(Math.Max(L0, L1), Math.Max(R0, R1)), _side = Math.Max(SideL, SideR);
+
+            /// <summary>As wide at one end as at the other.</summary>
+            public bool Even => L0 == L1 && R0 == R1;
+
+            /// <summary>No point of the edge is nearer than this: what is already beaten needs no closer look.</summary>
+            public float AtLeast(Vector2 p) => ToBox(p, _lo, _hi) - _half - _side - 0.001f;
+
+            /// <summary>The nearest point of the line, the distance to it and the reach on that side: the carriageway's, and what lies beside.</summary>
+            public (Vector2 On, float D, float Half, float Side) At(Vector2 p)
+            {
+                var ab = B - A;
+                float t = ab.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((p - A).Dot(ab) / ab.LengthSquared(), 0, 1);
+                var on = A + ab * t;
+                bool right = ab.Cross(p - A) > 0;   // x east, z south
+                return (on, on.DistanceTo(p), right ? R0 + (R1 - R0) * t : L0 + (L1 - L0) * t, right ? SideR : SideL);
+            }
+        }
+
+        /// <summary>A transition's piece is cut into runs this long (m), each as wide as its strips at both ends.</summary>
+        private const float TransitionStep = 4f;
+        public bool Empty { get; private set; }
 
         /// <param name="paths">Footpaths too (a mountain alley's walls keep off them, #2283).</param>
         public RoadReach(RoadTile? roads, bool paths = false)
         {
             Empty = true;
             if (roads == null) return;
-            foreach (var s in roads.Segments)
+            bool byWidth = RoadSurfaces.WidthOnly;   // the check's before
+            var transitions = SegmentSections.TransitionsOf(roads);
+            for (int si = 0; si < roads.Segments.Count; si++)
             {
-                if (!(paths && s.Class == RoadClass.Path) && s.Class is not (RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp or RoadClass.Major or RoadClass.Road
-                    or RoadClass.Minor or RoadClass.Lane or RoadClass.Track or RoadClass.Link or RoadClass.Railway)) continue;
+                var s = roads.Segments[si];
+                if (!Street(s.Class, paths)) continue;
                 if ((s.Flags & (RoadFlags.Tunnel | RoadFlags.Bridge)) != 0) continue;
                 // the carriageway, and what lies beside it (pavement, verge, bike path): a frontage keeps clear of it all
                 float half = s.Width * 0.5f, side = Math.Max(s.Attributes.Left.Reach, s.Attributes.Right.Reach);
+                // a piece in transition is as wide as its strips (#3357): four lanes on a 3.3 m Width
+                var tr = !byWidth && transitions[si] is { Strips.Count: > 0 } found ? found : null;
+                float along = 0;
                 for (int i = 0; i + 1 < s.PointCount; i++)
                 {
                     var a = new Vector2(s.Points[i * 3], s.Points[i * 3 + 2]);
                     var b = new Vector2(s.Points[i * 3 + 3], s.Points[i * 3 + 5]);
-                    float r = Reach + half + side;
-                    int x0 = Cl((Math.Min(a.X, b.X) - r) / Cell), x1 = Cl((Math.Max(a.X, b.X) + r) / Cell);
-                    int z0 = Cl((Math.Min(a.Y, b.Y) - r) / Cell), z1 = Cl((Math.Max(a.Y, b.Y) + r) / Cell);
-                    for (int z = z0; z <= z1; z++)
-                        for (int x = x0; x <= x1; x++)
-                            (_cells[z * N + x] ??= new()).Add((a, b, half, side));
-                    Empty = false;
+                    if (tr == null) { Add(new Piece(a, b, half, half, half, half, side, side)); continue; }
+                    float len = a.DistanceTo(b);
+                    int runs = Math.Max(1, (int)MathF.Ceiling(len / TransitionStep));
+                    Piece? open = null;   // runs of one unchanging width are one piece
+                    for (int r = 0; r < runs; r++)
+                    {
+                        float f0 = r / (float)runs, f1 = (r + 1) / (float)runs;
+                        var (l0, r0) = tr.CarriagewayAt(along + len * f0);
+                        var (l1, r1) = tr.CarriagewayAt(along + len * f1);
+                        double mid = along + len * (f0 + f1) / 2;
+                        var run = new Piece(a.Lerp(b, f0), a.Lerp(b, f1), -l0, r0, -l1, r1, Bands(tr, false, mid), Bands(tr, true, mid));
+                        if (open is { } o && o.Even && run.Even && o.L0 == run.L0 && o.R0 == run.R0 && o.SideL == run.SideL && o.SideR == run.SideR)
+                            open = new Piece(o.A, run.B, o.L0, o.R0, o.L0, o.R0, o.SideL, o.SideR);
+                        else
+                        {
+                            if (open is { } done) Add(done);
+                            open = run;
+                        }
+                    }
+                    if (open is { } last) Add(last);
+                    along += len;
                 }
             }
+            foreach (var j in roads.Junctions)
+            {
+                if (byWidth || j.Layer != 0 || !Street(j.Class, paths)) continue;
+                for (int k = 0; k + 2 < j.Indices.Length; k += 3)
+                {
+                    Vector2 V(int i) => new(j.Vertices[j.Indices[i] * 3], j.Vertices[j.Indices[i] * 3 + 2]);
+                    var (a, b, c) = (V(k), V(k + 1), V(k + 2));
+                    _cores ??= new List<Core>?[N * N];
+                    var lo = a.Min(b).Min(c);
+                    var hi = a.Max(b).Max(c);
+                    foreach (int cell in CellsOf(lo, hi, Reach)) (_cores[cell] ??= new()).Add(new Core(a, b, c, lo, hi));
+                }
+            }
+        }
+
+        private static bool Street(RoadClass c, bool paths) => paths && c == RoadClass.Path || c is RoadClass.Motorway or RoadClass.Expressway or RoadClass.Ramp
+            or RoadClass.Major or RoadClass.Road or RoadClass.Minor or RoadClass.Lane or RoadClass.Track or RoadClass.Link or RoadClass.Railway;
+
+        private static float Bands(RoadTransition t, bool right, double at)
+        {
+            float sum = 0;
+            foreach (var (_, width) in t.BandsAt(right, at)) sum += width;
+            return sum;
+        }
+
+        private void Add(in Piece p)
+        {
+            float r = Reach + Math.Max(Math.Max(p.L0, p.L1) + p.SideL, Math.Max(p.R0, p.R1) + p.SideR);
+            foreach (int cell in CellsOf(p.A.Min(p.B), p.A.Max(p.B), r)) (_cells[cell] ??= new()).Add(p);
+            Empty = false;
+        }
+
+        private static IEnumerable<int> CellsOf(Vector2 lo, Vector2 hi, float r)
+        {
+            int x0 = Cl((lo.X - r) / Cell), x1 = Cl((hi.X + r) / Cell), z0 = Cl((lo.Y - r) / Cell), z1 = Cl((hi.Y + r) / Cell);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++) yield return z * N + x;
+        }
+
+        /// <summary>Plan distance to an axis-aligned box, 0 in it.</summary>
+        private static float ToBox(Vector2 p, Vector2 lo, Vector2 hi)
+        {
+            float dx = Math.Max(0, Math.Max(lo.X - p.X, p.X - hi.X)), dz = Math.Max(0, Math.Max(lo.Y - p.Y, p.Y - hi.Y));
+            return MathF.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Plan distance to a triangle, 0 in it.</summary>
+        private static float To(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float u = (b - a).Cross(p - a), v = (c - b).Cross(p - b), w = (a - c).Cross(p - c);
+            if (u >= 0 && v >= 0 && w >= 0 || u <= 0 && v <= 0 && w <= 0) return 0;
+            static float Seg(Vector2 p, Vector2 a, Vector2 b)
+            {
+                var ab = b - a;
+                float t = ab.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0, 1);
+                return (a + ab * t).DistanceTo(p);
+            }
+            return Math.Min(Seg(p, a, b), Math.Min(Seg(p, b, c), Seg(p, c, a)));
         }
 
         private static int Cl(float c) => Math.Clamp((int)Math.Floor(c) + 1, 0, N - 1);
@@ -897,15 +1043,23 @@ public static partial class VillagePlan
         /// </summary>
         public float Edge(Vector2 p, bool carriageway = false)
         {
-            var list = _cells[Cl(p.Y / Cell) * N + Cl(p.X / Cell)];
-            if (list == null) return Reach;
+            int cell = Cl(p.Y / Cell) * N + Cl(p.X / Cell);
             float best = Reach;
-            foreach (var (a, b, half, side) in list)
-            {
-                var ab = b - a;
-                float t = ab.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0, 1);
-                best = Math.Min(best, (a + ab * t).DistanceTo(p) - half - (carriageway ? 0f : side));
-            }
+            if (_cells[cell] is { } list)
+                foreach (var piece in list)
+                {
+                    if (piece.AtLeast(p) >= best) continue;
+                    var (_, d, half, side) = piece.At(p);
+                    best = Math.Min(best, d - half - (carriageway ? 0f : side));
+                }
+            // a junction's surface is road too: on it, a hand's breadth in
+            if (best > -0.1f && _cores?[cell] is { } cores)
+                foreach (var core in cores)
+                {
+                    if (ToBox(p, core.Lo, core.Hi) is > 0 and var box && box - 0.001f >= best) continue;
+                    if (To(p, core.A, core.B, core.C) is var far && far <= 0) return -0.1f;
+                    best = Math.Min(best, far);
+                }
             return best;
         }
 
@@ -919,12 +1073,11 @@ public static partial class VillagePlan
             if (list == null) return null;
             float best = Reach;
             Vector2? at = null;
-            foreach (var (a, b, half, side) in list)
+            foreach (var piece in list)
             {
-                var ab = b - a;
-                float t = ab.LengthSquared() < 1e-6f ? 0 : Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0, 1);
-                var on = a + ab * t;
-                float d = on.DistanceTo(p), edge = d - half - side;
+                if (piece.AtLeast(p) >= best) continue;
+                var (on, d, half, side) = piece.At(p);
+                float edge = d - half - side;
                 if (edge >= best || d < 1e-4f) continue;
                 best = edge;
                 at = on + (p - on) / d * (half + side);
@@ -939,12 +1092,13 @@ public static partial class VillagePlan
             if (list == null) return null;
             float best = float.MaxValue;
             Vector2? dir = null;
-            foreach (var (a, b, half, _) in list)
+            foreach (var piece in list)
             {
-                var ab = b - a;
+                if (piece.AtLeast(p) >= best) continue;
+                var ab = piece.B - piece.A;
                 if (ab.LengthSquared() < 1e-6f) continue;
-                float t = Mathf.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0, 1);
-                float d = (a + ab * t).DistanceTo(p) - half;
+                var (_, on, half, _) = piece.At(p);
+                float d = on - half;
                 if (d < best) { best = d; dir = ab.Normalized(); }
             }
             return dir;

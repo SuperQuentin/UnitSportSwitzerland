@@ -34,3 +34,4 @@
   ground's slope over ±0.5 m, so every peer finds the same from the replicated position; only on the
   terrain, standing or sliding, eased). `--slopewalk` reports the figure's gap: at most 0.08-0.15 m
   on the Rhône wall's slopes where the body stood 0.3-0.4 m over them.
+- **Does a player get there**: `--waywalk "E,N E,N E,N; E,N E,N" --at E,N` walks a body along each route with the real input and says where it is stuck (#3383).

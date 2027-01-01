@@ -29,6 +29,8 @@ public enum MaterialRole
     /// <summary>Occasion decor and creatures.</summary>
     Prop,
     Interior,
+    /// <summary>Rooms that stand in place in the world and see its sun: an airport's terminals and bridges (#3349). Lit in the realistic styles, <see cref="Interior"/> in the others.</summary>
+    Terminal,
     /// <summary>The GPX track ribbon.</summary>
     Path,
     /// <summary>Falling snow.</summary>
@@ -44,6 +46,10 @@ public enum MaterialRole
     Vehicle,
     /// <summary>The vehicles that wear the plain material in PS1 and Cartoon (traffic, trains, helicopters): <c>VehicleMaterial(plain: true)</c>.</summary>
     VehiclePlain,
+    /// <summary>Lift stations and pylons (<c>World/Ropeways/LiftMesh</c>, #3383): each vertex carries its surface (CUSTOM0.x) and UVs in metres.</summary>
+    Ropeway,
+    /// <summary>Lift cables (<c>World/Ropeways/LiftWorks</c>): strips turned to the eye, never thinner than a pixel.</summary>
+    RopewayCable,
 }
 
 /// <summary>
@@ -167,7 +173,9 @@ public static partial class StyleKit
             [MaterialRole.TreeFar] = "res://shaders/ps1_treefar.gdshader",
             [MaterialRole.Water] = "res://shaders/ps1_water.gdshader",
             [MaterialRole.Prop] = "res://shaders/ps1_prop.gdshader",
+            [MaterialRole.Ropeway] = "res://shaders/ps1_prop.gdshader",
             [MaterialRole.Interior] = "res://shaders/ps1_interior.gdshader",
+            [MaterialRole.Terminal] = "res://shaders/ps1_interior.gdshader",
             [MaterialRole.Path] = "res://shaders/ps1_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/avatar.gdshader",
             [MaterialRole.Vehicle] = "res://shaders/avatar.gdshader",
@@ -180,6 +188,7 @@ public static partial class StyleKit
         {
             [MaterialRole.Precip] = "res://shaders/snowfall.gdshader",
             [MaterialRole.Interior] = "res://shaders/cartoon_interior.gdshader",
+            [MaterialRole.Terminal] = "res://shaders/cartoon_interior.gdshader",
             [MaterialRole.Terrain] = "res://shaders/cartoon_terrain.gdshader",
             [MaterialRole.Road] = "res://shaders/cartoon_road.gdshader",
             [MaterialRole.Building] = "res://shaders/cartoon_building.gdshader",
@@ -187,6 +196,8 @@ public static partial class StyleKit
             [MaterialRole.TreeFar] = "res://shaders/cartoon_treefar.gdshader",
             [MaterialRole.Water] = "res://shaders/cartoon_water.gdshader",
             [MaterialRole.Prop] = "res://shaders/cartoon_prop.gdshader",
+            [MaterialRole.Ropeway] = "res://shaders/cartoon_prop.gdshader",
+            [MaterialRole.RopewayCable] = "res://shaders/ropeway_cable.gdshader",   // every style's
             [MaterialRole.Path] = "res://shaders/cartoon_path.gdshader",
             [MaterialRole.Figure] = "res://shaders/cartoon_avatar.gdshader",
             [MaterialRole.Vehicle] = "res://shaders/cartoon_avatar.gdshader",
@@ -197,6 +208,7 @@ public static partial class StyleKit
         [VisualStyle.RealisticLow] = new()
         {
             [MaterialRole.Interior] = "res://shaders/real_interior.gdshader",
+            [MaterialRole.Terminal] = "res://shaders/real_terminal.gdshader",
             [MaterialRole.Terrain] = "res://shaders/real_terrain.gdshader",
             [MaterialRole.Road] = "res://shaders/real_road.gdshader",
             [MaterialRole.Building] = "res://shaders/real_building.gdshader",
@@ -207,6 +219,7 @@ public static partial class StyleKit
             [MaterialRole.Vehicle] = "res://shaders/real_vehicle.gdshader",
             [MaterialRole.VehiclePlain] = "res://shaders/real_vehicle.gdshader",
             [MaterialRole.Prop] = "res://shaders/real_prop.gdshader",
+            [MaterialRole.Ropeway] = "res://shaders/real_prop.gdshader",   // until the lifts get their own (CUSTOM0.x)
             [MaterialRole.ShopGlass] = "res://shaders/real_shop_glass.gdshader",
         },
         [VisualStyle.RealisticHigh] = new(),
@@ -461,7 +474,7 @@ public static partial class StyleKit
                 break;
             // rooms light themselves; the lit styles' street is lit by Godot's sun and ambient,
             // brighter than albedo at noon, so a room keeps up with it (#388)
-            case MaterialRole.Interior:
+            case MaterialRole.Interior or MaterialRole.Terminal:
                 m.SetShaderParameter("light_gain", InteriorLightGain(style));
                 break;
             // the water's own screen-space reflections (#299): where the style has Forward+'s effects
@@ -513,6 +526,9 @@ public static partial class StyleKit
 #endif
 
     private static Shader? _debugShader;
+
+    /// <summary>The applied style's gain on a terminal hall's light: what <c>HallLight</c> gives the people in it.</summary>
+    public static float HallGain => InteriorLightGain(Applied);
 
     /// <summary>A room's exposure next to the style's sunlit street (calibrated by eye, #388).</summary>
     private static float InteriorLightGain(VisualStyle style) => Pick(style, l => l.Finish).Value switch
@@ -572,9 +588,9 @@ public static partial class StyleKit
 
     private static readonly Dictionary<VisualStyle, Look> Looks = new()
     {
-        [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat),
+        [VisualStyle.Ps1] = new(MeshDetail.Low, Sun: false, Finish: Finish.Flat, GroundErrorPx: 0f),
         [VisualStyle.Cartoon] = new(MeshDetail.High, FinestStride: 1, Sun: true, Finish: Finish.Cartoon, TreeNear: 220f,
-            Effects: false, Photos: false, GroundErrorPx: 0f),
+            Effects: false, Photos: false, GroundErrorPx: 1f),
         // Textures carry the surface detail, so 2 m quads underfoot rather than 1 m: the
         // prototype's biggest geometry lever (Realistic-, Riddes, M1 Pro: ~25 -> 11-20 ms)
         // ...and 3D trees to 45 m only: one is 3-6k triangles against Cartoon's 50-120, drawn again for the shadows,
@@ -604,9 +620,11 @@ public static partial class StyleKit
 
     /// <summary>
     /// How far off, in pixels of the picture, the applied style may draw the Earth's near ground to save triangles
-    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance.
+    /// (<see cref="Terrain.Earth.LeafLods"/>, #2732); 0: every leaf whole at any distance. A phone keeps Cartoon at 0: it has
+    /// its own older levels and the jittered colours (#3115).
     /// </summary>
-    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx).Value;
+    public static float GroundErrorPx => Pick(Applied, l => l.GroundErrorPx) is var (px, from)
+        && from == VisualStyle.Cartoon && Core.Platform.IsMobile ? 0f : px;
 
     /// <summary>Whether the applied style lights the world with a real sun (a shadowed <see cref="DirectionalLight3D"/>).</summary>
     public static bool HasSun => Pick(Applied, l => l.Sun).Value;

@@ -118,6 +118,7 @@ public static class CubeNetworkStage
         var controls = new ControlPlanner.Stats();   // #2231: the junction control decided, over every frame
         var look = new TileRewriter.StreetLookStats();   // #2242: the street look placed, over every frame
         var lane = new LaneFurniture.Stats();   // #3009: what the last step moved off the carriageway, over every frame
+        var seams = new UnitSport.Tools.RoadGen.Rewrite.CapSeams.Stats();   // #3244: the caps put on their pieces' heights, over every frame
         var cycles = new int[14];                     // #2246: shared-arrow cycles, over every frame; #2438: STOP HERE ON RED at, and without room
         long cutPlaces = 0, sharedStretches = 0;     // #2835: crossroads on a shared vertex
         double shortestPiece = double.PositiveInfinity;
@@ -125,22 +126,36 @@ public static class CubeNetworkStage
         // every frame is written at the end, in the driver's order: a written bundle's entries move, and the other frames read
         // their margins' heights from it meanwhile
         var done = new Dictionary<CubeKey, Dictionary<CubeKey, List<LeafSection>>>();
+        // a stopped run's finished frames, from its temp folder (#3219): those frames are not worked again, only written
+        var resume = new NetworkResume(temp, NetworkResume.StampOf(args, NetworkResume.InputsOf(rawDir, osm, region)));
+        foreach (var plan in driver.Frames)
+            if (resume.Load(plan.Cell) is { } kept) done[plan.Cell] = kept;
+        if (done.Count > 0)
+            Console.WriteLine($"  resumed (#3219): {done.Count} of {driver.Frames.Count} frames taken from a stopped run's {Path.Combine(temp, NetworkResume.FolderName)}; their counts are not in the totals below");
+        if (resume.Refused > 0)
+            Console.WriteLine($"  resume (#3219): {resume.Refused} kept frame(s) in {Path.Combine(temp, NetworkResume.FolderName)} not taken: another stamp "
+                + "(the build, the arguments, or a file in the raw roads, the OSM folder or the region changed since; a run stopped while writing the region counts too) or torn; those frames are worked again");
         TileRewriter.LoopWork WorkOf(FramePlan plan)
         {
             var fs = new Stopwatch();
-            int junctions = 0;
+            int junctions = 0, blocksDone = 0;
+            var weights = FrameTileLoop.BlocksOf(plan, block).Select(leaves => leaves.Sum(k => (long)raw.EntryBytes(k))).ToList();
             return new TileRewriter.LoopWork(
                 () =>
                 {
                     fs.Start();
                     if (debugAt is { } dj) TileRewriter.DebugJunction = plan.Frame.Plane.ToPlane(dj.Lat, dj.Lon);
                     return new FrameTileLoop(plan, driver.LeafLevel, heights, raw, chunks, data, gantries, options, block, totals, lv95Ground, FrameBuildings.Cached * Math.Min(blocksParallel, 4)); },
-                FrameTileLoop.BlocksOf(plan, block).Select(leaves => leaves.Sum(k => (long)raw.EntryBytes(k))).ToList(),
+                weights,
                 stats =>
                 {
                     var net = stats.Network;
                     junctions += stats.Junctions;
-                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture);
+                    // #3219: progress inside a frame, whose own line comes only once all its blocks are done
+                    int blocksNow = Interlocked.Increment(ref blocksDone);
+                    Console.WriteLine($"  frame {plan.Cell.Describe()}: block {blocksNow} of {weights.Count} done, {fs.Elapsed.TotalSeconds:F0} s, "
+                        + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
+                    controls.Add(net.Priority.Controls); look.Add(net.StreetLook); lane.Add(net.LaneFurniture); seams.Add(net.CapSeams);
                     cutPlaces += net.Priority.SharedVerticesNoded; sharedStretches += net.Priority.SharedStretchVertices;
                     shortestPiece = Math.Min(shortestPiece, net.Priority.ShortestSharedPiece);
                     var (b, x, lw) = (net.Bikes, net.Explicit, net.LayoutWrite);
@@ -156,18 +171,21 @@ public static class CubeNetworkStage
                 {
                     var loop = (FrameTileLoop)made;
                     done[plan.Cell] = loop.Sections;
+                    resume.Save(plan.Cell, loop.Sections);
                     if (loop.Inputs.CrossingSpans is { } spans) Console.WriteLine($"  frame {plan.Cell.Describe()}:{spans}");
+                    if (loop.Inputs.ClampedLitArms(plan.Frame.Plane.FromPlane) is { } clamped) Console.WriteLine($"  frame {plan.Cell.Describe()}:{clamped}");
                     Console.WriteLine($"  frame {plan.Cell.Describe()}: {plan.Core.Count} leaves in {loop.Blocks.Count} blocks, {loop.Sections.Count(e => e.Value.Count > 0)} with roads, "
                         + $"{junctions:N0} junctions, {loop.Frame.Signals} signals, {fs.Elapsed.TotalSeconds:F1} s, "
                         + $"working set {Process.GetCurrentProcess().WorkingSet64 / 1e9:F1} GB; {sw.Elapsed.TotalSeconds:F0} s");
                 });
         }
-        TileRewriter.RunSideBySide(driver.Frames.Select(WorkOf).ToList(), options, blocksParallel, new BlockRoom().Has);
+        TileRewriter.RunSideBySide(driver.Frames.Where(p => !done.ContainsKey(p.Cell)).Select(WorkOf).ToList(), options, blocksParallel, new BlockRoom().Has);
         foreach (var plan in driver.Frames)
         {
             writer.WriteFrame(plan, done[plan.Cell]);
             heights.Reload(plan.Cell);
         }
+        resume.Clear();
 
         var manifestPath = Path.Combine(region, CubeManifest.FileName);
         var sources = File.Exists(manifestPath) ? CubeManifest.FromJson(File.ReadAllText(manifestPath)).Sources : new List<string>();
@@ -177,6 +195,11 @@ public static class CubeNetworkStage
         Console.WriteLine($"cube network: {totals.Tiles:N0} leaves with roads, {totals.Segments:N0} segments, {totals.Junctions:N0} junction records, "
             + $"{totals.Signals:N0} signals, {totals.Approaches:N0} approaches, {totals.Paint:N0} paint; {sw.Elapsed.TotalSeconds:F0} s, "
             + $"peak {Process.GetCurrentProcess().PeakWorkingSet64 / 1e9:F1} GB");
+        // #3178: tools/build-london.sh reads this line, and fails on 0 totems when the region has its timetable
+        Console.WriteLine($"cube network: bus stops {totals.BusStops:N0} totems, {totals.StopFurniture:N0} benches, shelters and bins");
+        if (!File.Exists(options.TransitLines))
+            Console.WriteLine($"    WARNING: bus stops (#3178): no {TransitLineFile.FileName} in {region}, so no timetabled stop gets its totem; "
+                + "a region with a timetable runs its GTFS stage (--cube-gtfs) before this one");
         Console.Write(controls.Format());
         if (cutPlaces + sharedStretches > 0)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"      crossroads on a shared vertex (#2835): {cutPlaces:N0} cut (blocks and halos count a place more than once), "
@@ -188,6 +211,7 @@ public static class CubeNetworkStage
             Console.WriteLine($"      STOP HERE ON RED (#2438): {cycles[7]:N0} signs at signalled stop lines, {cycles[8]:N0} lines with no clear spot on the right");
         if (look.Streets > 0) Console.WriteLine("    " + look);
         if (lane.Moved + lane.Dropped + lane.KeptAt.Count > 0) Console.WriteLine("    " + lane);
+        Console.WriteLine("    " + seams.Format());
         Console.WriteLine($"    junction mouths (#2930): {cycles[13]:N0} written cores with a mouth held at the most; {cycles[10]:N0} mouths held at their mapped crossing "
             + $"({cycles[11]:N0} at a kerb line nearer than the crossing, {TileRewriter.HoldsReleased:N0} let go where the core failed held, {cycles[12]:N0} junctions with a held mouth not written, "
             + $"{TileRewriter.ClaimsMoved:N0} crosswalks not where the mouth was held)");
@@ -197,15 +221,40 @@ public static class CubeNetworkStage
         if (TileRewriter.StillNotWrittenAll is { Count: > 0 } still)
             Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"    WARNING: junction planner (#2991): still not written: {still.Count:N0}, at {string.Join("; ", still.At.Select(p => $"{p.X:F0},{p.Y:F0}"))}{(still.Count > still.At.Count ? "; ..." : "")} (the roads stage's cap and plain paint there)"));
-        Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}");
-        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge > 0)
-            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
+        Console.WriteLine($"    cores failing their checks, written (#3019): {TileRewriter.FailingWritten:N0}; outline crossing itself {TileRewriter.FailingNotSimple:N0}, else kerbs not tangent and connectors outside {TileRewriter.FailingTangentAndOutside:N0}, kerbs not tangent only {TileRewriter.FailingTangentOnly:N0}, connectors outside only {TileRewriter.FailingOutsideOnly:N0} (#3241)");
+        if (TileRewriter.GoresWritten > 0)
+            Console.WriteLine($"    gores in written cores (#3201): {TileRewriter.GoresWritten:N0}, of them between a loop's two legs (no mouth pushed out): {TileRewriter.LoopGoresWritten:N0} ([loop-gore] lines: where); beside a service lane or drive aisle (#3241, no mouth pushed out): {TileRewriter.LaneGoresWritten:N0}; between a divided road's two carriageways (#3241, none pushed out): {TileRewriter.TwinGoresWritten:N0}");
+        if (TileRewriter.MergesTooLarge + TileRewriter.FallbacksLarge + TileRewriter.MergesWrittenTooLarge > 0)
+            Console.WriteLine($"    slabs held off (#3019): {TileRewriter.MergesTooLarge:N0} merged cores refused for paving far more than their members ([merge-refused] lines: where); {TileRewriter.MergesWrittenTooLarge:N0} failing merged cores whose plain core would pave as much, taken apart (#3197, [fallback-large] ... taken apart); {TileRewriter.FallbacksLarge:N0} failing cores' plain cores paving as much, written ([fallback-large])");
         if (TileRewriter.HeldSeamsShort > 0)
             Console.WriteLine($"    WARNING: layout write (#2944): {TileRewriter.HeldSeamsShort:N0} held transitions end more than 2 m before their link's end; see the [WARN] lines");
+        if (TileRewriter.TransitionsWrittenShort > 0)
+            Console.WriteLine($"    WARNING: layout write (#2998): {TileRewriter.TransitionsWrittenShort:N0} transitions written over less street than planned; see the [WARN] lines");
+        if (TileRewriter.MouthsMeeting > 0)
+            Console.WriteLine($"    Joined transitions with no street left between their mouths (#3017, one junction): {TileRewriter.MouthsMeeting:N0}");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped > 0)
             Console.WriteLine($"    transition planner (#2944): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.HoldsDropped:N0} held ends planned as without the hold, their street too short past the seam for the far end");
+        if (!UnitSport.Tools.RoadGen.Layout.TransitionPlanner.ShortMedianStreets.IsEmpty)
+        {
+            var sm = UnitSport.Tools.RoadGen.Layout.TransitionPlanner.ShortMedianStreets;
+            Console.WriteLine($"    transition planner (#2998): {sm.Count:N0} held streets of 1.5-12 m with the far median still easing at the near mouth, {sm.Values.Count(v => !v.TakenOff):N0} of them kept on there (a far pocket out of it, under 6 m)");
+            foreach (var (link, v) in sm.OrderBy(kv => kv.Value.Street))
+                Console.WriteLine(FormattableString.Invariant($"      short median street: link {link} {v.Street:F2} m, median {v.Across:F2} m {(v.TakenOff ? "taken off" : "kept")}, mouth at {v.At.X:F1},{v.At.Y:F1}"));
+        }
+        if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.LanesKept > 0)
+            Console.WriteLine($"    transition planner (#2998): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.LanesKept:N0} held joins kept steeper, a less steep one losing a lane or a pocket's storage");
         if (UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined > 0)
             Console.WriteLine($"    WARNING: transition planner (#2991): {UnitSport.Tools.RoadGen.Layout.TransitionPlanner.UnbuildableJoined:N0} joined transitions could not be built and were planned another way; see the [WARN] lines");
+        // (#3298) mouths past their arm's link, on the street beyond, or shared across a short street: how many, by how much
+        foreach (var line in UnitSport.Tools.RoadGen.Rewrite.TileRewriter.MouthHeightReport(
+                     tsv: Environment.GetEnvironmentVariable("UNITSPORT_MOUTHS_TSV")))
+            Console.WriteLine(line);
+        {
+            // (#2998) every transition begins on its mouth: the core's paths are laid on it
+            var j = UnitSport.Tools.RoadGen.Layout.TransitionPlanner.Joins;
+            Console.WriteLine(FormattableString.Invariant(
+                $"    Transitions joined across a short street: {j.Joined:N0}, planned apart {j.Apart:N0}; ends off their mouth: {j.OffJoined} joined, {j.OffApart} apart, {j.OffOwn} own; joined steeper than 1:{UnitSport.Tools.RoadGen.Layout.TransitionPlanner.EasePerMetre:F0} {j.Steep}, steepest {j.Steepest:F3} m/m (streets of a metre or more); joined across under a metre {j.UnderMetre} (#3017)"));
+        }
         Console.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"    bikes (#120, #2439): lane sides {bikes[0]:F1} km, path sides {bikes[1]:F1} km; candidate lines left to OSM's tags {bikes[2]:F1} km; "
             + $"explicit cross sections (#2113, merged dual carriageways) {bikes[3]:N0} pieces, {bikes[4]:F1} km, raised medians {bikes[5]:N0} ({bikes[6]:F1} km), {bikes[11]:N0} narrowed to the neighbour's at a seam ({bikes[12]:N0} over less than a taper, #2930); {cycles[9]:N0} single left lanes' guides painted toward an exit's median"));
@@ -241,6 +290,8 @@ public sealed class FrameTileLoop : ITileLoop
     public sealed class Counts
     {
         public long Tiles, Segments, Junctions, Signals, Approaches, Paint;
+        /// <summary>The timetabled stops' totems and their benches, shelters and bins written (#3178).</summary>
+        public long BusStops, StopFurniture;
     }
 
     private readonly FrameUnits _units;
@@ -374,6 +425,9 @@ public sealed class FrameTileLoop : ITileLoop
             c.Signals += tile.Signals.Count;
             c.Approaches += tile.Approaches.Count;
             c.Paint += tile.Paint.Count;
+            foreach (var p in tile.PointProps)
+                if (p.Type == PointPropType.BusStop) c.BusStops++;
+                else if (p.Type == PointPropType.StopFurniture) c.StopFurniture++;
         }
         LeafRecords.ToLeaf(tile, _units);
         List<LeafSection> section = [LeafRoads.Encode(tile)];

@@ -431,7 +431,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
         if (Systems.On(Systems.Dormant) && _chunks.Origin is { } dormantOrigin)
-            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin));
+            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift(), Changes = () => _earth?.Leaves.Changes });
         // the paddle steamer at the Nyon landing (#303): likewise
         AddChild(new World.SteamerBerth(Ground));
         // the timetabled CGN steamers (#379): offline the game runs them, online the server
@@ -448,6 +448,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: false);
                 // what calls the fire engines and the airside guard out (#3006)
                 Airports.Ramp.AirCalls.Create(this, Airports.Traffic.AirTraffic.Instance!, server: false);
+                Airports.Ramp.ApronSecurity.Create(this, Airports.Traffic.AirTraffic.Instance!, Ground!, OnFoot, server: false);
                 // what serves them on their stands (#2818): seen by this camera
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition); }, OnFoot));
             }
@@ -467,6 +468,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportCabins());   // and those in the aircraft (#3049)
+        Airports.Landside.AirportRoadSigns.HeightsOf = _earth == null ? null : _earth.Leaves.HeightsOf;
         if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true, _earth.Leaves.RoadsOf));   // their kerbs, walks and signs (#2633)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
@@ -581,6 +583,19 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
             AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
+            AddChild(new World.Ropeways.LiftCabins(lifts, Ground!, draw: true));
+            // their pass gates, boards and sounds (#3383)
+            AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
+            if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
+            if (!CmdArgs.Has("--no-liftpeople")) AddChild(new World.Ropeways.LiftPeople(lifts, Ground!));
+            // what they stand on (#3383): stations, pylons, cables, solid for this player and the bots this copy runs (--no-liftworks: a frame's cost without them)
+            if (!CmdArgs.Has("--no-liftworks") || CmdArgs.Value("--no-liftworks") == "blink") AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, eyes =>
+            {
+                if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
+                if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
+                if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
+            }, solidOnly: false));
+            AddChild(new World.Ropeways.LiftBoardingLayer(lifts, Ground!));   // gates, carpets, safety bars (#3383)
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }
         // a sign over every bank door (#213)
@@ -588,6 +603,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(Ground!));   // glazed fronts of shop units and venues (#1292)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(Ground!));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
+        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.EstateEntrances(Ground!));   // the bells and letterboxes at an estate's doors (#3145)
         if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(Ground!) { LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null });   // street names, house numbers, one-way signs (#2462), on tiles and leaves (#2707)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         if (Systems.On(Systems.Interiors)) AddChild(new ShootingRange.RangePlacement(Ground!));   // the real shooting ranges' targets, butts and firing aprons (#2407)
@@ -947,7 +963,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         AddChild(new ShootingRange.RangeSession(() => _onFoot ? LocalPlayer : null, origin, Ground!));
         // the images of stuck Polaroids, fetched from the server by hash (before the list draws them)
         Items.PhotoTransfer.Create(this, server: false);
-        Items.PlacedObjects.Create(this, origin, server: false, networked: Launch.Networked);
+        Items.PlacedObjects.Create(this, origin, server: false, networked: Launch.Networked, pavingLift: PavingLiftOfPlace());
         // who looks through which set-up telescope (#1440), same path as the server's
         Items.Telescopes.Create(this, server: false);
         // the players out of this client's interest, from the server once a second (#1852), same path as the server's
@@ -975,7 +991,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // built structures (#274): the server owns them, offline this client does
         if (Systems.On(Systems.Build))
         {
-            var structures = Build.Structures.Create(this, origin, server: false, networked: Launch.Networked);
+            var structures = Build.Structures.Create(this, origin, server: false, networked: Launch.Networked, pavingLift: PavingLiftOfPlace());
             structures.GroundAt = p => Ground is { } gr && gr.TryGetHeight(p, out float h) ? h : null;
         }
 
@@ -1725,6 +1741,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     earthWorld.Refresh(changed);
                     if (changed.Count > 0) GetNodeOrNull<World.Globe>("Globe")?.RefreshLeaves();
                 }).CallDeferred();
+            // where this copy's own map is not the server's, the player is told (#3187)
+            _terrainSync.MapKnown += index =>
+                Callable.From(() =>
+                {
+                    if (IsInstanceValid(earthWorld)) AddChild(new World.MapNotice(earthWorld.Store, index, () => LocalPlayer, Toast));
+                }).CallDeferred();
         }
         // and its globe's pyramid (#1656): every level the globe draws, by quadtree request through the tile cache; the fill
         // stands on the server's own pyramid (or on the generator, as the server's, when it has none), so it waits for it
@@ -2077,6 +2099,9 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             // in a vehicle with a stereo R is the radio's (RadioPanel, same key): never both panels
             if (LocalPlayer is { StereoOwner: not null }) return;
+            // the hammer in hand: R is its key, even where ItemController stood aside for a menu (the build wheel's focus, #2448).
+            // The menus' own Travel entries send an action event, not a key, and still open it
+            if (@event is InputEventKey && _items is { HammerOut: true }) return;
             _rides?.Open();
             return;
         }
@@ -2087,6 +2112,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
             // nothing to act on. A keyboard player is told where it went instead of being
             // surprised by a menu one step too far from a car.
             if (@event is InputEventJoypadButton) _rides?.Open();
+            // the hammer in hand and nothing to act on: the key holds the build wheel open (#3092); reviving a
+            // downed team-mate is a held E of its own
+            else if (_onFoot && @event is InputEventKey or InputEventMouseButton && LocalPlayer is { } builder
+                     && _items is { HammerOut: true } && BattleRoyale.BrManager.Instance?.DownedMateAtHand(builder) != true
+                     && _items.BuildTool.Wheel.Open(PlayerInput.InteractMount))
+                GetViewport().SetInputAsHandled();
             else if (_onFoot) _items?.Ui.Toast(InputHints.Format("Nothing to interact with here. {ride_menu} opens the travel menu."));
             return;
         }
@@ -2192,7 +2223,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
     /// Short on purpose — the loot, door and gather prompts are already centred on screen, and
     /// the whole list is one F1 away.
     /// </summary>
-    private IEnumerable<(string, string)> Prompts()
+    internal IEnumerable<(string, string)> Prompts()
     {
         if (MenuOpen?.Invoke() == true || _gpx is { Active: true } || _rides is { IsOpen: true }) yield break;
         // stepped up to bowl (#1353): its own steps label the phone's keys
@@ -2240,6 +2271,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (p.LiftWait > 0) yield return (PlayerInput.InteractMount, $"Waiting for {name}: {p.LiftWait:0} s");
                 else if (drag) yield return (PlayerInput.InteractMount, $"Let go of {name}");
             }
+            else if (World.Ropeways.LiftControls.InteractionFor(p) is { } controls)
+                yield return (PlayerInput.InteractMount, controls.Text);
             else if (p.LiftStationInteraction() is { } take)
                 yield return (PlayerInput.InteractMount, take.Text);
             // a coaster (#2585): its train on the platform, getting out of it again
@@ -2284,14 +2317,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
             else if (p.Host is { } carrier)
             {
                 yield return (PlayerInput.InteractMount, p.HostWalkable ? "Stand up" : "Get out");
-                if (carrier.SeatIndex != 0) yield return (PlayerInput.TakeWheel, "Take the wheel");
+                if (carrier.SeatIndex != 0 && !Player.Airliner.IsAirports(carrier.Ride)) yield return (PlayerInput.TakeWheel, "Take the wheel");
                 yield return (PlayerInput.CameraToggle, "Camera");
             }
             else if (p.Vehicle is { IsVehicle: true } vehicle)
             {
                 // the phone has no readout key to read it from (#1043): say it, first
                 if (p.SeatIndex == 0 && vehicle is IEngined && !p.EngineOn) yield return (PlayerInput.EngineToggle, "Start engine");
-                if (p.SeatIndex > 0) yield return (PlayerInput.TakeWheel, "Take the wheel");
+                if (p.SeatIndex > 0 && !Player.Airliner.IsAirports(p.Ride)) yield return (PlayerInput.TakeWheel, "Take the wheel");
                 // the engine and "get out" are on the vehicle readout in the same corner
                 yield return (PlayerInput.CameraToggle, "Camera");
                 if (p.StereoOwner != null) yield return (PlayerInput.RadioPanel, "Radio");
@@ -2301,6 +2334,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     if (Rideable.Arcade) yield return (PlayerInput.Boost, "Boost");
                 }
             }
+            // on a lift the skis only hang there (#3383): its own rows above say all there is to do
+            else if (p.Vehicle is SnowRide && p.LiftLine != 0) { }
             else if (p.Vehicle is { } gear)
             {
                 if (p.IsOnFloor()) yield return (PlayerInput.RideMenu, $"Take off the {gear.Label.ToLowerInvariant()}");
@@ -2441,7 +2476,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     yield return (PlayerInput.InteractMount, at.Action);
                     if (at is { HasDoor: true, DoorOpen: true }) yield return (PlayerInput.CarDoor, "Close the door");
                 }
-                if (!Permissions.InMatch) yield return (PlayerInput.RideMenu, "Travel");
+                // R turns the hammer's piece, so it is not "Travel" while one is in hand (#2448)
+                if (!Permissions.InMatch && Items.ItemController.Instance is not { HammerOut: true }) yield return (PlayerInput.RideMenu, "Travel");
                 yield return (PlayerInput.Inventory, "Inventory");
                 yield return (PlayerInput.Teleport, "Map");
                 if (!Permissions.InMatch)
@@ -2764,4 +2800,16 @@ public partial class ClientWorld : Node3D, IOriginContainer
     }
 
     private void OnCarRadioTuned(string station) => _items?.Ui.Toast($"Radio: {station}");
+
+    /// <summary>The parked cars on the graded town paving (#2673): under the earth frame, the leaves' grade; null in the flat world.</summary>
+    private Func<GlobalPos, (float Ground, float Lift)?>? PavingLift() =>
+        GameSettings.Current.Frame == WorldFrame.Earth ? place => _earth?.PavingAt(place) : null;
+
+    /// <summary>
+    /// What the town paving's grade (#2673) moved the ground under a place, for the saves made before it; null in the flat
+    /// world and with <c>--nopavinggrade</c>, so a save loaded there is neither moved nor marked graded.
+    /// </summary>
+    private Func<GlobalPos, float?>? PavingLiftOfPlace() =>
+        GameSettings.Current.Frame == WorldFrame.Earth && !Terrain.Leaves.LeafCollision.NoPavingGrade ? place =>
+            (place.Body == BodyId.Earth ? _earth?.PavingLiftAt(place) : null) : null;
 }

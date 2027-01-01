@@ -25,6 +25,36 @@ public static class ShopFrontSurvey
     /// <summary>How far along the street a door serves its ground floor, m (#2573): a door per 15 m of front leaves no point further.</summary>
     public const float DoorReach = 7.5f;
 
+    /// <summary>A building's roof in its plan frame, a letter per 3 m where a wing is planned, '#' where the roof has none (#3024).</summary>
+    private static void WingMap(System.Text.StringBuilder sb, BuildingTile tile, int index, RoadTile? roads, ChunkGrid? grid)
+    {
+        const float step = 3f;
+        var b = tile.Buildings[index];
+        if (BuildingFootprint.Compute(tile, index, roads, grid) is not { } fp) return;
+        PlanOutline.StreetWingNotes = [];
+        var units = InteriorGenerator.StreetUnits(fp, b, BuildingType.MixedUse, false);
+        sb.AppendLine("      units: " + string.Join("; ", units.Select(u => FormattableString.Invariant($"{u.X0:F1},{u.Z0:F1}..{u.X1:F1},{u.Z1:F1}"))));
+        if (PlanOutline.StreetWingNotes.Count > 0) sb.AppendLine("      small wings: " + string.Join("; ", PlanOutline.StreetWingNotes));
+        PlanOutline.StreetWingNotes = null;
+        if ((InteriorGenerator.StreetWings(fp, b) ?? PlanOutline.Wings(b, fp.Center, fp.AxisU, fp.Width, fp.Depth)) is not { } wings
+            || PlanOutline.Grid(b, fp.Center, fp.AxisU, fp.Width, fp.Depth, PlanOutline.Cell) is not { } roof) return;
+        sb.AppendLine($"      plan {fp.Width:F0} x {fp.Depth:F0} m, u {fp.AxisU.X:F2},{fp.AxisU.Y:F2}, centre {fp.Center.X:F0},{fp.Center.Y:F0}; wings " +
+                      string.Join(", ", wings.Select((w, k) => $"{(char)('A' + k)} {w.X1 - w.X0:F0}x{w.Z1 - w.Z0:F0}")) +
+                      $"; street back {fp.StreetBack}, left {fp.StreetLeft}, right {fp.StreetRight} (the front is the first line)");
+        for (float z = step / 2; z < fp.Depth; z += step)
+        {
+            var line = new System.Text.StringBuilder("      ");
+            for (float x = step / 2; x < fp.Width; x += step)
+            {
+                int i = Math.Min((int)(x / PlanOutline.Cell), roof.GetLength(0) - 1), j = Math.Min((int)(z / PlanOutline.Cell), roof.GetLength(1) - 1);
+                float px = x - fp.Width / 2, pz = z - fp.Depth / 2;
+                int k = wings.FindIndex(w => px >= w.X0 && px <= w.X1 && pz >= w.Z0 && pz <= w.Z1);
+                line.Append(k >= 0 ? (char)('A' + k) : roof[i, j] ? '#' : '.');
+            }
+            sb.AppendLine(line.ToString());
+        }
+    }
+
     private static double _frontM, _doorless;
     private static int _bare;
 
@@ -118,6 +148,7 @@ public static class ShopFrontSurvey
         var args = OS.GetCmdlineUserArgs();
         string arg = args.First(a => a.StartsWith("--shopfrontsurvey", StringComparison.Ordinal));
         string outPath = arg.Contains(',') ? arg[(arg.IndexOf(',') + 1)..] : "test_output/shopfrontsurvey.txt";
+        if (CmdArgs.Has("--estatedoors")) return EstateDoorSurvey.Run(outPath);   // #3145: an estate block's entrances
         if (CmdArgs.Has("--doorwalls")) return DoorWallSurvey.Run(outPath);   // #3070: the wall behind every door
         if (CmdArgs.Has("--reasons")) return ShopFrontReasons.Run(outPath);   // #2715: why a planned unit shows no front
         var src = new LocalChunkSource(CmdArgs.Value("--chunks") ?? "terrain_chunks");
@@ -173,6 +204,7 @@ public static class ShopFrontSurvey
                     string nearest = own.Length == 0 ? "none" : $"{own.Min(d => (d.Position with { Y = 0 }).DistanceTo(near)):F0} m";
                     string reason = StreetShops.Why.TryGetValue($"{stem}_{i}", out var r) ? r : "no rule ran";
                     sb.AppendLine($"    #{i} {wtile.Buildings[i].Kind}, wall {best:F0} m off, {own.Length} doors, nearest {nearest}: {reason}");
+                    WingMap(sb, wtile, i, wroads, wgrid);
                 }
                 StreetShops.Why = null;
             }

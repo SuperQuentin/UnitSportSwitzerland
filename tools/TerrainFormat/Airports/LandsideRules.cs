@@ -233,6 +233,7 @@ public static class LandsideRules
                 Source = f.Source, Ref = f.Tag("ref"), Name = f.Tag("name"), Area = SiteGeometry.Area(f.Points, f.Holes),
                 Underground = f.Is("parking", "underground"), Private = f.Tag("access") is "private" or "no" or "permit",
                 Levels = Math.Max(1, Int(f.Tag("building:levels"))), Capacity = Int(f.Tag("capacity")),
+                Layer = Math.Max(Int(f.Tag("layer")), f.Tag("location") is "bridge" or "roof" or "rooftop" ? 1 : 0),
             };
             if (p.Levels == 1 && f.Is("parking", "multi-storey") && f.Tag("building:levels").Length == 0) { p.Levels = 4; p.MarkInferred(nameof(SiteCarPark.Levels)); }
             // 28 m² a place with its share of the aisle
@@ -250,7 +251,8 @@ public static class LandsideRules
         {
             LandsideStopKind? kind = f.Is("highway", "bus_stop") ? LandsideStopKind.Bus
                 : f.Is("railway", "tram_stop") ? LandsideStopKind.Tram
-                : f.Tag("railway") is "station" or "halt" ? LandsideStopKind.Station
+                // (a people mover's stop is mapped as a station too, #3322: it takes nobody to a train)
+                : f.Tag("railway") is "station" or "halt" && f.Tag("station") is not ("funicular" or "monorail" or "miniature" or "people_mover") ? LandsideStopKind.Station
                 : f.Tag("railway") is "subway_entrance" or "train_station_entrance" ? LandsideStopKind.StationEntrance
                 : f.Is("amenity", "taxi") ? LandsideStopKind.TaxiRank : null;
             if (kind == null) continue;
