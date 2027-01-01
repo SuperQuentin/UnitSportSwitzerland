@@ -19,9 +19,6 @@ public static class RadioQueue
 {
     public static RadioMode Clamp(int mode) => mode is >= 0 and <= (int)RadioMode.Shuffle ? (RadioMode)mode : RadioMode.Once;
 
-    /// <summary>The mode after <paramref name="mode"/>, for the panel's one button.</summary>
-    public static RadioMode Cycle(RadioMode mode) => (RadioMode)(((int)mode + 1) % 4);
-
     public static string Label(RadioMode mode) => mode switch
     {
         RadioMode.Repeat => "Repeat this CD",

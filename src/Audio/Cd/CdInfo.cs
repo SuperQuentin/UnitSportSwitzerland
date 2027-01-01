@@ -26,12 +26,21 @@ public enum MusicStyle { Pop = 0, Rock = 1, Electronic = 2, HipHop = 3, Chill = 
 /// <param name="Source">Where a CD the game burns itself comes from (<see cref="CdLibrary.RatBeatSource"/>), else empty.</param>
 /// <param name="Analysis">Envelope, downbeat and sections (#725); null on a CD burnt before it, until the backfill.</param>
 /// <param name="Lyrics">What its words lean to, when (#2552); null until scored, or with no lyric models where it was burnt.</param>
+/// <param name="Videos">The videos its tracked performance was last made from (#3126), links only; null when none. Removing the performance keeps them.</param>
 /// <param name="Motion">Its tracked performance (<see cref="MotionTrack"/>), what there is of it; null when it has none.</param>
 public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, float BeatOffset, MusicStyle Style, float Energy,
     string Source = "", [property: JsonPropertyName("analysis")] CdAnalysis? Analysis = null,
     [property: JsonPropertyName("lyrics"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LyricTimeline? Lyrics = null,
-    [property: JsonPropertyName("motion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CdMotion? Motion = null)
+    [property: JsonPropertyName("motion"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CdMotion? Motion = null,
+    IReadOnlyList<TrackVideo>? Videos = null)
 {
+    // checked however it comes: from the JSON on disk, off the wire or from a run of the tracker
+    private readonly IReadOnlyList<TrackVideo>? _videos = TrackVideo.Sane(Videos);
+
+    /// <inheritdoc cref="CdInfo(int, string, float, float, float, MusicStyle, float, string, CdAnalysis?, LyricTimeline?, CdMotion?, IReadOnlyList{TrackVideo}?)" path="/param[@name='Videos']"/>
+    [JsonPropertyName("videos"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrackVideo>? Videos { get => _videos; init => _videos = TrackVideo.Sane(value); }
+
     internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
@@ -68,6 +77,11 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
             {
                 ["hash"] = m.Hash, ["bytes"] = m.Bytes, ["dance"] = m.Dance, ["lips"] = m.Lips, ["stage"] = m.Stage, ["cameras"] = m.Cameras, ["duration"] = m.Duration,
             };
+        if (Videos != null)
+        {
+            var (url, title, used, why) = TrackVideo.Pack(Videos);
+            d["videos"] = new Godot.Collections.Dictionary { ["url"] = url, ["title"] = title, ["used"] = used, ["why"] = why };
+        }
         return d;
     }
 
@@ -80,7 +94,17 @@ public sealed record CdInfo(int Id, string Title, float Duration, float Bpm, flo
         d.TryGetValue("lyrics", out var l) && l.VariantType == Godot.Variant.Type.Dictionary
             ? LyricsFromDict(l.AsGodotDictionary()) : null,
         d.TryGetValue("motion", out var m) && m.VariantType == Godot.Variant.Type.Dictionary
-            ? MotionFromDict(m.AsGodotDictionary()) : null);
+            ? MotionFromDict(m.AsGodotDictionary()) : null,
+        d.TryGetValue("videos", out var x) && x.VariantType == Godot.Variant.Type.Dictionary
+            ? VideosFromDict(x.AsGodotDictionary()) : null);
+
+    private static TrackVideo[]? VideosFromDict(Godot.Collections.Dictionary d) =>
+        d.TryGetValue("url", out var u) && u.VariantType == Godot.Variant.Type.PackedStringArray
+        && d.TryGetValue("title", out var t) && t.VariantType == Godot.Variant.Type.PackedStringArray
+        && d.TryGetValue("used", out var s) && s.VariantType == Godot.Variant.Type.PackedByteArray
+        && d.TryGetValue("why", out var w) && w.VariantType == Godot.Variant.Type.PackedStringArray
+            ? TrackVideo.Unpack(u.AsStringArray(), t.AsStringArray(), s.AsByteArray(), w.AsStringArray())
+            : null;
 
     private static CdMotion? MotionFromDict(Godot.Collections.Dictionary d)
     {

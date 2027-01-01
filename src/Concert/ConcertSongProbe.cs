@@ -264,6 +264,7 @@ public partial class ConcertSongProbe : ChatProbe
         if (!await Heard("B", "ready", 60)) { Fail("B never got ready"); return; }
         Expect(await Until(() => Audio.Cd.CdLibrary.Instance?.All.Values.Count(ConcertService.Playable) >= 3, 120),
             $"the server's library has the fixture CDs ({Audio.Cd.CdLibrary.Instance?.All.Values.Count(ConcertService.Playable)} playable)");
+        if (!await ServerHasUsAt(Terrain.Stadiums.StadiumCatalog.Geneva.Name)) return;
         Chat?.Send($"/concert host {Seed}");
         Expect(await Until(() => Svc?.SeedFor(0) == Seed, 10), $"set {Seed} hosted");
         await Change("1", s => s is { Cue.Index: 0 }, "song 1 now, the set held by the server", "B");
@@ -272,6 +273,9 @@ public partial class ConcertSongProbe : ChatProbe
         await Change("seek 0:20", s => s != null, "into the song", "B");
         await Change("down 1", s => s != null, "song 1 down", "B");
         await Change("up 2", s => s != null, "and up", "B");
+        var held = Svc!.SetOf(0)!;
+        int later = held.Ids[(held.Now(Net.ClockSync.ServerNow).Index + 2) % held.Count];
+        await Change($"after #{later}", s => s != null && s.Ids[(s.Now(Net.ClockSync.ServerNow).Index + 1) % s.Count] == later, "a later song plays next", "B");
         int count = Svc?.SetOf(0)?.Count ?? 0;
         int last = Svc?.SetOf(0)?.Ids[^1] ?? 0;
         await Change($"remove {count}", s => s?.Count == count - 1, "the last CD out", "B");
@@ -336,8 +340,8 @@ public partial class ConcertSongProbe : ChatProbe
         int refused = _heard.Count;
         Chat?.Send("/concert song new https://youtu.be/EK2w6qA5zz8 set");
         Expect(await Until(() => _heard.Skip(refused).Any(l => l.Contains("Only the show's operator or an admin adds")), 10), "B, who runs nothing, cannot put a new song in the set");
-        // A announces 18 steps before the late joiner comes and one after
-        await Follow(1, 19);
+        // A announces 19 steps before the late joiner comes and one after
+        await Follow(1, 20);
         Expect(await Until(() => Svc?.SetOf(0) == null, 20), "the release clears the held set here too");
     }
 
@@ -354,6 +358,6 @@ public partial class ConcertSongProbe : ChatProbe
         string mine = SongAt(t);
         Expect(same && mine == song, $"joining late, this peer holds A's set ({(same ? "the same" : $"{SetLine()} against {set}")}) and finds its song ({mine}, A {song})");
         if (same && mine == song) Say("joined ok");
-        await Follow(19, 19);
+        await Follow(20, 20);
     }
 }
