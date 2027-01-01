@@ -1,6 +1,6 @@
 # Concert desk and radio: simpler interfaces, song icons
 
-Status: **approved** Dec 27 2026, phase 2 (radio side panel) in progress. Issue [#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126). The design was settled with the owner on mockups on Dec 27 2026.
+Status: **approved** Dec 27 2026, all three phases built, phase 3 (the desk) in PR #3165. Issue [#3126](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3126). The design was settled with the owner on mockups on Dec 27 2026.
 
 ## Decisions
 

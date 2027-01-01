@@ -234,6 +234,8 @@
     <Compile Include="..\..\src\Avatar\DanceTempo.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Audio\Cd\SongMood.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\VocalMap.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- #3126: the setlist the server holds -->
+    <Compile Include="..\..\src\Concert\HeldSet.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageGuest.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\LeadGaze.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Concert\StageBlocking.cs" Link="Game\%(Filename)%(Extension)" />
@@ -603,6 +605,7 @@
     <Compile Include="..\..\src\Adventure\Navigation\NavMath.cs" Link="Game\Adventure\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Ui\CompassMath.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Ui\SongBadgeFacts.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Concert\TrackPage.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\WaveSpectrum.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\SeaStateCommand.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Terrain\WaterLayer.cs" Link="Game\%(Filename)%(Extension)" />
