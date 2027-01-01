@@ -20,6 +20,11 @@ public interface IDeckHost
     byte DeckDoors { get; }
     /// <summary>Drawn where it is (a first motion came): its decks are built only then.</summary>
     bool DeckReady { get; }
+    /// <summary>
+    /// How it moves now, m/s in the world's axes, where it knows exactly (a lift's cabin, by the clock); null: measured from
+    /// where it is drawn. Measured, a slow frame of something placed by the server's clock reads as a jolt that shoves whoever stands in it.
+    /// </summary>
+    Vector3? DeckVelocity => null;
     /// <summary>Its solid hull, which its deck replaces for a walker at it.</summary>
     System.Collections.Generic.IEnumerable<CollisionObject3D> DeckHulls { get; }
 }

@@ -88,10 +88,7 @@ public partial class VenueSigns : Node
         if (!Neon(v.Type))
         {
             if (VenueTerraces.HasAwning(v)) return null; // lettered on the valance
-            var plank = PlankSign.Make(Venues.NameOf(v), prop, maxWidth: front ? d.Span - 0.4f : Math.Max(2.4f, d.Width * 3f));
-            float y = front ? d.FrontTop + VenueFront.FasciaH / 2 : doorTop + 0.15f + PlankSign.BoardH / 2;
-            plank.Transform = frame.Translated(frame.Basis * new Vector3(0, y, front ? 0.12f : 0.07f));
-            return plank;
+            return Board(d, v, prop);
         }
         var root = new Node3D { Name = "VenueDress" };
         var hall = HallFront.ShapeOf(d);
@@ -120,6 +117,17 @@ public partial class VenueSigns : Node
             root.AddChild(big);
         }
         return root;
+    }
+
+    /// <summary>A place to eat's name on a board over its door or its glazed front. Null for a door with no outward.</summary>
+    public static Node3D? Board(DoorSpot d, VenueRecord v, Material prop)
+    {
+        if (Frame(d) is not { } frame) return null;
+        bool front = VenueFront.Has(d);
+        var plank = PlankSign.Make(Venues.NameOf(v), prop, maxWidth: front ? d.Span - 0.4f : Math.Max(2.4f, d.Width * 3f));
+        float y = front ? d.FrontTop + VenueFront.FasciaH / 2 : Math.Max(2.1f, d.Height) + 0.15f + PlankSign.BoardH / 2;
+        plank.Transform = frame.Translated(frame.Basis * new Vector3(0, y, front ? 0.12f : 0.07f));
+        return plank;
     }
 
     /// <summary>

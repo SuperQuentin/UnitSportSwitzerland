@@ -69,7 +69,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>At most this far off square to the door, radians: heading at it, not driving past.</summary>
     private const float VehicleOpenAngle = 0.6f;
     /// <summary>A client builds the interior behind an open door within this distance, to show it through the doorway.</summary>
-    private const float BuildRange = 45f;
+    internal const float BuildRange = 45f;
     /// <summary>A door with nobody this close to either side of it...</summary>
     private const float QuietRadius = 6f;
     /// <summary>...for this long shuts by itself: a minute, or the server's <c>--doorquiet s</c> (a check that parks behind a door, #1007).</summary>
@@ -260,6 +260,14 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>A door's link once its interior is built here, else null.</summary>
     public DoorLink? BuiltLink(string door) =>
         _links.TryGetValue(door, out var link) && _built.ContainsKey(link.Plan) ? link : null;
+
+    /// <summary>How far a door has come on its way to an interior, for a tool that waited for one in vain.</summary>
+    public string DoorState(string door) =>
+        !_doors.TryGetValue(door, out var plan) ? "not open: no plan came for it"
+        : !_cache.ContainsKey(plan) ? $"open, plan {plan} not here"
+        : _failed.Contains(plan) ? $"open, building {plan} failed"
+        : !_built.ContainsKey(plan) ? $"open, {plan} not built (only within {BuildRange:F0} m of the camera)"
+        : _links.ContainsKey(door) ? "open and built" : $"open, {plan} built but not linked";
 
     /// <summary>
     /// The free camera stands in <paramref name="plan"/>'s rooms, or back outside (null): the
@@ -1585,7 +1593,7 @@ public partial class InteriorNode : Node3D
             // only its shut face
             bool pair = DoorLeaf.OnFacade(e.Hang);
             var leaf = pair ? DoorLeaf.CreateShutter(e.Door, doorway, width, top, e.Hang, kind, material)
-                : DoorLeaf.Create(e.Door, doorway, width, top, kind, material);
+                : DoorLeaf.Create(e.Door, doorway, width, top, kind, material, e.Glazed);
             node.AddChild(leaf);
             leaf.SetSwing(0);
             (pair ? node._shutters : node._leaves)[e.Door] = leaf;

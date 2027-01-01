@@ -62,4 +62,19 @@ public class FacadeRunsTests
         Assert.Empty(FacadeRuns.Of([]));
         Assert.Empty(FacadeRuns.Of([Cut(0, 0.6f), Cut(3, 3.1f)]));
     }
+
+    [Fact]
+    public void An_entrance_takes_the_nearest_wall_its_door_fits_in()
+    {
+        // a wall along x at y = 0 and one 3 m behind it; a run's place along it is (-Normal.Y, Normal.X)
+        FacadeRuns.Run front = new(new Vector2(0, -1), 0f, 0f, 10f), back = new(new Vector2(0, 1), 3f, -10f, 0f), stub = new(new Vector2(0, -1), -0.5f, 0f, 1.5f);
+        Assert.Equal((0, 4f), FacadeRuns.WallOf([front, back], new Vector2(4f, 1f), 1f));
+        Assert.Equal((1, -4f), FacadeRuns.WallOf([front, back], new Vector2(4f, 2f), 1f));
+        // past the corner: moved in until the door fits, and no wall more than a metre past its end or 4 m away
+        Assert.Equal((0, 0.85f), FacadeRuns.WallOf([front], new Vector2(-0.9f, 0f), 1f));
+        Assert.Null(FacadeRuns.WallOf([front], new Vector2(-1.1f, 0f), 1f));
+        Assert.Null(FacadeRuns.WallOf([front], new Vector2(4f, -4f), 1f));
+        // a wall too short for the door is passed over, though it is nearer
+        Assert.Equal((0, 0.85f), FacadeRuns.WallOf([front, stub], new Vector2(0.5f, 0.5f), 1f));
+    }
 }

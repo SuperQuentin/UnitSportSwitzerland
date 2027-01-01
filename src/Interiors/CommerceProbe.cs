@@ -120,14 +120,14 @@ public partial class CommerceProbe : Node
     private void GroundPlans()
     {
         InteriorGenerator.FrontOverride = null;
-        var seen = new Dictionary<GroundPlan, int>();
+        var seen = new Dictionary<GroundStyle, int>();
         int fits = 0, kept = 0;
-        var fitting = new Dictionary<GroundPlan, int>();
-        var drawn = new HashSet<GroundPlan>();
+        var fitting = new Dictionary<GroundStyle, int>();
+        var drawn = new HashSet<GroundStyle>();
         var locks = new Dictionary<DoorLock, int>();
         int businesses = 0, keptKey = 0, hidden = 0;
         var reasons = new Dictionary<string, int>();
-        var large = new Dictionary<GroundPlan, (float Low, int Rooms)>();
+        var large = new Dictionary<GroundStyle, (float Low, int Rooms)>();
         foreach (var (w, d) in ShopSizes.Concat(BankSizes))
             foreach (float high in new[] { 4f, 10f })
             {
@@ -143,7 +143,7 @@ public partial class CommerceProbe : Node
                     // too small for more than one room
                     if (l.Floors[l.Below].Rooms.Count < 2) continue;
                     seen[l.GroundPlan] = seen.GetValueOrDefault(l.GroundPlan) + 1;
-                    if (l.OpenFits) { fitting[l.GroundPlan] = fitting.GetValueOrDefault(l.GroundPlan) + 1; fits++; if (l.GroundPlan == GroundPlan.Corridor) kept++; }
+                    if (l.OpenFits) { fitting[l.GroundPlan] = fitting.GetValueOrDefault(l.GroundPlan) + 1; fits++; if (l.GroundPlan == GroundStyle.Corridor) kept++; }
                     if (drawn.Add(l.GroundPlan)) WritePlan(l);
                     string what = $"{l.GroundPlan} {(l.IsBank ? "bank" : "shop")} {w}x{d}x{high} #{i}";
                     var problems = InteriorValidator.Validate(l);
@@ -162,7 +162,7 @@ public partial class CommerceProbe : Node
                         Check(InteriorGenerator.LockClear(l, door, InteriorGenerator.LockSide(l, door)),
                             $"{what}: bare wall beside the staff door of room {door.Room} for its {door.Lock} lock");
                     // a large open bank hall is where the floor was emptiest
-                    if (l.IsBank && (w, d) == (16f, 18f) && l.GroundPlan is GroundPlan.OpenFront or GroundPlan.CornerOffice)
+                    if (l.IsBank && (w, d) == (16f, 18f) && l.GroundPlan is GroundStyle.OpenFront or GroundStyle.CornerOffice)
                     {
                         var hall = l.Floors[l.Below].Rooms.First(r => r.Type == RoomType.BankHall);
                         float share = l.Furniture.Where(p => p.Floor == l.Below && p.Lift < 0.3f && p.H > 0.05f && hall.Holds(p.X, p.Z)
@@ -170,13 +170,13 @@ public partial class CommerceProbe : Node
                         var (low, n) = large.GetValueOrDefault(l.GroundPlan, (1f, 0));
                         large[l.GroundPlan] = (Math.Min(low, share), n + 1);
                     }
-                    if (l.GroundPlan == GroundPlan.Corridor)
+                    if (l.GroundPlan == GroundStyle.Corridor)
                     {
                         string why = l.CorridorWhy ?? "no plan without it tried (flats, too few floors' depth)";
                         reasons[why] = reasons.GetValueOrDefault(why) + 1;
                         continue;
                     }
-                    if (l.GroundPlan == GroundPlan.SideOffice) { SidePlan(l, what); continue; }
+                    if (l.GroundPlan == GroundStyle.SideOffice) { SidePlan(l, what); continue; }
                     var rooms = l.Floors[l.Below].Rooms;
                     var front = rooms.Single(r => r.Type is RoomType.Shop or RoomType.BankHall);
                     int at = rooms.IndexOf(front);
@@ -186,14 +186,14 @@ public partial class CommerceProbe : Node
                               && r.Openings.Any(o => o.Kind is OpeningKind.Door or OpeningKind.Arch && o.Other == at), $"{what}: the {r.Type} has one way in, off the front");
                 }
             }
-        string Shares(Dictionary<GroundPlan, int> of) => string.Join(", ", of.OrderBy(s => s.Key).Select(s => FormattableString.Invariant($"{s.Key} {s.Value} ({100f * s.Value / of.Values.Sum():F0} %)")));
+        string Shares(Dictionary<GroundStyle, int> of) => string.Join(", ", of.OrderBy(s => s.Key).Select(s => FormattableString.Invariant($"{s.Key} {s.Value} ({100f * s.Value / of.Values.Sum():F0} %)")));
         GD.Print($"[commerce] info plan shares, deep enough: {Shares(fitting)}");
         GD.Print($"[commerce] info plan shares, all: {Shares(seen)}");
         GD.Print($"[commerce] info staff doors: {string.Join(", ", locks.Select(s => $"{s.Key} {s.Value}"))}; a place for the key or card in {keptKey} of {businesses} businesses, the item really in it in {hidden}");
         Said(locks.GetValueOrDefault(DoorLock.Card) > 0 && locks.GetValueOrDefault(DoorLock.Key) > 0 && keptKey * 10 >= businesses * 8,
             $"staff doors: both kinds of lock, and a piece for the key or card in most businesses ({keptKey} of {businesses})");
         GD.Print($"[commerce] info why the corridor: {string.Join(", ", reasons.OrderByDescending(r => r.Value).Select(r => $"{r.Key} {r.Value}"))}");
-        int corridor = seen.GetValueOrDefault(GroundPlan.Corridor), all = seen.Values.Sum();
+        int corridor = seen.GetValueOrDefault(GroundStyle.Corridor), all = seen.Values.Sum();
         Said(fits > 0 && kept * 3 < fits && corridor * 3 < all && seen.Count == 5,
             $"ground plans: corridor in {corridor} of all {all} and in {kept} of the {fits} that could do without (both under a third); {string.Join(", ", seen.Select(s => $"{s.Key} {s.Value}"))}");
         Said(_vaults > 0 && _openVaults == 0, $"ground-floor vaults: {_vaults}, without a locked door {_openVaults}");
@@ -223,7 +223,7 @@ public partial class CommerceProbe : Node
         };
         var plans = Enumerable.Range(0, 12).Select(i => InteriorGenerator.Generate(tile, i, null, null))
             .Where(l => l is { Type: BuildingType.None or BuildingType.Bank }).ToList();
-        int side = plans.Count(l => l!.GroundPlan == GroundPlan.SideOffice), dice = plans.Count(l => l!.CorridorWhy == "the dice");
+        int side = plans.Count(l => l!.GroundPlan == GroundStyle.SideOffice), dice = plans.Count(l => l!.CorridorWhy == "the dice");
         Said(side > 0 && side + dice == plans.Count, $"8 x 5 m: a side office in {side} of {plans.Count}, the corridor by the dice in {dice}");
     }
 

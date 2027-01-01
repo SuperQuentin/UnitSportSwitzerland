@@ -51,7 +51,7 @@ public static partial class InteriorGenerator
                 // a building too small for a vault room keeps a safe in the agency
                 else Agency(s, l, safe: !l.Floors[f].Rooms.Any(x => x.Type == RoomType.Vault));
                 // no lobby by the street door: the machines stand in the hall
-                if (l.GroundPlan != GroundPlan.Corridor && !l.Furniture.Any(p => p.Type == FurnitureType.CashMachine))
+                if (l.GroundPlan != GroundStyle.Corridor && !l.Furniture.Any(p => p.Type == FurnitureType.CashMachine))
                 {
                     // grouped by the way in: its wall, else the near end of a side wall
                     int want = l.BankStyle == BankStyle.CounterHall ? 3 : l.BankStyle == BankStyle.Advice ? 2 : 1;

@@ -2161,6 +2161,27 @@ public sealed class RoadSignal
     public List<SignalOverhead> Overheads { get; } = new();
     /// <summary>Its approaches' gantries with lane signs (#1110, section <c>GNTY</c>).</summary>
     public List<SignGantry> Gantries { get; } = new();
+
+    /// <summary>
+    /// Whether arm <paramref name="arm"/>'s drivers have a car head facing them (#3395): a main or second pole of the arm whose car
+    /// heads face out along it, within 60 degrees of the arm's heading; an overhead of the arm with heads; or a lit gantry of it.
+    /// The arm's heading, not the bearing from the centre to its stop line: in a merged core the centre stands off the arm, and
+    /// a line a few metres from the centre gives no bearing worth the name (#3262's count took ten turned poles from them).
+    /// </summary>
+    public bool HasCarHead(int arm)
+    {
+        if (Overheads.Any(o => o.Arm == arm && o.Heads.Count > 0) || Gantries.Any(g => g.Arm == arm && g.Lit)) return true;
+        if (arm < 0 || arm >= Plan.Arms.Count) return false;
+        // (out along the arm, east and north; a car head faces (-sin h, cos h), as RoadGen writes CarHeading)
+        double h = Plan.Arms[arm].Heading;
+        float east = (float)Math.Cos(h), north = (float)Math.Sin(h);
+        foreach (var p in Poles)
+            if (p.Arm == arm && (p.Flags & (SignalPoleFlags.Main | SignalPoleFlags.Second)) != 0
+                && -MathF.Sin(p.CarHeading) * east + MathF.Cos(p.CarHeading) * north > 0.5f)
+                return true;
+        return false;
+    }
+
     /// <summary>Its movements as its timing took them, each once (#979, section <c>CPAR</c>, for the debug view's trails).</summary>
     public List<RoadConflictLine> ConflictLines { get; } = new();
     /// <summary>The pairs of those lines that set its groups' green starts and ends (#979, <c>CPAR</c>, for the debug view's movers).</summary>

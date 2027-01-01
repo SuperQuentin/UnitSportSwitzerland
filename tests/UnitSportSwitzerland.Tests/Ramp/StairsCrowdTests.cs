@@ -19,7 +19,7 @@ public class StairsCrowdTests(ITestOutputHelper log)
     /// <summary>By the site alone: a bridge, a bus, or on foot, out of a door on the apron's own ground or down the stairs of a gate over it.</summary>
     [Theory]
     [InlineData("LSZH", 1, 35)]
-    [InlineData("LSZH ground", 7, 35)]
+    [InlineData("LSZH ground", 1, 35)]
     [InlineData("LSGG ground", 12, 0)]
     [InlineData("CYXU", 2, 0)]   // (its stands 1 and 2 are too far from their door)
     public void EveryGateHasItsWay(string code, int foot, int bus)

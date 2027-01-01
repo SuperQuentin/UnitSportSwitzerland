@@ -22,7 +22,7 @@ public static partial class InteriorGenerator
             var staff = rooms[i];
             bool stock = staff.Type is RoomType.Storage or RoomType.Vault;
             // an office or a toilet is a staff room only behind a front room without a corridor
-            if (!stock && (staff.Type is not (RoomType.Office or RoomType.WC) || l.GroundPlan == GroundPlan.Corridor)) continue;
+            if (!stock && (staff.Type is not (RoomType.Office or RoomType.WC) || l.GroundPlan == GroundStyle.Corridor)) continue;
             // one way in, or it is not a staff room but a way through: locking it would shut off what lies behind
             if (staff.Openings.Count(o => o.Kind is OpeningKind.Door or OpeningKind.Arch) != 1) continue;
             foreach (var o in staff.Openings)
@@ -31,7 +31,7 @@ public static partial class InteriorGenerator
                 var from = rooms[o.Other];
                 bool shop = from.Type is RoomType.Shop or RoomType.BankHall;
                 // a commercial building's corridor plan: its stockroom or vault off the corridor
-                if (!shop && !(stock && (staff.Type == RoomType.Vault || l.Kind == BuildingKind.Commercial || l.GroundPlan != GroundPlan.Corridor) && from.Type is not (RoomType.Storage or RoomType.Vault))) continue;
+                if (!shop && !(stock && (staff.Type == RoomType.Vault || l.Kind == BuildingKind.Commercial || l.GroundPlan != GroundStyle.Corridor) && from.Type is not (RoomType.Storage or RoomType.Vault))) continue;
 
                 var lockKind = LockFor(l, rooms, shop ? from : null);
                 int at = l.InnerDoors.FindIndex(d => d.Floor == l.Below && Math.Abs(d.Center - o.Center) < 0.01f && (d.Room == i || d.Room == o.Other));

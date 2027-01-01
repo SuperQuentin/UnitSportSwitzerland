@@ -31,6 +31,8 @@ and the SWISSIMAGE drape (`swissimage`); it borrows every shader and model from 
   Launch through PowerShell's `Start-Process` (or a desktop shortcut) to see the real behaviour.
 - **Effects** (`StyleKit.ApplyEffects`, live on a settings change; its options, presets and costs: `realistic-options`), each Off/Low/High:
   - *Shadows*: Low on a 4096 atlas, High on 8192 with blended cascades; the distance and the filter are options of their own (the project's atlas is put back on a style change).
+    Four zones end at 10, 40, 160 m and the reach; with **Detail Low** the sun has two: 40 m and the rest, 250 m at most, never blended (#3475: one zone from 10 to
+    700 m lost an airliner's shadow at 49 m). A check run starts at Detail Low (`GameSettings.TestProfile`): pass `--detail high` for a player's High, `--graphics high` is only the effects.
   - *Contact shading*: SSAO, High adds SSIL.
   - *No SDFGI*: not a setting. In Nyon everything in shade went pitch black, still 12 s after it came on, also with `SdfgiReadSkyLight` on and its
     occlusion off (Dec 25 2026; the cause was not found). A floating-origin shift also re-voxelises every cascade in one frame

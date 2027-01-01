@@ -4,7 +4,7 @@ using UnitSport.Airports.Terminal;
 namespace UnitSport.Airports.Info;
 
 /// <summary>A panel with a name over a door, a stair, a gate or the way out: its lower edge over the floor, the width there is for it.</summary>
-/// <param name="Ref">What it names, as the plan calls it; null for the way out.</param>
+/// <param name="Ref">What it names, as the plan calls it (<see cref="TerminalPlan.NoEntry"/>: nothing, one does not go on there); null for the way out.</param>
 /// <param name="Gate">It is a gate's number.</param>
 public sealed record NameSign(int Level, Vector2 At, Vector2 Faces, float Y, float Room, float Clear, string? Ref, bool Gate);
 
@@ -26,7 +26,7 @@ public static class NameSigns
             var faces = a.Frame.AxisZ;
             bool gate = plan.Gates.Exists(g => g.Ref == a.Ref);
             // an arrow hangs there already
-            if (!gate && ways.Signs.Exists(s => !s.AtBorder && s.Level == a.Level && s.At.DistanceTo(a.At) < (Math.Abs(s.Faces.Dot(faces)) > 0.7f ? 1.6f : 2.2f))) continue;
+            if (!gate && a.Ref != TerminalPlan.NoEntry && ways.Signs.Exists(s => !s.AtBorder && s.Level == a.Level && s.At.DistanceTo(a.At) < (Math.Abs(s.Faces.Dot(faces)) > 0.7f ? 1.6f : 2.2f))) continue;
             // one name for the doors and the stairs side by side
             if (all.Exists(n => n.Level == a.Level && n.Ref == a.Ref && n.Faces.Dot(faces) > 0.7f && n.At.DistanceTo(a.At) < 6)) continue;
             Add(new NameSign(a.Level, a.At, faces, a.Y, Math.Max(a.W, 1.4f) + 0.6f, plan.ClearAt(a.Zone, a.At), a.Ref, gate));
@@ -38,14 +38,14 @@ public static class NameSigns
                     Add(new NameSign(level, at - f * 0.55f, f, 2.7f, 4, plan.ZoneAt(level, at, patches: false) is >= 0 and var zone ? plan.ClearAt(zone, at) : 4, null, false));
         return all;
 
-        // one that would hide a board hangs under the ceiling, or not at all: only a gate's number has to be there
+        // one that would hide a board hangs under the ceiling, or not at all: only a gate's number and a "no entry" have to be there
         void Add(NameSign n)
         {
             if (Hides(ways, n))
             {
                 var up = n with { Y = n.Clear - High };
                 if (up.Y > n.Y && !Hides(ways, up)) n = up;
-                else if (!n.Gate) return;
+                else if (!n.Gate && n.Ref != TerminalPlan.NoEntry) return;
             }
             all.Add(n);
         }

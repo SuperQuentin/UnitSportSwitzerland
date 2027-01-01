@@ -11,7 +11,7 @@ The plan and the prototype's results: `docs/plans/visual-styles.md` (issues #181
   server does not know it, and gameplay must not depend on it (hitboxes, seats and wheels come
   from the canonical dimensions, never from a style's mesh).
 - **`MaterialRole`** names what a material is for: terrain, road, building, tree, tree-far,
-  water, prop, interior, path, precip. `StyleKit.Material(role)` returns a new `ShaderMaterial`
+  water, prop, interior, path, precip, ropeway (lift stations and pylons, `LiftSurface` in CUSTOM0.x), ropeway cable. `StyleKit.Material(role)` returns a new `ShaderMaterial`
   with the style's settings for that role applied (the tree LOD range, the `retro` switch:
   `role-bodies`). The kit keeps a weak list of what it handed out, so a restyle reaches every one.
   **Never `GD.Load<Shader>("res://shaders/ps1_*")` in game code**: add a role instead. Screen

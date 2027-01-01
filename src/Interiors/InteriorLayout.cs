@@ -341,7 +341,7 @@ public sealed class FloorPlan
 }
 
 /// <summary>How a shop's or a bank's ground floor is planned (#3301): stored as a number, never renumber.</summary>
-public enum GroundPlan { Corridor, OpenFront, CornerOffice, Small, SideOffice }
+public enum GroundStyle { Corridor, OpenFront, CornerOffice, Small, SideOffice }
 
 /// <summary>A bank's ground floor (#3301): stored as a number, never renumber.</summary>
 public enum BankStyle { None, CounterHall, Advice, Village }
@@ -600,6 +600,14 @@ public sealed class EntrancePlan
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int Level { get; set; }
+
+    /// <summary>Its leaf is an estate stairwell's glazed one (<see cref="DoorSpot.Entrance"/>, #3145).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Glazed { get; set; }
+
+    /// <summary>The stairwell's letterboxes hang outside beside this door (#3145), so its lobby has none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool BoxesOutside { get; set; }
 }
 
 /// <summary>
@@ -609,11 +617,67 @@ public sealed class EntrancePlan
 /// </summary>
 public sealed class InteriorLayout
 {
-    /// <summary>Bumped whenever the generator changes enough that old plans should be regenerated.</summary>
-    // one number, so whichever of #497/#498 rebases onto the other takes the NEXT one, never a
-    // lower one: a version going backwards regenerates the plans saved under the higher one and
-    // then collides when it is reissued.
-    public const int CurrentVersion = 56; // 56: banks in three layouts and a layout per kind of shop, from the door's front (#3301); 53: castles, IKEA stores and hand-made interiors found on the leaves (#3269); 52: a city block's plan whole to 200 m, shop units along every street wall of it, tall houses and offices holding mapped shops planned as shop units (#3024); 51: a doorway behind every shop's own door, up to 6 m from its door on a set-back or slanted front (#3095); 50: storeys raised to 2.7 m fill 99 % of a flat roof's wall (#3128); 49: a flat's WC and bathroom capped, box rooms and hall niches from what they give up; storeys of 2.7 m on facade and inside (#3128); 48: doors only where the wall behind them stands, some moved or gone (#3070); 47: shop units on a facade's whole runs, their doors slid to where the glass fits, a glazed side door on a corner shop's other street (#2715); 46: shop units on a town street's every 15 m: units through to a back street with a door each side, units whose facade stands out in front of the plan, more shops on side streets (#2573); 45: narrow and door-only shopfronts, units on crooked old-town rows (#2432); 44: town blocks the cadastre files as a shed, garage or works are planned as buildings of unknown use (#2385); 43: storeys keep the whole solid's height on the lifted floor (#2271); 42: the ground floor lifted to the street in front of it, storeys counted from it (#2271); 41: shop units under the flats of a town centre's streets, glazed fronts round shops' main doors, OSM shops (#2261); 40: dining venues and shop units entered by their own street doors, wide shops cut into units, compact toilets where space is short (#1292); 39: rooms follow the building's outline, angled facades included (#1290); 38: public toilets by gender in restaurants, cafés, bars and clubs, sized to the space (#1285); 34: guest rooms split until none is a hall, booth-side portholes, billiard halls of a hall's size (#1250); 33: a cooking venue's kitchen and WC walled off its room, big guest rooms split, varied tables, billiard halls, fuller foyers and arcades (#1250); 32: restaurants, cafés, bars and clubs take ground-floor rooms (#1242); 31: amusement arcades at their real places (#1240); 30: cinemas at their real places (#1238); 29: bowling centres at their real places (#1235); 28: a site office's upper containers through raised doors off its gallery (#827); 27: a building site's interior is its site office and its toilet cabins (#822); 26: open stairwells with a railing, TVs facing the sofa, furniture that leaves a way through (#680); 25: a studio under 5.7 m deep keeps its kitchenette at least 1.2 m (#694); 24: ramp-first garages, a ramp square to the front wall or along the facade beside a single stairwell (#694); 23: a block of flats' underground garage has its ramp down to the car park (#558); 22: a hall's forklift is the size of the real, drivable machine (#630); 21: apartment blocks follow the building's outline, wing by wing (#577); 20: a bedroom, bathroom or WC has one door, wider corridors (#576); 19: a door driven through keeps its full width inside, so a loading bay is not a 1.8 m hole (#531); 18: flats' living rooms and bedrooms on a facade, stairwells with half landings (#571); 17: apartment blocks, a stairwell and elevator per entrance, flats, a shared basement (#557); 16: IKEA stores at their nine real locations, with bins of Blåhajs (#501); 15: every main door kept under its own eave, and the opening inside it the same hole (#509); 14: a doorway per facade door, so big buildings have several (#498); 13: industrial sites — warehouses, works, depots, body shops and dealerships (#497); 12: the church radio by the rat (#370); 11: shops (a counter guaranteed, garages' too) and PAUSA vending machines (#273); 10: the rat's congregation in the front pews; 9: the pastor rat by every altar (#241); 8: room variety, basements with shelters, banks (#213); 7: room/kind-aware furnishing, gun lockers and safes (#165); 2: doors on the wall cross-section, not the triangle extent; 3: Garage kind; 4: big barn doors; 5: barn doors nearly wall-sized; 6: garages driven into
+    /// <summary>
+    /// Bumped whenever the generator changes enough that old plans should be regenerated. Take the next
+    /// number last, when merging main just before the PR goes ready, one above main's, and add one line below.
+    /// Two branches never share a number: a version going backwards regenerates the plans saved under the
+    /// higher one and then collides when it is reissued. The history, oldest first:
+    /// <list type="bullet">
+    /// <item>2: doors on the wall cross-section, not the triangle extent</item>
+    /// <item>3: Garage kind</item>
+    /// <item>4: big barn doors</item>
+    /// <item>5: barn doors nearly wall-sized</item>
+    /// <item>6: garages driven into</item>
+    /// <item>7: room/kind-aware furnishing, gun lockers and safes (#165)</item>
+    /// <item>8: room variety, basements with shelters, banks (#213)</item>
+    /// <item>9: the pastor rat by every altar (#241)</item>
+    /// <item>10: the rat's congregation in the front pews</item>
+    /// <item>11: shops (a counter guaranteed, garages' too) and PAUSA vending machines (#273)</item>
+    /// <item>12: the church radio by the rat (#370)</item>
+    /// <item>13: industrial sites — warehouses, works, depots, body shops and dealerships (#497)</item>
+    /// <item>14: a doorway per facade door, so big buildings have several (#498)</item>
+    /// <item>15: every main door kept under its own eave, and the opening inside it the same hole (#509)</item>
+    /// <item>16: IKEA stores at their nine real locations, with bins of Blåhajs (#501)</item>
+    /// <item>17: apartment blocks, a stairwell and elevator per entrance, flats, a shared basement (#557)</item>
+    /// <item>18: flats' living rooms and bedrooms on a facade, stairwells with half landings (#571)</item>
+    /// <item>19: a door driven through keeps its full width inside, so a loading bay is not a 1.8 m hole (#531)</item>
+    /// <item>20: a bedroom, bathroom or WC has one door, wider corridors (#576)</item>
+    /// <item>21: apartment blocks follow the building's outline, wing by wing (#577)</item>
+    /// <item>22: a hall's forklift is the size of the real, drivable machine (#630)</item>
+    /// <item>23: a block of flats' underground garage has its ramp down to the car park (#558)</item>
+    /// <item>24: ramp-first garages, a ramp square to the front wall or along the facade beside a single stairwell (#694)</item>
+    /// <item>25: a studio under 5.7 m deep keeps its kitchenette at least 1.2 m (#694)</item>
+    /// <item>26: open stairwells with a railing, TVs facing the sofa, furniture that leaves a way through (#680)</item>
+    /// <item>27: a building site's interior is its site office and its toilet cabins (#822)</item>
+    /// <item>28: a site office's upper containers through raised doors off its gallery (#827)</item>
+    /// <item>29: bowling centres at their real places (#1235)</item>
+    /// <item>30: cinemas at their real places (#1238)</item>
+    /// <item>31: amusement arcades at their real places (#1240)</item>
+    /// <item>32: restaurants, cafés, bars and clubs take ground-floor rooms (#1242)</item>
+    /// <item>33: a cooking venue's kitchen and WC walled off its room, big guest rooms split, varied tables, billiard halls, fuller foyers and arcades (#1250)</item>
+    /// <item>34: guest rooms split until none is a hall, booth-side portholes, billiard halls of a hall's size (#1250)</item>
+    /// <item>38: public toilets by gender in restaurants, cafés, bars and clubs, sized to the space (#1285)</item>
+    /// <item>39: rooms follow the building's outline, angled facades included (#1290)</item>
+    /// <item>40: dining venues and shop units entered by their own street doors, wide shops cut into units, compact toilets where space is short (#1292)</item>
+    /// <item>41: shop units under the flats of a town centre's streets, glazed fronts round shops' main doors, OSM shops (#2261)</item>
+    /// <item>42: the ground floor lifted to the street in front of it, storeys counted from it (#2271)</item>
+    /// <item>43: storeys keep the whole solid's height on the lifted floor (#2271)</item>
+    /// <item>44: town blocks the cadastre files as a shed, garage or works are planned as buildings of unknown use (#2385)</item>
+    /// <item>45: narrow and door-only shopfronts, units on crooked old-town rows (#2432)</item>
+    /// <item>46: shop units on a town street's every 15 m: units through to a back street with a door each side, units whose facade stands out in front of the plan, more shops on side streets (#2573)</item>
+    /// <item>47: shop units on a facade's whole runs, their doors slid to where the glass fits, a glazed side door on a corner shop's other street (#2715)</item>
+    /// <item>48: doors only where the wall behind them stands, some moved or gone (#3070)</item>
+    /// <item>49: a flat's WC and bathroom capped, box rooms and hall niches from what they give up; storeys of 2.7 m on facade and inside (#3128)</item>
+    /// <item>50: storeys raised to 2.7 m fill 99 % of a flat roof's wall (#3128)</item>
+    /// <item>51: a doorway behind every shop's own door, up to 6 m from its door on a set-back or slanted front (#3095)</item>
+    /// <item>52: a city block's plan whole to 200 m, shop units along every street wall of it, tall houses and offices holding mapped shops planned as shop units (#3024)</item>
+    /// <item>53: castles, IKEA stores and hand-made interiors found on the leaves (#3269)</item>
+    /// <item>54: a stairwell behind each register entrance of an estate block, glazed doors, letterboxes outside (#3145)</item>
+    /// <item>55: Swiss venues matched on the leaves: their dining rooms, halls and own street doors (#3236)</item>
+    /// <item>56: banks in three layouts and a layout per kind of shop, from the door's front (#3301)</item>
+    /// </list>
+    /// </summary>
+    public const int CurrentVersion = 56;
 
     public int Version { get; set; } = CurrentVersion;
     public string Key { get; set; } = "";
@@ -695,7 +759,9 @@ public sealed class InteriorLayout
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Facts { get; set; }
 
-    public static string FactsOf(Building b) => $"{b.Kind}|{b.Floors}";
+    /// <summary>An estate block's register entrances count too (#3145, <see cref="EstateRule.EntrancePrint"/>): its doors stand at them, and
+    /// a plan made before the tile had addresses, or before one moved, would have others behind the same names.</summary>
+    public static string FactsOf(Building b) => EstateRule.EntrancePrint(b) is { Length: > 0 } doors ? $"{b.Kind}|{b.Floors}|{doors}" : $"{b.Kind}|{b.Floors}";
 
     /// <summary>Whether a plan read back from the store is still this building's.</summary>
     public bool StillOf(Building b, string group) => Facts == FactsOf(b) && Matches(b, group);
@@ -735,7 +801,7 @@ public sealed class InteriorLayout
 
     /// <summary>How a shop's or a bank's own ground floor is laid out (#3301), Corridor everywhere else. Left out of the JSON then.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    public GroundPlan GroundPlan { get; set; }
+    public GroundStyle GroundPlan { get; set; }
 
     /// <summary>Whether the footprint could take a plan without the corridor (#3301), for <c>--commercecheck</c>; not stored.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

@@ -13,7 +13,7 @@ public static partial class InteriorGenerator
     /// The ground plan without the corridor: where the front room ends, which plan it is, and for a side office which
     /// side of the core is open to it.
     /// </summary>
-    private sealed record OpenPlan(float Split, GroundPlan Plan, bool OpenRight = false);
+    private sealed record OpenPlan(float Split, GroundStyle Plan, bool OpenRight = false);
 
     /// <summary>A side office's wall between the hall and the shop must open at least this wide, m.</summary>
     private const float SideArch = 1.5f;
@@ -37,8 +37,8 @@ public static partial class InteriorGenerator
         // other street door that would arrive at the back
         if (split + hd >= 3.5f && hd - split >= 2.2f && l.Width >= 3.5f && (!stair || left || right)
             && !extra.Any(d => d.Unit || d.V > split - 1.2f))
-            plan = new OpenPlan(split, !stair ? GroundPlan.Small
-                : !(left && right) || Core.Fnv.Unit(l.Key + "|backcorner") < 0.45 ? GroundPlan.CornerOffice : GroundPlan.OpenFront);
+            plan = new OpenPlan(split, !stair ? GroundStyle.Small
+                : !(left && right) || Core.Fnv.Unit(l.Key + "|backcorner") < 0.45 ? GroundStyle.CornerOffice : GroundStyle.OpenFront);
         else if (!left || !right)
             l.CorridorWhy = "no room on both sides of the core";
         else
@@ -51,7 +51,7 @@ public static partial class InteriorGenerator
             foreach (bool openRight in new[] { wider, !wider })
                 if ((openRight ? rightOk : leftOk) && !extra.Any(d => d.Unit || (openRight ? d.U < c0 : d.U > c1)))
                 {
-                    plan = new OpenPlan(-hd, GroundPlan.SideOffice, openRight);
+                    plan = new OpenPlan(-hd, GroundStyle.SideOffice, openRight);
                     break;
                 }
             if (plan == null) l.CorridorWhy = !leftOk && !rightOk ? "no wall to open 1.5 m wide" : "a second street door on the staff side";
@@ -135,7 +135,7 @@ public static partial class InteriorGenerator
         for (int i = 0; i < backs.Count; i++)
         {
             var (x0, x1) = backs[i];
-            bool open = plan.Plan == GroundPlan.CornerOffice && i == 1;
+            bool open = plan.Plan == GroundStyle.CornerOffice && i == 1;
             var type = bank ? i == 0 ? RoomType.Vault : RoomType.Office
                 : i == 0 ? RoomType.Storage : open ? RoomType.Lobby : x1 - x0 < 2.6f ? RoomType.WC : RoomType.Office;
             rooms.Add(new RoomPlan { X0 = x0, Z0 = z, X1 = x1, Z1 = hd, Type = type, Unit = front.Unit });

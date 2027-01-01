@@ -135,6 +135,8 @@ public sealed class LightDesk
     public float Master { get; set; } = 1f;
     private float? _bpm;
     private double _bpmAt;
+    /// <summary>The tempo the operator set, null while the song's runs (the desk's Timing page).</summary>
+    public float? TappedBpm => _bpm;
     private float _beatAt;
 
     /// <summary>A new tempo from a moment of the show on: the beat goes on from where it was then.</summary>
