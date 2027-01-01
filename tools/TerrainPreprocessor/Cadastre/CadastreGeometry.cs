@@ -19,7 +19,7 @@ public static class CadastreGeometry
     private ref struct Wkb
     {
         public ReadOnlySpan<byte> Data;
-        public int At, Points;
+        public int At, Points, Stroked;
 
         private ReadOnlySpan<byte> Take(int n)
         {
@@ -113,6 +113,8 @@ public static class CadastreGeometry
                 {
                     var ring = type == 3 ? wkb.PointList(little, dims) : ReadCurve(ref wkb, true);
                     if (ring.Length < 4) throw new InvalidDataException("ring with fewer than 4 points");
+                    // arcs add points the file does not hold, so the chords are capped too
+                    if ((wkb.Stroked += ring.Length) > MaxPoints) throw new InvalidDataException("too many points");
                     rings.Add(ring);
                 }
                 into.Add(rings.ToArray());
