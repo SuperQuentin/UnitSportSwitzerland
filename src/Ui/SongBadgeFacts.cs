@@ -24,7 +24,7 @@ public readonly record struct SongBadgeFacts(int? Lyrics, bool Outdated, bool Da
         return new(lyrics, outdated, dance, lips, string.Join(" · ", words));
     }
 
-    // as the desk's Tracking tab: a track runs from the song's start and may end before it
+    // as the desk's Singer's moves page: a track runs from the song's start and may end before it
     private static string Share(string part, float seen, float track, float song)
     {
         float share = seen * (song > track ? track / song : 1f);

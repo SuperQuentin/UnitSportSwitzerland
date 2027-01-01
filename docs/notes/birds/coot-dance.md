@@ -40,7 +40,7 @@
   or with the setting off (Gameplay, "Zoom on scenes").
 - **Bolder while dancing**: flush at 5 m (16 m swimming). A flush or a kill of one dancer flushes the whole raft
   (`BreakDance`).
-- **Wire** (protocol 140): the snapshot's state byte bit 0x40 says dancing; such a bird's position, yaw and
+- **Wire** (protocol 141): the snapshot's state byte bit 0x40 says dancing; such a bird's position, yaw and
   velocity are the ring's centre, its base yaw and (start mod 1024 s, radius, index*256+count), sent every 2nd
   tick. Peers pose from `ClockSync.SimNow`, so all see one phase, a late arrival included.
 - **Tune** (`CootTune`, original 8 s chip loop, in the sound player by itself): one positional player, at the

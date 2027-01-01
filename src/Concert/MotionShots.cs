@@ -10,7 +10,7 @@ namespace UnitSport.Concert;
 
 /// <summary>
 /// <c>--motionshots 20,42.5</c>, windowed: a real tracked performance on a show's lead, photographed at these seconds of the song into
-/// <c>test_output/concert/motion/</c>, then the desk's Tracking tab. The song is a fixture CD (<c>--cdfixture song.ogg --motionfixture
+/// <c>test_output/concert/motion/</c>, then the desk's Singer's moves. The song is a fixture CD (<c>--cdfixture song.ogg --motionfixture
 /// song.motion</c>) and every part is switched on as the desk does. <c>--concert 5</c> has a singer in front (<c>concert/tracked-performance</c>).
 /// <c>--motionfilm 36-56,162-182</c> films those parts instead, with the engine's <c>--fixed-fps 30</c> before the <c>--</c>: a picture for each
 /// 1/30 s of the song however slow the machine (<c>film/full_#.jpg</c>, <c>face_#.jpg</c>, # = seconds x 30), for a sound laid under them.

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System;
 using System.Threading.Tasks;
@@ -8,18 +9,18 @@ using UnitSport.Audio.Cd.Motion;
 using UnitSport.Core;
 using UnitSport.Player;
 using UnitSport.Ui;
+using UnitSport.Vehicles;
 
 namespace UnitSport.Items;
 
 /// <summary>
-/// <c>--radiopanelcheck</c> (#375, #392), offline, <c>--world fixture</c>: a radio in the hand, Use
-/// (a left click) opens its panel on the player view (no CD row shown, the screen's middle free), a
-/// second click there closes it, then the mouse wheel goes through the hotbar; then again, closed
-/// with Esc. Nothing was chosen, so nothing may play: the second click used to land on the CD row
-/// under the centred cursor and start it (the chess type beat, first in the list). Last, the
-/// library: its button shows the rows, a row plays, the song badges on made-up rows (#3126), Play / Stop stops, the
-/// button goes back.
-/// Read the <c>[radiopanel]</c> lines.
+/// <c>--radiopanelcheck</c> (#375, #392, #3126), offline, <c>--world fixture</c>: a radio in the hand, Use
+/// taps it on and off and, held, opens its panel: the list is there, the focus is on Play / Stop, the
+/// screen's middle is free, a click there (where the freed cursor comes back) or Esc closes it and nothing
+/// plays. Then the panel's work: a row plays, the scrubber, the four "At the end" buttons, the filters,
+/// the search, Mix (off with its reason, open), the add form, badges with and without a bin, a car's
+/// stations, a passenger's and a church's panel (previewed: none can be had offline). Windowed, pictures
+/// of each go to <c>test_output/</c>. Read the <c>[radiopanel]</c> lines.
 /// </summary>
 public partial class RadioPanelProbe : Node
 {
@@ -89,11 +90,12 @@ public partial class RadioPanelProbe : Node
         {
             await HoldUse();
             Check(RadioUi.Instance?.IsOpen == true, "holding Use opens the radio's panel");
-            Check(Visible(RadioUi.LibraryLabel) && !RowsShown(), "on the player view: the library button, no CD row");
+            Check(RowsShown(), "the list is there on open");
             await Wait(0.2);
-            var cursor = MouseCapture.Mode == Input.MouseModeEnum.Visible && DisplayServer.GetName() != "headless"
-                ? GetViewport().GetMousePosition() : GetViewport().GetVisibleRect().Size / 2f;
-            Check(PanelRect() is { } r && !r.HasPoint(cursor), $"the cursor is not on the player ({cursor} vs {PanelRect()})");
+            Check(Focused() == "play_stop", $"the focus is on Play / Stop ({Focused()})");
+            // where the freed cursor comes back: not the desktop's real pointer, which anyone may be moving
+            var cursor = GetViewport().GetVisibleRect().Size / 2f;
+            Check(PanelRect() is { } r && !r.HasPoint(cursor), $"the screen's middle is free ({cursor} vs {PanelRect()})");
             State("open");
             if (esc)
             {
@@ -119,31 +121,30 @@ public partial class RadioPanelProbe : Node
             await Wait(0.5);
         }
 
-        await Library(inv);
+        await Panel(inv);
         await LastSong(inv);
+        await Elsewhere(me, inv);
 
         Log(_failed == 0 ? "RESULT: ok" : $"RESULT: FAIL {_failed}");
         GetTree().Quit(_failed == 0 ? 0 : 1);
     }
 
-    /// <summary>The library (#392): its button shows the rows, a row plays, Stop stops, the button goes back.</summary>
-    private async Task Library(Inventory inv)
+    /// <summary>The panel on the radio in the hand (#3126): what its controls do.</summary>
+    private async Task Panel(Inventory inv)
     {
         await HoldUse();
         await Wait(0.3);
-        Shot("radiopanel_player.png");
-        Check(Press(RadioUi.LibraryLabel) && RowsShown(), "the library button shows the CDs");
-        await Wait(0.3);
-        var row = Buttons().FirstOrDefault(b => b.IsVisibleInTree() && b.TooltipText.StartsWith("Play\n"));
-        Check(row != null, "a CD row to play");
+        var row = Rows().FirstOrDefault();
+        Check(row != null, "a song row to play");
         row?.EmitSignal(BaseButton.SignalName.Pressed);
         await Wait(0.5);
         Check(!Silent(inv), $"pressing \"{row?.Text}\" plays it");
-        Check(RadioUi.Instance?.IsOpen == true && RowsShown(), "and the library stays open");
+        Check(RadioUi.Instance?.IsOpen == true && RowsShown(), "and the panel stays open with its list");
+        Check(Inside(), "the panel stays inside the window");
+        await Sizes();
+
         // #734: the scrubber moves the song, for everyone: a new start on the clock
-        if (RadioUi.Instance?.FindChildren("*", nameof(HSlider), true, false).OfType<HSlider>()
-                .FirstOrDefault(sl => sl.TooltipText.StartsWith("Drag to move")) is { } scrub
-            && RadioPlay.Decode(inv[0].Data) is { Length: > 4f } before)
+        if (Find<HSlider>("seek") is { } scrub && RadioPlay.Decode(inv[0].Data) is { Length: > 4f } before)
         {
             scrub.Value = 0.5;
             await Wait(0.2);
@@ -152,15 +153,190 @@ public partial class RadioPanelProbe : Node
             Check(after != null && Math.Abs(at - before.Length * 0.5) < 1.0, $"the scrubber moves the song to the middle ({at:F1} s of {before.Length:F1})");
         }
         else Log("no scrubber or a CD too short: the scrub case is skipped");
-        Shot("radiopanel_library.png");
+
+        foreach (var mode in new[] { RadioMode.Repeat, RadioMode.All, RadioMode.Shuffle, RadioMode.Once })
+        {
+            Press(RadioUi.ModeButton(mode));
+            await Wait(0.2);
+            var set = RadioPlay.Decode(inv[0].Data)?.Mode;
+            var pressed = Enum.GetValues<RadioMode>().Where(m => Find<Button>(RadioUi.ModeButton(m)) is { ButtonPressed: true }).ToArray();
+            Check(set == mode && pressed.Length == 1 && pressed[0] == mode, $"\"At the end\": {mode} (radio {set}, pressed {string.Join(",", pressed)})");
+        }
+
+        // the D-pad's way from Play / Stop down to the list and back
+        Find<Button>("play_stop")!.GrabFocus();
+        var path = new List<string>();
+        for (int i = 0; i < 8 && !Focused().StartsWith("cd_"); i++) { await Act("ui_down"); path.Add(Focused()); }
+        Check(Focused().StartsWith("cd_"), $"down from Play / Stop reaches the list ({string.Join(" > ", path)})");
+
+        await Filters();
+        await Search();
         await Badges();
-        Check(Press("■  Stop"), "Stop");
+
+        Press("play_stop");
         await Wait(0.5);
         Check(Silent(inv), "Stop silences it");
-        Check(Press(RadioUi.PlayerLabel) && !RowsShown(), "back to the player");
+        var mix = Find<Button>("mix")!;
+        Check(mix.Disabled && mix.TooltipText == "Nothing is playing", $"Mix is off and says why: \"{mix.TooltipText}\"");
+
+        // the add form: the link is kept over a close, and Esc closes with it open
+        Press("add_song");
+        await Wait(0.2);
+        var link = Find<LineEdit>("link")!;
+        Check(link.IsVisibleInTree(), "+ Song opens the add form in place");
+        link.Text = "half a li";
+        link.GrabFocus();
+        await Wait(0.2);
         await Key(Godot.Key.Escape);
-        Check(RadioUi.Instance?.IsOpen != true, "Esc closes it");
+        Check(RadioUi.Instance?.IsOpen != true, "Esc closes it from the link box");
+        await HoldUse();
+        Check(Find<LineEdit>("link") is { } kept && kept.IsVisibleInTree() && kept.Text == "half a li", "the half-typed link is still there");
+        if (Find<LineEdit>("link") is { } done) done.Text = "";
+        Press("add_song");
+        await Pad(JoyButton.Y);
+        Check(Focused() == "search", $"pad Y goes to the search ({Focused()})");
+        await Act("ui_cancel");
+        Check(RadioUi.Instance?.IsOpen != true, "B closes it from the search box");
     }
+
+    private async Task Filters()
+    {
+        foreach (var (name, shared, mine) in new[] { ("filter_shared", true, false), ("filter_mine", false, true), ("filter_all", true, true) })
+        {
+            Press(name);
+            await Wait(0.2);
+            var ids = Rows().Select(r => (string)r.Name).ToArray();
+            Check(Find<Button>(name)!.ButtonPressed && ids.All(i => i.StartsWith("cd_-") ? mine : shared), $"{name}: {ids.Length} rows ({string.Join(" ", ids.Take(4))})");
+        }
+    }
+
+    private async Task Search()
+    {
+        await Key(Godot.Key.Slash);
+        Check(Focused() == "search", $"/ goes to the search ({Focused()})");
+        var search = Find<LineEdit>("search")!;
+        search.Text = "no such song";
+        search.EmitSignal(LineEdit.SignalName.TextChanged, search.Text);
+        await Wait(0.2);
+        Check(!RowsShown() && RadioUi.Instance!.FindChildren("*", nameof(Label), true, false).OfType<Label>().Any(l => l.Text.StartsWith("Nothing matches")),
+            "a search with no match says so");
+        search.Text = "";
+        search.EmitSignal(LineEdit.SignalName.TextChanged, "");
+        await Wait(0.2);
+        Check(RowsShown(), "cleared, the list is back");
+        search.ReleaseFocus();
+    }
+
+    /// <summary>A car's driver with a station, a passenger, a church, silent and mixing; pictures of each.</summary>
+    private async Task Elsewhere(FootPlayer me, Inventory inv)
+    {
+        var ui = RadioUi.Instance!;
+        // the hand: playing, adding, silent, mixing
+        inv.Put(0, new ItemStack(ItemId.Radio, 1));
+        inv.Select(0);
+        await Wait(0.3);
+        await HoldUse();
+        if (Find<LineEdit>("link") is { } link) link.Text = "";
+        Shot("radiopanel_silent.png");
+        Rows().FirstOrDefault()?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(1.0);
+        Shot("radiopanel_hand.png");
+        Press("add_song");
+        await Wait(0.4);
+        Shot("radiopanel_adding.png");
+        Press("add_song");
+        ui.Preview(stems: true);
+        await Wait(0.3);
+        Press("mix");
+        Find<Button>("mix")!.ButtonPressed = true;
+        await Wait(0.4);
+        Check(Find<HSlider>("voice") is { } v && v.IsVisibleInTree(), "Mix opens Voice and Band");
+        Shot("radiopanel_mix.png");
+        ui.Preview();
+        Press("play_stop");
+        ui.Close();
+
+        // on the ground
+        var radios = RadioManager.Instance!;
+        var forward = (-me.GlobalTransform.Basis.Z with { Y = 0 }).Normalized();
+        var spot = me.GlobalPosition + Vector3.Up * 1.2f + forward * 1.2f;
+        radios.Throw(new RadioState("", 0, radios.Origin.ToGlobal(spot), radios.Origin.Frame.GridYawOf(spot, me.Rotation.Y), Vector3.Zero));
+        await Wait(2.5);
+        if (radios.Nearest(me.GlobalPosition, RadioManager.Reach + 2) is { } radio)
+        {
+            ui.Open(radio);
+            await Wait(0.3);
+            Check(Find<Button>("pick_up") is { } pick && pick.IsVisibleInTree(), "a radio in the world can be picked up");
+            Rows().FirstOrDefault()?.EmitSignal(BaseButton.SignalName.Pressed);
+            await Wait(1.0);
+            Shot("radiopanel_ground.png");
+            await Sized(new Vector2I(800, 600), "radiopanel_ground_800x600.png");
+            await Sized(new Vector2I(1920, 1080), "radiopanel_ground_1920x1080.png");
+            Press("play_stop");
+            ui.Close();
+        }
+        else Check(false, "the thrown radio");
+
+        ui.Preview(church: "preview");
+        await Wait(0.5);
+        Check(ui.IsOpen && Find<HSlider>("volume") is { Visible: false } && Find<Button>("mix") is { Visible: false }, "the church's volume is fixed: no fader, no Mix");
+        Shot("radiopanel_church.png");
+        ui.Preview();
+        ui.Close();
+
+        Check(me.SetRide(CarCatalog.All[0].Kind), "into a car");
+        await Wait(1.5);
+        ui.OpenCar();
+        await Wait(0.3);
+        Press("station_8");
+        await Wait(0.8);
+        Check(me.CarRadio == 8, "a station row tunes it");
+        Check(Find<HSlider>("seek") is { } s && !s.IsVisibleInTree() && Find<Button>(RadioUi.ModeButton(RadioMode.Once)) is { } m && !m.IsVisibleInTree()
+            && Find<Button>("mix") is { Disabled: true }, "a station: no seek, no \"At the end\", Mix off");
+        Press("filter_stations");
+        await Wait(0.3);
+        Check(Rows().All(r => ((string)r.Name).StartsWith("station_")) && RowsShown(), "Stations shows the stations");
+        Shot("radiopanel_driver.png");
+        Press("filter_all");
+        await Wait(0.3);
+        Rows().FirstOrDefault()?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Wait(0.5);
+        ui.Close();
+        ui.Preview(passenger: true);
+        ui.OpenCar();
+        await Wait(0.6);
+        Check(new[] { "prev", "play_stop", "next", "mix", RadioUi.ModeButton(RadioMode.All) }.All(n => Find<Button>(n) is { Disabled: true })
+            && Find<HSlider>("volume") is { Editable: false } && Rows().All(r => r.Disabled), "a passenger's controls and rows are disabled");
+        Check(Find<LineEdit>("search") is { Editable: true } && Find<Button>("add_song") is { Disabled: false }, "and the search and + Song work");
+        Check(Focused().StartsWith("filter_"), $"the passenger's focus is on something usable ({Focused()})");
+        Shot("radiopanel_passenger.png");
+        ui.Preview();
+        ui.Close();
+        me.CarCd = "";
+    }
+
+    /// <summary>The same panel at another window size.</summary>
+    private async Task Sized(Vector2I size, string shot)
+    {
+        if (DisplayServer.GetName() == "headless") return;
+        var was = DisplayServer.WindowGetSize();
+        DisplayServer.WindowSetSize(size);
+        await Wait(0.6);
+        Check(Inside(), $"inside the window at {size.X}x{size.Y} ({PanelRect()} in {GetViewport().GetVisibleRect().Size})");
+        Shot(shot);
+        DisplayServer.WindowSetSize(was);
+        await Wait(0.6);
+    }
+
+    /// <summary>At the window's own size: the panel inside it, the middle left free at 1280x720 and wider.</summary>
+    private async Task Sizes()
+    {
+        await Wait(0.1);
+        var screen = GetViewport().GetVisibleRect().Size;
+        if (screen.X >= 1280) Check(PanelRect() is { } p && p.Position.X > screen.X / 2, $"the middle of {screen} is free ({PanelRect()})");
+    }
+
+    private bool Inside() => PanelRect() is { } p && new Rect2(Vector2.Zero, GetViewport().GetVisibleRect().Size).Encloses(p);
 
     /// <summary>
     /// The badges of a row (#3126): made-up CDs shown in place of the list (the library is not touched), one with
@@ -176,7 +352,7 @@ public partial class RadioPanelProbe : Node
             cd,
             cd with { Id = 9002, Title = "Everything there", Duration = 200f, Lyrics = read, Motion = motion },
             cd with { Id = 9003, Title = "A very long title that has to end in an ellipsis instead of pushing the badges and the duration off the panel", Lyrics = new LyricTimeline(), Motion = motion with { Lips = 0f } },
-        }, lyricsVersion: 2);
+        }, lyricsVersion: 2, binned: 9002);
         await Wait(0.3);
         var rows = RadioUi.Instance?.FindChildren(SongBadges.NodeName + "*", nameof(HBoxContainer), true, false)
             .OfType<HBoxContainer>().Where(b => b.IsVisibleInTree() && !b.IsQueuedForDeletion()).ToArray() ?? Array.Empty<HBoxContainer>();
@@ -186,8 +362,9 @@ public partial class RadioPanelProbe : Node
         Check(Shows(rows[1], Icons.Lyrics, "v2", Icons.Dance, Icons.Lips), "everything: version, dance and lips");
         Check(Shows(rows[2], Icons.Lyrics, "v1↑", Icons.Dance, Icons.LipsOff), "an older reading: its number with an arrow");
         Check(rows[1].TooltipText == "Lyrics v2 · Dance in 62 % of the song · Lips in 48 % of the song", $"in words: \"{rows[1].TooltipText}\"");
-        Check(rows[0].GetParent().GetChild<Button>(0).TooltipText.EndsWith("Lyrics not read · No dance tracking · No lips tracking"), "and in the row's tooltip");
-        Check(rows.All(r => Math.Abs(r.GlobalPosition.X - rows[0].GlobalPosition.X) < 1f), "the badges line up");
+        Check(rows[0].GetParent().GetParent<Button>().TooltipText.EndsWith("Lyrics not read · No dance tracking · No lips tracking"), "and in the row's tooltip");
+        Check(Find<Button>("delete_9002") is { } bin && bin.IsVisibleInTree(), "one of them has a bin");
+        Check(rows.All(r => Math.Abs(r.GlobalPosition.X - rows[0].GlobalPosition.X) < 1f), "the badges line up with and without a bin");
         Check(PanelRect() is { } panel && rows.All(r => panel.Encloses(r.GetGlobalRect())), "and stay inside the panel");
         Shot("radiopanel_badges.png");
     }
@@ -209,7 +386,7 @@ public partial class RadioPanelProbe : Node
         inv.Select(0);
         await Wait(0.3);
         await HoldUse();
-        Check(Press("▶  Play"), "Play in the panel");
+        Check(Press("play_stop"), "Play in the panel");
         await Wait(0.5);
         Check(RadioPlay.Decode(inv[0].Data)?.CdId == last.Id, $"Play puts the last CD back on ({inv[0].Data}), not the first of the list");
         await Key(Godot.Key.Escape);
@@ -225,20 +402,25 @@ public partial class RadioPanelProbe : Node
         Log($"screenshot {path}");
     }
 
-    private static IEnumerable<Button> Buttons() =>
-        RadioUi.Instance?.FindChildren("*", nameof(Button), true, false).OfType<Button>() ?? Enumerable.Empty<Button>();
+    private static T? Find<T>(string name) where T : Node => RadioUi.Instance?.FindChild(name, true, false) as T;
 
-    private static bool Visible(string text) => Buttons().Any(b => b.IsVisibleInTree() && b.Text == text);
+    /// <summary>The song and station rows on screen.</summary>
+    private static List<Button> Rows() => RadioUi.Instance?.FindChildren("*", nameof(Button), true, false).OfType<Button>()
+        .Where(b => b.IsVisibleInTree() && b.HasMeta("tip")).ToList() ?? new List<Button>();
 
-    private static bool Press(string text)
+    private static bool Press(string name)
     {
-        if (Buttons().FirstOrDefault(b => b.IsVisibleInTree() && b.Text == text) is not { } b) { Log($"no button \"{text}\""); return false; }
+        if (Find<Button>(name) is not { Disabled: false } b || !b.IsVisibleInTree()) { Log($"no button \"{name}\""); return false; }
         b.EmitSignal(BaseButton.SignalName.Pressed);
+        // a toggle flips on a real press: the same here
+        if (b.ToggleMode && name is "add_song") b.ButtonPressed = !b.ButtonPressed;
+        else if (b.ToggleMode && b.ButtonGroup != null) b.ButtonPressed = true;
         return true;
     }
 
-    /// <summary>Any CD or station row on screen (their tooltip says what a press does).</summary>
-    private static bool RowsShown() => Buttons().Any(b => b.IsVisibleInTree() && (b.TooltipText.StartsWith("Play") || b.TooltipText.StartsWith("Only the driver changes the music")));
+    private static bool RowsShown() => Rows().Count > 0;
+
+    private string Focused() => GetViewport().GuiGetFocusOwner() is { } f ? f.Name : "none";
 
     private static Rect2? PanelRect() =>
         RadioUi.Instance?.GetChildren().OfType<PanelContainer>().FirstOrDefault() is { } p ? p.GetGlobalRect() : null;
@@ -285,7 +467,7 @@ public partial class RadioPanelProbe : Node
     /// <summary>A left click where a player's cursor is: the centre while captured, else wherever it was put.</summary>
     private async Task Click()
     {
-        var at = MouseCapture.Mode == Input.MouseModeEnum.Visible ? GetViewport().GetMousePosition() : GetViewport().GetVisibleRect().Size / 2f;
+        var at = GetViewport().GetVisibleRect().Size / 2f;
         foreach (bool down in new[] { true, false })
         {
             // pushed into the viewport like a real click: the GUI sees it first, then the game
@@ -310,6 +492,20 @@ public partial class RadioPanelProbe : Node
     {
         foreach (bool down in new[] { true, false })
             Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down });
+        await Wait(0.4);
+    }
+
+    private async Task Act(string action)
+    {
+        foreach (bool down in new[] { true, false })
+            Input.ParseInputEvent(new InputEventAction { Action = action, Pressed = down });
+        await Wait(0.2);
+    }
+
+    private async Task Pad(JoyButton button)
+    {
+        foreach (bool down in new[] { true, false })
+            Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = button, Pressed = down });
         await Wait(0.4);
     }
 
