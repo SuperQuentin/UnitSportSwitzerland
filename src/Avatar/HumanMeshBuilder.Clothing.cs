@@ -1377,10 +1377,13 @@ public static partial class HumanMeshBuilder
     {
         var f = new Frame(head.Side, head.UpAxis, head.Fwd);
         float k = head.K, r = Mathf.Max(head.HalfWidth(hair), head.Reach) + 0.012f * k;
-        var brow = head.Centre(0.164f);
-        var mid = head.Centre(0.214f);
-        s.Tube(brow, mid, r, r * 0.93f, cloth, 14);
-        s.Tube(mid, head.Top(hair) + f.Up * 0.010f * k, r * 0.93f, r * 0.42f, cloth, 14);
+        // straight up from the brow and full to past the back of the skull, as the sun hat: a crown on the head's own
+        // middle, closing early, let the scalp through behind
+        var brow = SkiAxis(head, 0.164f);
+        var top = brow + f.Up * (f.Up.Dot(head.Top(hair) - brow) + 0.010f * k);
+        var mid = brow.Lerp(top, 0.6f);
+        s.Tube(brow, mid, r, r * 0.94f, cloth, 14);
+        s.Tube(mid, top, r * 0.94f, r * 0.56f, cloth, 14);
         var peak = f.Basis * new Basis(Vector3.Right, 0.16f);
         s.Box(brow + f.Fwd * (r + 0.026f * k) - f.Up * 0.001f, new Vector3(0.140f, 0.009f, 0.080f) * k, Shade(cloth, 0.8f), peak);
         s.Box(brow + f.Fwd * (r + 0.066f * k) - f.Up * 0.009f * k, new Vector3(0.096f, 0.009f, 0.030f) * k, Shade(cloth, 0.8f), peak);
