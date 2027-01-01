@@ -144,6 +144,8 @@ public static partial class Preprocessor
         if (CubeWaterStage.Wants(args)) return CubeWaterStage.Run(args, ct);
         // the cube-sphere tiler (#1443, G1): its own options, beside the LV95 build
         if (CubeBuildingStage.Wants(args)) return await CubeBuildingStage.RunAsync(args, ct);
+        // ground grading of the realistic engine (#3565): pads under buildings, the town ground between the roads
+        if (CubeGradeStage.Wants(args)) return CubeGradeStage.Run(args, ct);
         // venues, shops and place names from OSM for a region built from OSM (#2229, Ontario P7a)
         if (GeoLivingStage.Wants(args)) return GeoLivingStage.Run(args);
         // measured traffic (AADT) for such a region (#2229)
