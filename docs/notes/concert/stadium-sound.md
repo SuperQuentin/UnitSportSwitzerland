@@ -10,7 +10,7 @@
 - **Delay**: each hang is late by its distance / 343 m/s (`StartedAt = SongStart + delay`). The desk,
   the lights and the dances keep the song's own clock (`ConcertMusic.SongStartedAt`): the far stand sees
   the flash ~0.4 s before it hears the kick, as in a real stadium. Off the axis the two hangs flam.
-- **Moving listener**: the delay changes as you walk; the speaker pulls onto it with its pitch
+- **Moving listener**: the delay changes as you walk; the speaker pulls onto it with its pitch, as every radio does (`RadioSpeaker`)
   (gain 0.5, at most ±3 %, 15 ms deadband: the Doppler shift) instead of seeking. Past ~17 m/s it seeks as a radio does.
 - **Delay towers** (`StagePlan.Pa` cabinets that are not by a hang) are timed to the mains: they add
   level (-6 dB against a main hang) and highs where they cover, never a second arrival.

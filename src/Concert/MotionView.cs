@@ -322,54 +322,108 @@ public partial class MotionView : Control
 }
 
 /// <summary>
-/// The whole song in a strip: a row per part where it was seen, the camera cuts, and the playhead. The rows are worked out
-/// once per track and drawn once; only the playhead, a node of its own, moves.
+/// The whole song in a small timeline: a row per part where it was seen, its share of the song at the row's end, and the
+/// playhead. The rows are worked out once per track and drawn once; only the playhead, a node of its own, moves. With
+/// <see cref="CanPick"/> a click, a drag or left / right picks the moment.
 /// </summary>
 public partial class MotionStrip : Control
 {
-    private const int Names = 92, RowH = 14, RowGap = 4;
-    private static readonly string[] Rows = { "Dance", "Lips", "Stage place", "Camera cuts" };
+    private const int Names = 52, Shares = 44, RowH = 14, RowGap = 4, RowsH = 3 * (RowH + RowGap) - RowGap, TimesH = 18;
+    private const double Step = 5;
+    private static readonly string[] Rows = { "Dance", "Lips", "Place" };
 
     /// <summary>As <see cref="MotionView.Clock"/>.</summary>
     public Func<double>? Clock { get; set; }
 
+    /// <summary>The moment picked, s.</summary>
+    public event Action<double>? Picked;
+
+    private bool _canPick;
+
+    /// <summary>Whether a moment can be picked here; else the strip only shows.</summary>
+    public bool CanPick
+    {
+        get => _canPick;
+        set
+        {
+            if (value == _canPick) return;
+            _canPick = value;
+            MouseFilter = value ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+            FocusMode = value ? FocusModeEnum.All : FocusModeEnum.None;
+            TooltipText = value ? "Pick the moment: click, or left and right." : "";
+            QueueRedraw();
+        }
+    }
+
     private MotionTrack? _track;
     private float _length;
-    private readonly Label[] _names = new Label[Rows.Length];
+    private readonly Label[] _shares = new Label[Rows.Length];
+    private readonly Label _from, _to, _note;
+
+    /// <summary>A line between the two times, such as that this is a preview.</summary>
+    public string Note
+    {
+        set
+        {
+            if (_note.Text != value) _note.Text = value;
+        }
+    }
     private readonly List<(float From, float To)>[] _runs = { new(), new(), new(), new() };   // the last: moves made up, in the dance row
-    private readonly List<float> _cuts = new();
     private readonly ColorRect _head = new() { Color = UiTheme.Amber, MouseFilter = MouseFilterEnum.Ignore, Visible = false };
 
-    /// <summary>The spans a part was seen in, s, and the cuts (checks).</summary>
+    /// <summary>The spans a part was seen in, s (checks).</summary>
     public IReadOnlyList<(float From, float To)> Runs(int part) => _runs[part];
-    public IReadOnlyList<float> Cuts => _cuts;
+    /// <summary>A row's share as written (checks).</summary>
+    public string ShareText(int part) => _shares[part].Text;
     /// <summary>Where the playhead stands, 0..1 of the song; -1 hidden (checks).</summary>
-    public float Playhead => _head.Visible ? (_head.Position.X + 1 - Names) / (Size.X - Names) : -1f;
+    public float Playhead => _head.Visible ? (_head.Position.X + 1 - Names) / Span : -1f;
+
+    private float Span => Size.X - Names - Shares;
 
     public MotionStrip()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        CustomMinimumSize = new Vector2(0, Rows.Length * (RowH + RowGap) - RowGap);
+        CustomMinimumSize = new Vector2(0, RowsH + TimesH);
         for (int i = 0; i < Rows.Length; i++)
         {
-            var l = UiKit.Text(Rows[i], UiTheme.FontTiny, UiTheme.TextDim);
-            l.MouseFilter = MouseFilterEnum.Ignore;
-            AddChild(l);
-            _names[i] = l;
+            Text(Rows[i], HorizontalAlignment.Left);
+            _shares[i] = Text("", HorizontalAlignment.Right);
         }
+        _from = Text("0:00", HorizontalAlignment.Left);
+        _to = Text("", HorizontalAlignment.Right);
+        _note = Text("", HorizontalAlignment.Center);
+        _note.ClipText = true;
         AddChild(_head);
-        Resized += QueueRedraw;
+        Resized += Arrange;
+        FocusEntered += QueueRedraw;
+        FocusExited += QueueRedraw;
     }
 
-    /// <summary>The names centred on their rows: a label is taller than a row, and knows its height only with the desk's theme.</summary>
-    public override void _Ready()
+    private Label Text(string text, HorizontalAlignment align)
     {
-        for (int i = 0; i < _names.Length; i++)
+        var l = UiKit.Text(text, UiTheme.FontTiny, UiTheme.TextDim, align: align);
+        AddChild(l);
+        return l;
+    }
+
+    /// <summary>The words centred on their rows: a label is taller than a row, and knows its height only with the desk's theme.</summary>
+    private void Arrange()
+    {
+        for (int i = 0; i < Rows.Length; i++)
         {
-            float h = _names[i].GetCombinedMinimumSize().Y;
-            _names[i].Position = new Vector2(0, i * (RowH + RowGap) + (RowH - h) / 2);
-            _names[i].Size = new Vector2(Names, h);
+            var name = GetChild<Label>(i * 2);
+            float h = name.GetCombinedMinimumSize().Y, y = i * (RowH + RowGap) + (RowH - h) / 2;
+            name.Position = new Vector2(0, y);
+            name.Size = new Vector2(Names, h);
+            _shares[i].Position = new Vector2(Size.X - Shares, y);
+            _shares[i].Size = new Vector2(Shares, h);
         }
+        _from.Position = new Vector2(Names, RowsH + 2);
+        _to.Position = new Vector2(Size.X - Shares - 48, RowsH + 2);
+        _to.Size = new Vector2(48, _to.Size.Y);
+        _note.Position = new Vector2(Names + 36, RowsH + 2);
+        _note.Size = new Vector2(MathF.Max(1f, Span - 84), _note.GetCombinedMinimumSize().Y);
+        QueueRedraw();
     }
 
     /// <summary>The track to show over a song of <paramref name="length"/> s; worked out only when they change.</summary>
@@ -379,8 +433,12 @@ public partial class MotionStrip : Control
         if (ReferenceEquals(track, _track) && length == _length) return;
         (_track, _length) = (track, length);
         foreach (var r in _runs) r.Clear();
-        _cuts.Clear();
         if (track != null) Build(track);
+        // the track runs from the song's start and may end before it
+        float of = track == null || length <= 0f ? 0f : track.Duration / length;
+        for (int i = 0; i < Rows.Length; i++)
+            _shares[i].Text = track == null ? "" : FormattableString.Invariant($"{of * (i switch { 0 => track.DanceShare, 1 => track.LipShare, _ => track.StageShare }) * 100:F0}%");
+        _to.Text = FormattableString.Invariant($"{(int)length / 60}:{(int)length % 60:00}");
         QueueRedraw();
     }
 
@@ -388,7 +446,6 @@ public partial class MotionStrip : Control
     {
         Span<float> xyz = stackalloc float[MotionTrack.Joints * 3];
         Span<int> from = stackalloc int[] { -1, -1, -1, -1 };
-        int shot = -1;
         for (int i = 0; i <= track.Frames; i++)
         {
             double t = (i + 0.5) / track.Rate;   // the middle of a frame: never the one beside it by rounding
@@ -400,33 +457,47 @@ public partial class MotionStrip : Control
                 _runs[p].Add((from[p] / (float)track.Rate, i / (float)track.Rate));
                 from[p] = -1;
             }
-            int s = track.ShotAt(t);
-            if (s >= 0 && shot >= 0 && s != shot) _cuts.Add(i / (float)track.Rate);
-            if (s >= 0) shot = s;
         }
     }
 
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
-        double t = _track != null && _length > 0f && Clock is { } clock ? clock() : -1;
+        double t = _length > 0f && Clock is { } clock ? clock() : -1;
         bool on = t >= 0 && t <= _length;
         if (_head.Visible != on) _head.Visible = on;
         if (!on) return;
-        var at = new Vector2(Names + (Size.X - Names) * (float)(t / _length) - 1, 0);
+        var at = new Vector2(Names + Span * (float)(t / _length) - 1, 0);
         if (_head.Position != at) _head.Position = at;
-        var size = new Vector2(2, Size.Y);
+        var size = new Vector2(2, RowsH);
         if (_head.Size != size) _head.Size = size;
+    }
+
+    /// <summary>Picks a moment of the song, when it can be.</summary>
+    public void Pick(double t)
+    {
+        if (_canPick && _length > 0f) Picked?.Invoke(Math.Clamp(t, 0, _length));
+    }
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (!_canPick || Span <= 0f) return;
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press) Pick((press.Position.X - Names) / Span * _length);
+        else if (e is InputEventMouseMotion drag && (drag.ButtonMask & MouseButtonMask.Left) != 0) Pick((drag.Position.X - Names) / Span * _length);
+        else if (e.IsActionPressed("ui_left", true)) Pick((Clock?.Invoke() ?? 0) - Step);
+        else if (e.IsActionPressed("ui_right", true)) Pick((Clock?.Invoke() ?? 0) + Step);
+        else return;
+        AcceptEvent();
     }
 
     public override void _Draw()
     {
-        float w = Size.X - Names;
+        float w = Span;
         for (int i = 0; i < Rows.Length; i++) DrawRect(new Rect2(Names, i * (RowH + RowGap), w, RowH), new Color(1, 1, 1, 0.05f));
+        if (HasFocus()) DrawRect(new Rect2(Names - 2, -2, w + 4, RowsH + 4), UiTheme.Amber, false, 2f);
         if (_length <= 0f) return;
         float k = w / _length;
         for (int p = 0; p < 4; p++)
             foreach (var (a, b) in _runs[p]) DrawRect(new Rect2(Names + a * k, p % 3 * (RowH + RowGap), MathF.Max(1f, (b - a) * k), RowH), new Color(UiTheme.Story, p == 3 ? 0.3f : 0.75f));
-        foreach (float c in _cuts) DrawRect(new Rect2(Names + c * k, 3 * (RowH + RowGap), 2f, RowH), UiTheme.TextDim);
     }
 }

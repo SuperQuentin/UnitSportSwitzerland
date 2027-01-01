@@ -40,7 +40,7 @@ wading strip along the shore (measured in Geneva: 0.3 to 1.3 m).
 
 ## Network
 
-`ItemEventKind.ScanPulse = 15` (protocol 140): position and direction only. Each peer builds its own marks from its own
+`ItemEventKind.ScanPulse = 15` (protocol 142): position and direction only. Each peer builds its own marks from its own
 ground (`ItemEvents.Ground`), with its own crevasse setting. The server relays and builds nothing. A peer's pulses faster
 than half the recharge are ignored; at most 4 on screen, one per peer.
 

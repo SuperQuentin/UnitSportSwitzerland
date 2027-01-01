@@ -1,4 +1,5 @@
 using Godot;
+using UnitSport.Audio;
 using UnitSport.Audio.Cd;
 using UnitSport.Audio.Live;
 using UnitSport.Core;
@@ -27,6 +28,13 @@ namespace UnitSport.Items;
 /// </para>
 ///
 /// <para>
+/// Driver and watcher time is the wall clock, like the CDs' (<see cref="ClockSync.ServerNow"/>):
+/// Godot caps <c>_Process</c> delta when frames stall. The watcher runs on the machine's real audio
+/// driver (the Dummy driver's mix clock runs slow on a busy machine) and is silent: its master
+/// volume is 0 for the whole run, and it fails if the Master bus is ever found unmuted.
+/// </para>
+///
+/// <para>
 /// <c>--carcdcheck shots</c> (offline, windowed) opens the panel on a car stereo, in the hand and
 /// on a radio on the ground, and writes a screenshot of each to <c>test_output/</c>.
 /// </para>
@@ -41,6 +49,8 @@ public partial class CarCdCheck : Node
     private readonly Func<Node?> _players;
     private readonly Inventory _inventory;
     private double _t, _since = -1, _sinceLog, _stepAt;
+    private double _wall = double.NaN, _worstError, _worstFrame, _worstMixAge;
+    private int _frames;
     private int _step;
     private bool _steppedDown;
     private readonly Dictionary<string, double> _okSince = new();
@@ -62,7 +72,17 @@ public partial class CarCdCheck : Node
         string role = CmdArgs.Value("--carcdcheck") ?? "watch";
         if (networked == (role == "shots")) return null;
         GD.Print($"[carcdcheck] role {role}");
+        if (role == "watch") Silence();
         return new CarCdCheck(role, local, players, inventory);
+    }
+
+    /// <summary>The watcher hears nothing: a test run never saves settings, so 0 lasts only this run.</summary>
+    private static void Silence()
+    {
+        GameSettings.Current.MasterVolume = 0;
+        SfxBus.ApplyVolumes();
+        AudioServer.SetBusMute(0, true);
+        GD.Print($"[carcdcheck] watch: Master bus muted {AudioServer.IsBusMute(0)}, audio driver {AudioServer.GetDriverName()}");
     }
 
     private FootPlayer? Other()
@@ -80,8 +100,20 @@ public partial class CarCdCheck : Node
     public override void _Process(double delta)
     {
         bool offline = _role == "shots";
+        if (_role == "watch" && !AudioServer.IsBusMute(0))
+        {
+            AudioServer.SetBusMute(0, true);
+            Finish(false, "something unmuted the Master bus");
+            return;
+        }
         if (!offline && (!Multiplayer.HasMultiplayerPeer()
             || Multiplayer.MultiplayerPeer.GetConnectionStatus() != MultiplayerPeer.ConnectionStatus.Connected)) return;
+        if (!offline)
+        {
+            double now = Time.GetTicksUsec() / 1e6;
+            delta = double.IsNaN(_wall) ? 0 : now - _wall;
+            _wall = now;
+        }
         _t += delta;
         _sinceLog += delta;
         if (_t > Timeout) Finish(false, $"timed out at step {_step}; passed: {string.Join(", ", _passed)}");
@@ -92,14 +124,14 @@ public partial class CarCdCheck : Node
 
     // ---- the panel, worked like a player would -------------------------------------------------
 
-    private static Button? PanelButton(string text) => RadioUi.Instance?.FindChildren("*", nameof(Button), true, false)
-        .OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree() && b.Text == text);
-
-    private static bool Press(string text)
+    /// <summary>A button of the panel by its name, if it is on screen and can be pressed.</summary>
+    private static bool Press(string name)
     {
-        // the CDs and stations are in the library, one button past the player (#392)
-        if (PanelButton(text) == null && PanelButton(RadioUi.LibraryLabel) is { } library) library.EmitSignal(BaseButton.SignalName.Pressed);
-        if (PanelButton(text) is not { } b) { GD.Print($"[carcdcheck] no button \"{text}\" on the panel"); return false; }
+        if (RadioUi.Instance?.FindChild(name, true, false) is not Button { Disabled: false } b || !b.IsVisibleInTree())
+        {
+            GD.Print($"[carcdcheck] no button \"{name}\" on the panel");
+            return false;
+        }
         b.EmitSignal(BaseButton.SignalName.Pressed);
         return true;
     }
@@ -149,10 +181,11 @@ public partial class CarCdCheck : Node
                 if (GetTree().Root.FindChild("RideUi", true, false) is Player.RideUi { IsOpen: true }) { Finish(false, "R opened the travel picker too"); return; }
                 GD.Print("[carcdcheck] driver: R opened the radio, not the travel picker");
                 // a station first: picking a CD after it must turn the station off
-                bool ok = Press(Stations.Name(8));
+                bool ok = Press("station_8");
                 GD.Print($"[carcdcheck] driver: station row {ok}, radio {me.PlayingCarRadio}");
-                ok &= Press(RadioQueue.Label(RadioMode.Once)) && Press(RadioQueue.Label(RadioMode.Repeat));
-                ok &= Press(a.Title);
+                // "At the end" is a CD's: pressed once CD A plays, which changes its mode in place
+                ok &= Press($"cd_{a.Id}");
+                ok &= Press(RadioUi.ModeButton(RadioMode.All));
                 var play = me.PlayingCarCd;
                 GD.Print($"[carcdcheck] driver: CD A ({a.Id}, {a.Duration:F1} s) then B ({b.Id}): playing {play}, station {me.PlayingCarRadio}");
                 if (!ok || play is not { } p || p.CdId != a.Id || p.Mode != RadioMode.All || me.PlayingCarRadio != 0)
@@ -201,28 +234,44 @@ public partial class CarCdCheck : Node
         var driving = them?.GetNodeOrNull<RadioSpeaker>(WebRadio.CdSpeakerName);
         var parkedCar = ParkedCd();
         var parked = parkedCar?.GetNodeOrNull<RadioSpeaker>(WebRadio.CdSpeakerName);
-        Check("carA", a != null && them?.PlayingCarCd is { Mode: RadioMode.All } pa && pa.CdId == a.Id && Synced(driving, a), delta);
-        Check("carB", b != null && them?.PlayingCarCd is { } pb && pb.CdId == b.Id && Synced(driving, b), delta);
-        Check("parkedB", b != null && RadioPlay.Decode(parkedCar?.Cd) is { } pp && pp.CdId == b.Id && Synced(parked, b), delta);
+        Check("carA", a != null && them?.PlayingCarCd is { Mode: RadioMode.All } pa && pa.CdId == a.Id ? Error(driving, a) : double.NaN, delta);
+        Check("carB", b != null && them?.PlayingCarCd is { } pb && pb.CdId == b.Id ? Error(driving, b) : double.NaN, delta);
+        Check("parkedB", b != null && RadioPlay.Decode(parkedCar?.Cd) is { } pp && pp.CdId == b.Id ? Error(parked, b) : double.NaN, delta);
+        _frames++;
+        _worstFrame = Math.Max(_worstFrame, delta);
+        _worstMixAge = Math.Max(_worstMixAge, AudioServer.GetTimeSinceLastMix());
         if (_sinceLog > 4)
         {
+            GD.Print($"[carcdcheck] watch: frames mean {_sinceLog / _frames:F3} s, worst {_worstFrame:F3} s; oldest last mix {_worstMixAge:F3} s");
+            _frames = 0;
+            _worstFrame = _worstMixAge = 0;
             _sinceLog = 0;
             var s = parked ?? driving;
             GD.Print($"[carcdcheck] watch: driver cd {them?.CarCd}, parked {parkedCar?.Cd}, speaker {s?.GetParent()?.Name} "
-                + $"cd {s?.LoadedCd} ({s?.LoadedLength:F1} s), heard {s?.HeardPosition:F2}, wanted {s?.WantedPosition:F2}");
+                + $"cd {s?.LoadedCd} ({s?.LoadedLength:F1} s), heard {s?.HeardPosition:F2}, wanted {s?.WantedPosition:F2}, "
+                + $"error {s?.HeardPosition - s?.WantedPosition:F3}, output latency {AudioServer.GetOutputLatency():F3}");
         }
         if (_passed.Count == 3) Finish(true, "heard A and then B from the driver's car, and B from the parked car, in sync");
     }
 
-    private static bool Synced(RadioSpeaker? s, CdInfo cd) =>
+    /// <summary>How far the speaker is off the clock, seconds; NaN when it is not playing that CD at all.</summary>
+    private static double Error(RadioSpeaker? s, CdInfo cd) =>
         s != null && s.On && s.LoadedCd == cd.Id && Math.Abs(s.LoadedLength - cd.Duration) < 0.6
-        && !double.IsNaN(s.HeardPosition) && Math.Abs(s.HeardPosition - s.WantedPosition) < Tolerance;
+            ? Math.Abs(s.HeardPosition - s.WantedPosition) : double.NaN;
 
-    private void Check(string key, bool ok, double delta)
+    private void Check(string key, double error, double delta)
     {
         if (_passed.Contains(key)) return;
-        if (!ok) { _okSince.Remove(key); return; }
-        _okSince[key] = _okSince.GetValueOrDefault(key) + delta;
+        if (error >= Tolerance)
+        {
+            _worstError = Math.Max(_worstError, error);
+            if (_okSince.Remove(key, out double had))
+                GD.Print($"[carcdcheck] watch: {key} off by {error:F3} after {had:F1} s in sync (last mix {AudioServer.GetTimeSinceLastMix():F2} s ago)");
+            return;
+        }
+        if (double.IsNaN(error)) { _okSince.Remove(key); return; }
+        // the first frame in sync starts the count: the frame before it may have been long
+        _okSince[key] = _okSince.TryGetValue(key, out double held) ? held + delta : 0;
         if (_okSince[key] < Hold) return;
         _passed.Add(key);
         GD.Print($"[carcdcheck] watch: passed {key}");
@@ -254,7 +303,7 @@ public partial class CarCdCheck : Node
                 break;
             case 1 when t > 3:
                 RadioUi.Instance?.OpenCar();
-                if (first != 0 && library?.Find(first) is { } cd) Press(cd.Title);
+                if (first != 0) Press($"cd_{first}");
                 _step++;
                 break;
             case 2 when t > 7:
@@ -271,8 +320,7 @@ public partial class CarCdCheck : Node
                 break;
             case 4 when t > 10:
                 RadioUi.Instance?.OpenHeld(_inventory.Selected);
-                Press(RadioQueue.Label(RadioMode.Once));
-                if (RadioQueue.Order(library, true).Skip(1).FirstOrDefault() is var second and not 0 && library?.Find(second) is { } cd2) Press(cd2.Title);
+                if (RadioQueue.Order(library, true).Skip(1).FirstOrDefault() is var second and not 0) Press($"cd_{second}");
                 _step++;
                 break;
             case 5 when t > 13:
@@ -290,7 +338,7 @@ public partial class CarCdCheck : Node
                 if (RadioManager.Instance?.Nearest(me.GlobalPosition, RadioManager.Reach + 2) is { } radio)
                 {
                     RadioUi.Instance?.Open(radio);
-                    var search = RadioUi.Instance?.FindChildren("*", nameof(LineEdit), true, false).OfType<LineEdit>().FirstOrDefault();
+                    var search = RadioUi.Instance?.FindChild("search", true, false) as LineEdit;
                     if (search != null) { search.Text = "a"; search.EmitSignal(LineEdit.SignalName.TextChanged, "a"); }
                 }
                 _step++;
@@ -313,6 +361,11 @@ public partial class CarCdCheck : Node
 
     private void Finish(bool ok, string why)
     {
+        if (_role == "watch")
+        {
+            string driver = AudioServer.GetDriverName();
+            why += FormattableString.Invariant($"; audio driver {driver}{(driver == "Dummy" ? " (no real audio driver)" : "")}, largest error {_worstError:F3} s");
+        }
         GD.Print($"[carcdcheck] RESULT: {(ok ? "ok" : "FAILED")} ({_role}: {why})");
         SetProcess(false);
         GetTree().Quit(ok ? 0 : 1);
