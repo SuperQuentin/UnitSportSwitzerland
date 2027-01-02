@@ -1,0 +1,9 @@
+{
+  "name": "classic",
+  "summary": "today's builder, byte for byte",
+  "passes": [
+    { "pass": "heights" }, { "pass": "roads" }, { "pass": "buildings" }, { "pass": "sources" }, { "pass": "places" }, { "pass": "network" },
+    { "pass": "cover" }, { "pass": "water" }, { "pass": "covernet" }, { "pass": "trees", "set": { "source": "scatter" } },
+    { "pass": "fields" }, { "pass": "addresses" }, { "pass": "pistes" }, { "pass": "files" }, { "pass": "check" }
+  ]
+}

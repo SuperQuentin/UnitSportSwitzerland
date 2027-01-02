@@ -512,6 +512,8 @@
     <!-- the water pass's exact distance transform (#298); the rest of the preprocessor is not linked -->
     <Compile Include="..\..\tools\TerrainPreprocessor\DistanceTransform.cs" Link="Tools\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\NetworkResume.cs" Link="Tools\%(Filename)%(Extension)" />
+    <!-- the cadastral land cover reader (#3565), on synthetic GeoPackages -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\Cadastre\*.cs" Link="Tools\Cadastre\%(Filename)%(Extension)" />
     <!-- the cube comparer's pure half (#1507): statistics, matching, bars -->
     <Compile Include="..\..\tools\TerrainPreprocessor\CubeCompareCore.cs" Link="Tools\%(Filename)%(Extension)" />
     <!-- and the LV95 build's rigorous way in for latitudes and longitudes -->
@@ -811,6 +813,12 @@
     <Compile Include="..\..\tools\TerrainPreprocessor\FeatureSpace.cs;..\..\tools\TerrainPreprocessor\FranceBuildings.cs;..\..\tools\TerrainPreprocessor\BdTopo.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- the road stage's spaces (#1507): the LV95 and work-frame tile loops, and the reader whose polylines they cut -->
     <Compile Include="..\..\tools\TerrainPreprocessor\RoadSpace.cs;..\..\tools\TerrainPreprocessor\TunnelCarver.cs;..\..\tools\TerrainPreprocessor\PolylineClipper.cs;..\..\tools\TerrainPreprocessor\GeoPackageReader.cs;..\..\tools\TerrainPreprocessor\CoverExtractor.cs;..\..\tools\TerrainPreprocessor\FrameCoverSpace.cs;..\..\tools\TerrainPreprocessor\WaterWindow.cs;..\..\tools\TerrainPreprocessor\CubeWaterLattice.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- the terrain engines (#3565): all but their host, which runs the preprocessor -->
+    <Compile Include="..\..\tools\MapCore\Engines\*.cs" Exclude="..\..\tools\MapCore\Engines\EngineTool.cs" Link="Engines\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\tools\MapCore\Engines\*.json" LogicalName="engine.%(Filename).json" WithCulture="false" />
+    <Compile Include="..\..\tools\TerrainPreprocessor\SurfaceCover.cs;..\..\tools\TerrainPreprocessor\SwissCanopy.cs;..\..\tools\TerrainPreprocessor\SwissAltiSource.cs;..\..\tools\TerrainPreprocessor\SwissTrees.cs;..\..\tools\TerrainPreprocessor\GeoTrees.cs" Link="Preprocessor\%(Filename)%(Extension)" />
+    <!-- the ground grading on cube leaves (#3565): the maths and the stage, over synthetic leaves -->
+    <Compile Include="..\..\tools\TerrainPreprocessor\CubeGradeMaths.cs;..\..\tools\TerrainPreprocessor\CubeGradeStage.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <!-- OSM maxspeed to km/h for the overlay (#711): pure -->
     <Compile Include="..\..\tools\TerrainPreprocessor\WaysOnTop.cs" Link="Preprocessor\%(Filename)%(Extension)" />
     <Compile Include="..\..\tools\TerrainPreprocessor\OsmSpeed.cs" Link="Preprocessor\%(Filename)%(Extension)" />

@@ -340,7 +340,7 @@ public sealed class CoverExtractor
         return 9f + (float)rng.NextDouble() * 7f;
     }
 
-    public const byte KindFruitTree = KindFruit, KindSolitaryTree = KindSolitary, KindConiferTree = KindConifer;
+    public const byte KindFruitTree = KindFruit, KindSolitaryTree = KindSolitary, KindConiferTree = KindConifer, KindShrubTree = KindShrub;
 
     private List<TreeInstance> TreeList(TileId tile)
     {

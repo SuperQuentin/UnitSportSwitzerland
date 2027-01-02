@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Terrain engines: a realistic region ([#3565](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3565))
+
+`tools/terrain.sh build --town Sion --radius 1 --engine realistic --download`, then the game with `--leaves terrain_regions/sion-realistic/region`; the same with `classic` beside it:
+- [ ] Walk through the village and into ten houses → doors at the ground, no step at the sill, no hole or ridge between a garden and the street
+- [ ] Drive the streets and the slope road → no bump where the ground was levelled, kerbs as in classic
+- [ ] Walk along the Borgne and into the wood → trees where they really are, right heights; does the mix of broadleaf and conifer look right for the place?
+- [ ] Press Ctrl+C in the middle of a build → it stops and the region built before still plays
+- [ ] A canton's own cadastral GeoPackage (`--cadastre FILE --canton XX`, first `--cadastre-check`) → its land cover shows, no class counted as unknown
+
 ## Music on arrival ([#3295](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3295))
 
 - [ ] Listen to the three pieces (`--sounds`, category "Arrival music", or `test_output/arrivalmusic/*.wav` after `--arrivalmusiccheck`): warm, slow, no click, harsh note or muddy bass; do they sound like music you want to arrive to?
