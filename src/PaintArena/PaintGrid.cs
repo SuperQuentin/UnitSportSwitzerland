@@ -122,6 +122,51 @@ public sealed class PaintGrid
             if (_rt[i].Paintable && _rt[i].Scoring) ScoringCells += _rt[i].Cu * _rt[i].Cv;
         }
         _scoring[0] = ScoringCells;
+        (_buckets, _bucketX, _bucketZ, _bucketCols, _bucketRows) = Bucket(_panels);
+        _all = new int[n];
+        for (int i = 0; i < n; i++) _all[i] = i;
+    }
+
+    // ---- which panels are near a place -------------------------------------------------------------------------------
+
+    // Near is asked many times a tick by every body and bot: a scan of all panels cost 2 ms of CPU a frame with eight bots (#2590).
+    // A bucket lists, in panel order, every panel within BucketReach of it seen from above, so the answer is the full scan's.
+    private const float BucketSize = 2f, BucketReach = 0.5f;
+    private readonly int[][] _buckets;
+    private readonly int[] _all;
+    private readonly float _bucketX, _bucketZ;
+    private readonly int _bucketCols, _bucketRows;
+
+    private static (int[][], float, float, int, int) Bucket(PaintPanel[] panels)
+    {
+        var boxes = new (float X0, float Z0, float X1, float Z1)[panels.Length];
+        float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+        for (int i = 0; i < panels.Length; i++)
+        {
+            var p = panels[i];
+            Vector3 a = p.Point(0, 0), b = p.Point(p.SizeU, 0), c = p.Point(0, p.SizeV), d = p.Point(p.SizeU, p.SizeV);
+            var box = boxes[i] = (Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X)) - BucketReach, Math.Min(Math.Min(a.Z, b.Z), Math.Min(c.Z, d.Z)) - BucketReach,
+                Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X)) + BucketReach, Math.Max(Math.Max(a.Z, b.Z), Math.Max(c.Z, d.Z)) + BucketReach);
+            (x0, z0, x1, z1) = (Math.Min(x0, box.X0), Math.Min(z0, box.Z0), Math.Max(x1, box.X1), Math.Max(z1, box.Z1));
+        }
+        if (panels.Length == 0) return ([], 0, 0, 0, 0);
+        int cols = (int)((x1 - x0) / BucketSize) + 1, rows = (int)((z1 - z0) / BucketSize) + 1;
+        var lists = new List<int>[cols * rows];
+        for (int i = 0; i < panels.Length; i++)
+            for (int r = (int)((boxes[i].Z0 - z0) / BucketSize); r <= (int)((boxes[i].Z1 - z0) / BucketSize); r++)
+                for (int c = (int)((boxes[i].X0 - x0) / BucketSize); c <= (int)((boxes[i].X1 - x0) / BucketSize); c++)
+                    (lists[r * cols + c] ??= new List<int>()).Add(i);
+        var buckets = new int[lists.Length][];
+        for (int k = 0; k < lists.Length; k++) buckets[k] = lists[k]?.ToArray() ?? [];
+        return (buckets, x0, z0, cols, rows);
+    }
+
+    /// <summary>The panels that can be within <paramref name="reach"/> of a place.</summary>
+    private int[] Around(Vector3 local, float reach)
+    {
+        if (reach > BucketReach) return _all;
+        float x = (local.X - _bucketX) / BucketSize, z = (local.Z - _bucketZ) / BucketSize;
+        return x >= 0 && z >= 0 && x < _bucketCols && z < _bucketRows ? _buckets[(int)z * _bucketCols + (int)x] : [];
     }
 
     private static Solid MakeSolid(ArenaBox b)
@@ -238,7 +283,7 @@ public sealed class PaintGrid
         panel = -1;
         float best = maxDistance;
         PaintTeam found = PaintTeam.None;
-        for (int p = 0; p < _panels.Length; p++)
+        foreach (int p in Around(local, maxDistance))
         {
             if (_unitNormal[p].Dot(normal) < 0.5f) continue;
             ref readonly var pp = ref _panels[p];

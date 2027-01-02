@@ -17,7 +17,10 @@ public partial class PaintManager
     {
         var m = new PaintManager { Name = NodeName, _server = true, _chat = chat, _players = players };
         if (EnabledByFlag) ArenaLayout.Prebuild();
-        m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred, Counts = m.CountsOf, Stats = m.StatsOf };
+        m._lobbies = new PaintLobbies { MinPlayers = Min, Barred = m.Barred, Counts = m.CountsOf, Stats = m.StatsOf, Bots = BotsFlag != "off" };
+        if (Bots.BotProfile.ParseDifficulty(BotsFlag) is { } skill) m._lobbies.Skill = skill;
+        if (EnabledByFlag && m._lobbies.Bots) m.PrepareBots("dorfplatz");
+        if (PaintBotSim.Requested) m.AddChild(PaintBotSim.Create(players));
         chat.Invites?.Register(new InviteKind
         {
             Id = InviteId, Label = "Paint arena", Seconds = 120, TellAccepted = false,
@@ -74,6 +77,8 @@ public partial class PaintManager
     private void LogPhases()
     {
         foreach (var g in _lobbies.Games)
+        {
+            if (g.Bots) PrepareBots(g.Layout);   // bots switched on in a lobby of a server that starts without them
             if (!_told.TryGetValue(g.Id, out var was) || was != g.Phase)
             {
                 _told[g.Id] = g.Phase;
@@ -87,6 +92,7 @@ public partial class PaintManager
                     _ => "",
                 });
             }
+        }
         if (_told.Count == _lobbies.Games.Count) return;
         foreach (int id in _told.Keys.ToList())
             if (_lobbies.Games.All(g => g.Id != id))

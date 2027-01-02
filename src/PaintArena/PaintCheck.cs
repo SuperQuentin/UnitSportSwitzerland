@@ -399,10 +399,15 @@ public partial class PaintCheck : Node3D
             return;
         }
         float maxJump = 0f, maxDist = 0f;
+        // The camera moves when a frame is drawn: a slow run draws one every 6 to 8 physics ticks (125 ms), and its eased move over all of
+        // them read as a jump. The check drives it itself, one step of 1/60 s a tick, so the limit below means the same on any machine.
+        float dt = 1f / Engine.PhysicsTicksPerSecond;
+        _me.CameraByCheck = true;
         // the camera's step relative to the body's own (the body snaps to the wall on the grab; the camera must not add to it)
         var last = _me.CameraOrNull.GlobalPosition - _me.GlobalPosition;
         void Track()
         {
+            _me.CheckCameraStep(dt);
             var c = _me.CameraOrNull!.GlobalPosition - _me.GlobalPosition;
             float step = (c - last).Length();
             if (step > 0.2f) Log($"  camera moved {F(step)} m against the body at {Local}, climbing {_me.PaintClimbing}, dist {F(CamDistance())}, arm {_me.DebugArm}");
@@ -429,10 +434,12 @@ public partial class PaintCheck : Node3D
         while (GameClock.Now - t0 < 1.5)
         {
             await Tick();
+            _me.CheckCameraStep(dt);
             var c = _me.CameraOrNull!.GlobalPosition - _me.GlobalPosition;
             after = MathF.Max(after, (c - last).Length());
             last = c;
         }
+        _me.CameraByCheck = false;
         Expect(after < 0.45f, $"and eases back after the lip (largest step {F(after)} m)");
         _dive = false;
         await Until(() => !_me.PaintDiving, 2);

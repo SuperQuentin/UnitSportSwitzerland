@@ -67,6 +67,8 @@ public sealed class PaintMatch
 
     private sealed class Player
     {
+        /// <summary>Whose seat this is: a bot taking a leaver's place, or a late joiner a bot's, starts anew.</summary>
+        public long Peer;
         public readonly PaintVitals Vitals = new();
         public readonly PaintHistory History = new();
         public PaintRules.FireBucket Bucket;
@@ -131,7 +133,7 @@ public sealed class PaintMatch
         var r = State.Join(peer, name, party, now);
         if (r != PaintJoin.Joined) return r;
         var m = State.Find(peer)!;
-        _p[m.Slot] = new Player();
+        _p[m.Slot] = new Player { Peer = peer };
         Place(m.Slot, now);
         return r;
     }
@@ -198,7 +200,7 @@ public sealed class PaintMatch
             _flights.Clear();
             for (int i = 0; i < _p.Length; i++)
             {
-                _p[i] = State.Slot(i) is { Present: true } ? new Player() : null;
+                _p[i] = State.Slot(i) is { Present: true } m ? new Player { Peer = m.Peer } : null;
                 if (_p[i] != null) Place(i, now);
             }
         }
@@ -234,7 +236,7 @@ public sealed class PaintMatch
             var m = State.Slot(i);
             if (m == null) _p[i] = null;
             else if (!m.Present) { if (_p[i] is { } gone) gone.Gone = true; }
-            else if (_p[i] == null && State.Phase != PaintPhase.Lobby) { _p[i] = new Player(); Place(i, now); }
+            else if ((_p[i] == null || _p[i]!.Peer != m.Peer) && State.Phase != PaintPhase.Lobby) { _p[i] = new Player { Peer = m.Peer }; Place(i, now); }
         }
     }
 
@@ -489,6 +491,24 @@ public sealed class PaintMatch
     }
 
     public bool IsHidden(int slot) => (uint)slot < (uint)_p.Length && _p[slot] is { } p && p.Hidden;
+
+    /// <summary>
+    /// What the server knows of a living body of the match, for a bot's eyes (#2590): where it last was, its pose, whether it is hidden in its paint and
+    /// whether it is protected. False for a seat with nobody up.
+    /// </summary>
+    public bool TryBody(int slot, out Vector3 feet, out PaintPose pose, out bool hidden, out bool shielded)
+    {
+        feet = default; pose = default; hidden = shielded = false;
+        if ((uint)slot >= (uint)_p.Length || _p[slot] is not { Gone: false } p || !p.Vitals.Alive || p.History.Count == 0) return false;
+        feet = p.History.Last.Feet;
+        pose = p.Pose;
+        hidden = p.Hidden;
+        shielded = p.Vitals.Protected > 0f;
+        return true;
+    }
+
+    /// <summary>A seat's vitals as the server holds them (null: nobody there). Read only: the match alone changes them.</summary>
+    public PaintVitals? VitalsOf(int slot) => (uint)slot < (uint)_p.Length ? _p[slot]?.Vitals : null;
 
     /// <summary>The end of the match: the scoring cells and each player's tally.</summary>
     public PaintFinal Final()

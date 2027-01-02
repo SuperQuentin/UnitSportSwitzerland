@@ -18,6 +18,9 @@ public interface IPaintSource
     /// <summary>The practice arena: dummies, the reset key and the timer exist only here.</summary>
     bool Offline { get; }
 
+    /// <summary>A body nobody looks through or hears from this process (a server-run bot, #2590): no figure pictures, HUD or sounds are made for it.</summary>
+    bool Unseen => false;
+
     /// <summary>The body takes input (false after the match ends: it stands still).</summary>
     bool CanControl { get; }
 

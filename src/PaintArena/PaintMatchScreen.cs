@@ -161,7 +161,7 @@ public sealed partial class PaintMatchScreen : CanvasLayer
         {
             var col = r.Left ? UiTheme.TextFaint : PaintMeshes.TeamColour(r.Team).Lerp(Colors.White, 0.35f);
             string mark = r.Team == PaintTeam.A ? "▲ " : "● ";
-            Cell(mark + r.Name + (r.Me ? " (you)" : r.Left ? " (left)" : ""), col, HorizontalAlignment.Left, r.Me);
+            Cell(mark + r.Name + (r.Me ? " (you)" : r.Left ? " (left)" : r.Bot ? " [bot]" : ""), r.Bot ? UiTheme.TextDim : col, HorizontalAlignment.Left, r.Me);
             Cell(PaintResults.Metres(r.Painted).ToString(CultureInfo.InvariantCulture) + " m²", col, HorizontalAlignment.Right);
             Cell(r.Hits.ToString(CultureInfo.InvariantCulture), col, HorizontalAlignment.Right);
             Cell(r.Downs.ToString(CultureInfo.InvariantCulture), col, HorizontalAlignment.Right);

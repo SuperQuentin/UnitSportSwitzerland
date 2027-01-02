@@ -1415,7 +1415,7 @@ public partial class ChatManager : Node
                 return;
             case "paint":
                 if (Paint == null) ReplyTo(sender, "The paint arena is not available on this server.", ChatKind.Error);
-                else if (Paint.Command(sender, rest) is { } paintReply) ReplyTo(sender, paintReply, ChatKind.Private);
+                else if (Paint.Command(sender, rest, IsAdmin(sender)) is { } paintReply) ReplyTo(sender, paintReply, ChatKind.Private);
                 return;
             // a cinema hall's lights and film by its number (#1306), an admin's (checked inside); the films' words below
             case "cinema" when parts.Length > 1 && int.TryParse(parts[1], out _):

@@ -13,8 +13,18 @@ public partial class BotTag : Label3D
     /// <summary>Over the head of a standing figure.</summary>
     private const float Height = 2.25f;
 
+    private readonly FootPlayer _body;
+
+    /// <summary>In a paint match (#2590) an enemy's tag, or a hidden swimmer's, is not shown: the same rule as a player's name.</summary>
+    public override void _Process(double delta)
+    {
+        bool shown = !_body.PaintTagHidden && !_body.PaintConcealed;
+        if (Visible != shown) Visible = shown;
+    }
+
     public BotTag(FootPlayer body)
     {
+        _body = body;
         Name = "BotTag";
         Text = string.IsNullOrEmpty(body.BotName) ? "BOT" : $"{body.BotName}\nBOT";
         FontSize = 36;

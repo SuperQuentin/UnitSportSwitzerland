@@ -48,6 +48,7 @@ public partial class PaintShots : Node3D
     public void Setup(PaintPlay play)
     {
         _play = play;
+        if (play.Source.Unseen) return;   // a bot's shots fly and hit on the server, with nothing to draw them
         for (int i = 0; i < _nodes.Length; i++)
         {
             _nodes[i] = new MeshInstance3D { Name = $"Shot{i}", Mesh = PaintMeshes.Blob(), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -119,7 +120,7 @@ public partial class PaintShots : Node3D
 
     private void Show(int i, float size)
     {
-        var n = _nodes[i];
+        if (_nodes[i] is not { } n) return;
         n.MaterialOverride = Material(_shots[i].Team);
         n.Scale = Vector3.One * size;
         n.Position = _shots[i].Pos;
@@ -131,7 +132,7 @@ public partial class PaintShots : Node3D
         if (!_shots[i].Live) return;
         if (_shots[i].HasAim) { LastMiss = _shots[i].Miss; Finished++; }
         _shots[i].Live = false;
-        _nodes[i].Visible = false;
+        if (_nodes[i] is { } hidden) hidden.Visible = false;
         Live--;
     }
 
@@ -149,7 +150,7 @@ public partial class PaintShots : Node3D
                 s.Pos += s.Vel * dt;
                 s.Age += dt;
                 if (s.Age > s.Life || _play.Arena.Layout.Raycast(prev, s.Pos, out _, out _, out _)) { Kill(i); continue; }
-                _nodes[i].Position = s.Pos;
+                if (_nodes[i] is { } debris) debris.Position = s.Pos;
                 continue;
             }
             s.Carry += dt;
@@ -158,7 +159,7 @@ public partial class PaintShots : Node3D
                 s.Carry -= PaintArc.StepSeconds;
                 StepShot(i, ref s);
             }
-            if (s.Live) _nodes[i].Position = s.Arc.Pos;
+            if (s.Live && _nodes[i] is { } blob) blob.Position = s.Arc.Pos;
         }
     }
 

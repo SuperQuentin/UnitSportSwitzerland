@@ -97,6 +97,7 @@ public partial class PaintPlay : Node3D
         Shots = new PaintShots { Name = "Shots" };
         AddChild(Shots);
         Shots.Setup(this);
+        if (Source.Unseen) { SetProcess(false); return; }
         if (Source.Offline)
         {
             Dummies = new PaintDummies { Name = "Dummies" };
@@ -229,6 +230,7 @@ public partial class PaintPlay : Node3D
     {
         switch (e)
         {
+            case var _ when Source.Unseen: break;
             case PaintBodyEvent.Dive: if (BodyLoud()) Play(PaintSounds.Dive, -4f); _view.Dived(PlayerLocal); break;
             case PaintBodyEvent.Grab: Play(PaintSounds.Dive, -8f); _view.Grabbed(PlayerLocal); break;
             case PaintBodyEvent.Pop: if (BodyLoud()) Play(PaintSounds.Pop, -2f); _view.Popped(PlayerLocal); _readyAt = GameClock.Now + PaintTuning.PopUpReady; break;
@@ -457,7 +459,7 @@ public partial class PaintPlay : Node3D
 
     public void Play(SfxBank bank, float db = 0f)
     {
-        if (_headless) return;
+        if (_headless || Source.Unseen) return;
         var (stream, pitch, jitter) = bank.Pick(Random.Shared);
         var p = _voices[_voice++ % _voices.Length];
         p.Stream = stream;
