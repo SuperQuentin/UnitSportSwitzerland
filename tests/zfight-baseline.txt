@@ -1492,9 +1492,9 @@
 37.5	Traffic / Bus, signs: 8 Veyrier, douane
 146.7	Traffic / Cyclist - 0
 1143.1	Traffic / Cyclist - 0 far
-74.4	Traffic / Cyclist - 0 mid
+131.8	Traffic / Cyclist - 0 mid
 474.1	Traffic / Cyclist - 1
-396.5	Traffic / Cyclist - 1 far
+519.6	Traffic / Cyclist - 1 far
 291.8	Traffic / Cyclist - 1 mid
 374.7	Traffic / Cyclist - 10
 295.2	Traffic / Cyclist - 11
