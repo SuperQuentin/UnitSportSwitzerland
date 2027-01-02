@@ -3,6 +3,10 @@
     "unitsport-playtest": {
       "type": "http",
       "url": "http://127.0.0.1:7801/mcp"
+    },
+    "unitsport-studio": {
+      "type": "http",
+      "url": "http://127.0.0.1:7802/mcp"
     }
   }
 }

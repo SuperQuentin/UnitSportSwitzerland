@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Film studio for an outside AI ([#3571](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3571))
+
+`tools/studio.sh`, then connect Claude Code (`.mcp.json`, `unitsport-studio`):
+- [ ] Have the AI write a short and ask for approval → read it in the window; **Approve and allow filming** → the AI can render, the film appears in the list, **show in folder** opens it
+- [ ] Reject with a reason → the AI reads the reason and cannot render; change the script after an approval → render refused until approved again
+- [ ] With the mouse, then the keyboard only, then a gamepad only: scroll the whole script (up and down), reach Reject, Approve and Cancel job; focus always visible
+- [ ] Close the window during a render → no Godot, bash or ffmpeg of the job stays running
+- [ ] An outdoor script with `CHUNKS`/`LEAVES` set films the real ground; the pictures in the panel are readable
+
 ## Music on arrival ([#3295](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3295))
 
 - [ ] Listen to the three pieces (`--sounds`, category "Arrival music", or `test_output/arrivalmusic/*.wav` after `--arrivalmusiccheck`): warm, slow, no click, harsh note or muddy bass; do they sound like music you want to arrive to?

@@ -79,10 +79,7 @@ case $FILM in workshop|solar) explainer=1 ;; esac
 SIZE=${SIZE:-1920x1080}
 main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 TRAILERS=${TRAILERS:-$main/test_output/trailer}
-# the chunks a terrain_location.json points at ({"chunks": "..."}), empty without one
-located() {
-  [ -f "$1" ] && sed -n 's/.*"chunks"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1
-}
+. tools/lib/chunks.sh
 # London (#2294): its region's leaves under the Earth frame, the real sun on Toronto's day
 film=()
 if [ "$FILM" = london ]; then
@@ -93,13 +90,7 @@ if [ "$FILM" = london ]; then
 fi
 # the set stands under the ground, which must have streamed in (its coarse tiles fill the frame); slow on a loaded machine
 [ -n "$explainer" ] && film=(--trailer-stage-timeout 600)
-if [ -z "${CHUNKS:-}" ]; then
-  if [ -f terrain_chunks/manifest.json ]; then CHUNKS=terrain_chunks
-  elif [ -n "$(located terrain_location.json)" ]; then CHUNKS=$(located terrain_location.json)
-  elif [ -n "$(located "$main/terrain_location.json")" ]; then CHUNKS=$(located "$main/terrain_location.json")
-  else CHUNKS="$main/terrain_chunks"
-  fi
-fi
+[ -n "${CHUNKS:-}" ] || CHUNKS=$(default_chunks "$main")
 case $CHUNKS in
   fixture:*) ;;
   *) [ "$FILM" = london ] || [ -f "$CHUNKS/manifest.json" ] || echo "warning: no manifest.json in $CHUNKS: the director will find no real tiles" >&2 ;;
