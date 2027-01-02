@@ -29,7 +29,7 @@ public sealed class FixtureLeaves
     private readonly FixtureCourse _course;
     private readonly LeafFrames _frames;
     private readonly HashSet<CubeKey> _leaves = new();
-    private readonly Dictionary<CubeKey, List<(RoadClass Class, float Width, List<(double A, double B, double Z)> Piece)>> _roads = new();
+    private readonly Dictionary<CubeKey, List<(RoadClass Class, float Width, bool Bridge, List<(double A, double B, double Z)> Piece)>> _roads = new();
 
     public CourseSource Source { get; }
     public IReadOnlySet<CubeKey> Leaves => _leaves;
@@ -73,7 +73,7 @@ public sealed class FixtureLeaves
             foreach (var (leaf, piece) in LeafSplit.AtLeaves(Source, pts))
             {
                 if (!_roads.TryGetValue(leaf, out var list)) _roads[leaf] = list = new();
-                list.Add((cls, width, piece));
+                list.Add((cls, width, _course.Bridges.Contains(road), piece));
             }
         }
     }
@@ -186,7 +186,7 @@ public sealed class FixtureLeaves
     {
         var segments = new List<RoadSegment>();
         if (_roads.TryGetValue(on.Leaf, out var pieces))
-            foreach (var (cls, width, piece) in pieces)
+            foreach (var (cls, width, bridge, piece) in pieces)
             {
                 var xyz = new float[piece.Count * 3];
                 for (int i = 0; i < piece.Count; i++)
@@ -194,7 +194,7 @@ public sealed class FixtureLeaves
                     var (x, y, z) = on.Local(piece[i].A, piece[i].B, piece[i].Z);
                     (xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]) = ((float)x, (float)y, (float)z);
                 }
-                segments.Add(new RoadSegment { Class = cls, Surface = RoadSurface.Paved, Width = width, Points = xyz });
+                segments.Add(new RoadSegment { Class = cls, Surface = RoadSurface.Paved, Width = width, Points = xyz, Flags = bridge ? RoadFlags.Bridge : RoadFlags.None });
             }
 
         var roads = new RoadTile { Segments = segments };

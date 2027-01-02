@@ -170,7 +170,7 @@ public partial class Sleepers : Node
         var at = body.NetGlobal;
         double alt = at.Alt;
         // riding (a vehicle goes on without it) or inside (interiors are far below): on the ground there
-        if (body.Ride != Player.RideKind.OnFoot || body.Indoors)
+        if (body.Ride != Player.RideKind.OnFoot || body.Indoors || body.BalloonState != 0)   // or up under a balloon (#3293)
         {
             if (GroundAt?.Invoke(at.Lv95.E, at.Lv95.N) is not { } ground)
             {

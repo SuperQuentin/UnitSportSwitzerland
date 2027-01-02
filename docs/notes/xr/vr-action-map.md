@@ -54,12 +54,14 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | elevator call / floor list (#557) | E / Y at the call button or in the cabin | ok: Y, or grip the call button or the cabin's panel; the list is a pointable panel (`XrUi`) | keep |
 | flat door, its lock (#557) | E / Y at the door | ok: Y, or grip the door; the dial on the stick | keep |
 | public toilet doors: washrooms, stalls, WCs (#1285) | E / Y at the door (the flat door's action) | ok: Y, or grip the door | keep |
+| staff doors of shops and banks: key lock, card reader (#3301) | E / Y at the door, with the staff key or card carried, else the dial or the pads | ok: Y, or grip the door; dial and pads as elsewhere | keep |
 | ride_menu | R / Y with nothing near | ok: Y, wrist menu (#437) | keep |
 | request_stop (#2105 B2): ask a timetabled bus or tram for its next stop | seated aboard: G / X (`request_stop`, before `car_door`); standing: E / Y within 0.6 m of a pole (its button) | ok: seated, grip (the seat's button, `TryInteract(byHand)` → `TryRequestStop`); standing, grip at a pole | keep |
 | car_door / gather | G / X (tap / hold) | ok: X; doors by grip | gather = **grip and pull** the resource |
 | emote_wheel | B / D-pad ↑ | ok: hold R stick ↑, aim with the right hand (#437); Sing (#2501) is its first page's last slot and puts a microphone in the figure's right hand, seen from the eye; the face mirror stays off in VR | keep |
 | Duet with the artist (#2888): E on the deck near the lead, or the wheel's Duet | E / Y (interact); wheel page Show | ok: the pad's interact through `XrPad`, or the wheel (hold R stick up, aim); one's own figure is not turned in the eye view | keep |
 | emote wheel's Faces pages (#2168): hold a face, "No face" lets go | B / D-pad ↑ held, pages Q / E / wheel / D-pad ← →, aim, let go | ok: the wheel's own way (hold R stick ↑, aim with the right hand, page as for the emotes); no head effects in one's own eye view | keep |
+| thumbs-up at somebody's gadget, a like (#3291): the emote wheel's "Thumbs up" ("Show" page), looking at it | B / D-pad ↑, page to Show | ok: the wheel's own way; in VR the body keeps its real facing, so turn to the gadget (not verified in a headset) | keep |
 | on-foot camera zoom (#1149): far out down to the face | Shift + wheel, = - / hold R3 + right stick up/down (a tap of R3 still switches the view) | n/a: VR is first person (#186), the head is the camera | keep |
 | phone camera app: walk while it is open (#1149) | WASD, Space / left stick, A | ok: the body already walks with the phone out in VR (#920) | keep |
 | phone (#889, #1825): out folded, a quick action, open on the last app, back; the body walks in every state | Y (out; again: open; again: away), ← → Enter or a digit, ↑ or Enter (open), Esc / Backspace / mouse 4 (↓ folded), hold the right button to look, a sprint start puts it away / quick menu › Phone, D-pad ← → A, D-pad ↑, B (hold B: put away; A is the phone's while out, no jump) | ok (#920): grip at the left front pocket or wrist menu › Phone; the real index tip taps, drags and swipes the glass, or the right ray and trigger press from afar (`XrPhone`); the free hand swings it open, X opens / folds, B back / away; the arm aims the camera app, the holding trigger shoots, the zoom is the on-glass 1x 2x 5x chips (a trigger pulled off the phone does nothing since #1253), turned round (or the Selfie button) it is a selfie; raised to the eyes it travels (a blink after 3 s), to an ear it answers; let go it goes home to the pocket | keep |
@@ -90,12 +92,14 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | spectator's target: next body (tap), turn to it (hold) (#1850) | ] / D-pad → | ok: the right stick down (`XrPad` sends D-pad → while spectating, the shoulders' layout); the cue is a HUD CanvasLayer, as the speed readout | keep |
 | climb ladder; free climbing (#1225) | W / S on a ladder; on a face: push W into it (in the air, or 0.25 s on the ground), then WASD / L stick | ok: stick as on a pad (seated play); rock faces and walls hand over hand (`XrClimb`, #439), drawing from the stamina meter (1 /s, 9 a metre) where it counts | keep |
 | climb-jump / kick off / let go (#1225, on a face) | Space, S + Space, Ctrl / A, stick back + A, B | ok: the pad's A, stick back + A, B; by hand: a fast pull is the hand climb, push off with both hands and let go, open both hands | a fast pull > 2 m/s as the climb-jump's boost (not yet) |
+| the smart binoculars' terrain scan (#3292): Use with them in hand, outdoors; 6 s recharge | use_item (left click / the pad's Use), the same Use as every held item; the control is named under the binoculars' panel (`InputHints`) | ok: the VR Use of a held item (no new binding); the ring and marks are world geometry, seen in the headset | keep |
 
 ## Items, building, inventory
 
 | Action | Kb / Pad | VR now | VR target |
 |---|---|---|---|
 | use_item / aim_item | LMB, RMB / RB, LB | ok: R / L trigger | camera and binoculars **raised to the eye** = aim |
+| sky balloon (#3293): tie, cut the line | Use (LMB / RB); Jump (Space / A) | ok: R trigger, the VR jump (no new binding) | a tug on the line to cut |
 | drop_item | Q / — | ok: fling an empty squeeze, or the wrist menu (#437) | a real throw by release velocity |
 | next / prev_item, slot_1-6 | Alt + wheel (the plain wheel zooms, #1369), 1-6 / D-pad → (tap) | ok: R stick ↓, a short grip at the right / left hip (#437) | slots shown at the hip |
 | holster_item (#1369) | `,`, the number of the slot in hand / hold D-pad → | ok: hold the grip at the right hip (0.35 s, a buzz): puts the item away, again draws it (`XrHands.AtHip`, `Gesture`) | keep |
@@ -323,6 +327,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | fun world air rings (#1396) | fly through them: no key | ok: fly as ever; the ring panel is a 2D `CanvasLayer` (`gap`: not shown in the headset) | the panel on the cockpit or the wrist |
 | free_cursor (#654) | tap Alt / — | n/a: VR points with the laser, a pad has no cursor | keep |
 | map screen: pan / zoom / draw / tool / search (#515, #799) | arrows, drag, wheel, T, F / L stick, LB RB, A, Y, X | ok on the panel (#799): the ray is the pointer, trigger click puts the marker down, trigger drag pans, left stick pans, on-map + / − zoom (the shoulders are muted there: in VR they are the trigger), popular places instead of typing; draw tools pointable under Advanced | a table-top relief map you reach into (#535)
+| music on arrival (#3295): a piece and a title where the view opens | none (a setting in Settings > Audio) | ok: nothing to press; the title is on the VR panel like any HUD; headset check in `tests/TO-TEST-BY-HUMAN.md` | keep |
 
 ## Coherence findings (what violated the rules)
 
@@ -359,3 +364,4 @@ work (#437, #438); 8 fixed by #435.
 | Shooting range: hold the breath, start the series | `sprint` Shift / L3, `jump` Space / A | new: L3, A | keep |
 | Shooting range (#2499): choose a Swiss programme; start it, the next string or stage | `range_programme` G / X, `jump` Space / A | new: the left X through `XrPad`, A; the commands, the clock and the result sheet are on the HUD panel | keep |
 | Shooting range (#2498): click the sights left / right / up / down (the hits move one ring) | `sight_left/right/up/down` the arrow keys / the D-pad | new: the right stick, all four ways, through `XrPad` while a lane is held (the snap turn is off there; `RangeSession.Held`) | read the monitor in the hand, turn the sight's drum by hand (`gap`) |
+| cardboard box (#3294): get under / out, share a friend's | Use item (LMB / RT), Jump comes out, E / X at a friend's box | Use, jump and interact through `XrPad` | the same; lowering the box over your head by hand later |

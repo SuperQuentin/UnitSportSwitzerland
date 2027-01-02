@@ -39,6 +39,7 @@ internal static class StandaloneProbes
         new(() => Audio.Tracker.TrackerProbe.ParseArgs() ? new Audio.Tracker.TrackerProbe { Name = "TrackerProbe" } : null),
         // restaurants, cafés, bars and clubs in hand-made buildings (#1242)
         new(() => Interiors.DiningProbe.ParseArgs() ? new Interiors.DiningProbe { Name = "DiningProbe" } : null),
+        new(() => Interiors.CommerceProbe.ParseArgs() ? new Interiors.CommerceProbe { Name = "CommerceProbe" } : null),
         // the four pinball tables built and played through their nodes (#1325)
         new(() => Interiors.Pinball.PinballProbe.ParseArgs() ? new Interiors.Pinball.PinballProbe { Name = "PinballProbe" } : null),
         // the arcade's machines with a screen, their small games drawn into it (#1326)

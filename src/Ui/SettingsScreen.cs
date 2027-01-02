@@ -106,6 +106,8 @@ public partial class SettingsScreen : Screen
                 v => GameSettings.Current.AmbienceVolume = (float)v, Percent);
             UiKit.SliderRow(rows, "Music", 0, 1, 0.05, s.MusicVolume,
                 v => GameSettings.Current.MusicVolume = (float)v, Percent);
+            UiKit.ToggleRow(rows, "Arrival music", s.ArrivalMusic, on => GameSettings.Current.ArrivalMusic = on,
+                "A piece where the view opens, after a long walk, ski or bicycle ride up");
             UiKit.OptionRow(rows, "Engine voice", new[] { "Realistic", "PS1 SPU", "NES 2A03", "C64 SID", "Genesis FM" }, (int)s.EngineVoice,
                 i => GameSettings.Current.EngineVoice = (UnitSport.Audio.EngineVoice)i, "Which sound chip the engines are rendered as");
             UiKit.ToggleRow(rows, "Variometer", s.Variometer, on => GameSettings.Current.Variometer = on,
@@ -169,6 +171,8 @@ public partial class SettingsScreen : Screen
                 v => v <= 0 ? "off" : $"{v:F0} min", "The last minutes of everyone in view, for the movie studio (F5 or Pause > Save clip)");
             UiKit.ToggleRow(rows, "Find servers on your network", s.LanDiscovery, on => GameSettings.Current.LanDiscovery = on,
                 "Lists LAN servers on the Multiplayer screen");
+            UiKit.ToggleRow(rows, "Others may tie a balloon to me", s.BalloonOk, on => GameSettings.Current.BalloonOk = on,
+                "A sky balloon takes you a kilometre up. You can always tie one to yourself, and jump cuts the line");
             // the adventure's navigation (#1226)
             rows.AddChild(UiKit.Spacer(6));
             rows.AddChild(UiKit.Section("Adventure"));

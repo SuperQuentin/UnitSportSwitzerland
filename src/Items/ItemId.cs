@@ -313,6 +313,14 @@ public enum ItemId
     // ---- the punk stage look (#2555, Avatar.Garments): double hoops (ears), the rose sweatshirt (top), PVC trousers (bottom) ----
     DoubleHoops = 670, RoseSweatshirt = 671, PvcTrousers = 672,
 
+    // ---- the cardboard box (#3294, docs/notes/items/cardboard-box.md; 680 is its own) ----
+    /// <summary>A cardboard box to hide under (<see cref="ItemUse.Box"/>).</summary>
+    CardboardBox = 680,
+
+    // ---- the sky balloon (#3293, docs/notes/items/sky-balloon.md) ----
+    /// <summary>Use ties it to the player in front, else to yourself (<see cref="Balloons"/>).</summary>
+    SkyBalloon = 681,
+
     // ---- the Zibelemärit (#1373, docs/notes/occasions/festival-zibelemaerit.md; 525-529 are its block) ----
     /// <summary>A braid of onions, bought at the Zwiebelzopf stall: worth nothing but the look in the hand.</summary>
     Zwiebelzopf = 525,
@@ -349,6 +357,12 @@ public enum ItemId
     BoardingPass = 610,
     /// <summary>A rental car's key (#2935): Use says where the car stands and tracks it. The server's record is what counts, a key can be lost.</summary>
     CarKey = 611,
+
+    // ---- staff doors of shops and banks (#3301): the data is the business's code (Interiors.StaffDoorLock) ----
+    /// <summary>A shop's staff key: E at its key lock opens it.</summary>
+    StaffKey = 612,
+    /// <summary>A staff card: E at its card reader opens it.</summary>
+    StaffCard = 613,
 
     // ---- the Fass 90 (#2489, docs/notes/items/fass-90.md): the olive normal one is Rifle (54); the other colours of it, then the precision version in all nine, generated from Fass90 ----
     /// <summary>The Fass 90 in black, and the seven colours after it (<see cref="Fass90"/>): they shoot like <see cref="Rifle"/>.</summary>
@@ -443,4 +457,8 @@ public enum ItemUse
     Read,
     /// <summary>Use opens it: a gift that turns into what it holds (<see cref="ItemId.BirthdayGift"/>, #1423).</summary>
     Open,
+    /// <summary>Use gets under it, Use again (or Jump) comes out (<see cref="ItemId.CardboardBox"/>, #3294); it is not used up.</summary>
+    Box,
+    /// <summary>Use ties the sky balloon to the player in front, else to yourself (#3293, <see cref="Balloons"/>).</summary>
+    Balloon,
 }

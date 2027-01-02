@@ -10,6 +10,14 @@ namespace UnitSport.Interiors;
 /// Some are locked (<see cref="InnerDoorPlan.Locked"/>): E opens the lock dial
 /// (<see cref="Loot.LootService.PickOther"/>), the server checks the numbers
 /// (<see cref="InnerDoorLock"/>) and the door stays unlocked for everyone until the server restarts.
+/// </para>
+///
+/// <para>
+/// Staff doors of shops and banks (#3301, <see cref="StaffDoorLock"/>) are the same leaves with a key lock or a card
+/// reader. E with the business's key or card opens them (the door locks again once shut); without it E picks the key
+/// lock with the dial or hacks the reader with the pads, which leaves the door unlocked. From the staff side they
+/// always open.
+/// </para>
 ///
 /// <para>
 /// Controls: E / Y at the door opens or shuts it, or starts the dial on a locked one; in VR, grip
@@ -66,7 +74,38 @@ public partial class InteriorManager
     }
 
     public bool InnerDoorOpen(string key, int door) => _innerOpen.Contains((key, door));
-    public bool InnerDoorLocked(InteriorLayout l, int door) => l.InnerDoors[door].Locked && !_innerUnlocked.Contains((l.Key, door));
+    public bool InnerDoorLocked(InteriorLayout l, int door) =>
+        (l.InnerDoors[door].Locked || l.InnerDoors[door].Lock != DoorLock.None) && !_innerUnlocked.Contains((l.Key, door));
+
+    /// <summary>A staff door's doorway in its plan's frame and the way out of the staff room, for <see cref="StaffDoorProbe"/>.</summary>
+    internal static (Vector3 At, Vector3 Out) StaffDoorway(InteriorLayout l, InnerDoorPlan d) => InnerDoorway(l, d);
+
+    /// <summary>For <see cref="StaffDoorProbe"/>: asks as a cheating client would, with no item and no prompt.</summary>
+    internal void ProbeStaffDoor(string key, int door, DoorOpener with, string code) => AskStaffDoor(key, door, with, code, Array.Empty<int>());
+
+    /// <summary>Whether a point of the plan is on the staff side of a staff door: in the room the leaf swings into.</summary>
+    private static bool StaffSide(InteriorLayout l, InnerDoorPlan d, Vector3 local)
+    {
+        var (at, way) = InnerDoorway(l, d);
+        return d.Lock != DoorLock.None && (local - at).Dot(way) < -0.05f;
+    }
+
+    /// <summary>A business's code, worked out once: the prompt asks every frame.</summary>
+    private readonly Dictionary<(string Key, int Unit), string> _staffCodes = new();
+
+    private string StaffCode(string key, int unit) =>
+        _staffCodes.TryGetValue((key, unit), out var code) ? code : _staffCodes[(key, unit)] = StaffDoorLock.Code(key, unit);
+
+    /// <summary>Whether this player carries the key or card that opens the door.</summary>
+    private bool HasStaffItem(InteriorLayout l, InnerDoorPlan d)
+    {
+        if (Items.ItemController.Instance?.Inventory is not { } pack) return false;
+        var item = d.Lock == DoorLock.Card ? Items.ItemId.StaffCard : Items.ItemId.StaffKey;
+        string code = StaffCode(l.Key, d.Unit);
+        for (int i = 0; i < pack.Capacity; i++)
+            if (pack[i].Id == item && pack[i].Data == code) return true;
+        return false;
+    }
 
     private bool TryInnerDoor(FootPlayer p, Vector3 local) => WorkInnerDoor(p, InnerDoorAt(_current!, local, InnerDoorReach));
 
@@ -76,7 +115,14 @@ public partial class InteriorManager
     {
         if (door < 0) return false;
         var l = _current!;
-        if (InnerDoorLocked(l, door))
+        var d = l.InnerDoors[door];
+        if (InnerDoorOpen(l.Key, door)) { AskInnerDoor(l.Key, door, false); return true; }
+        if (d.Lock != DoorLock.None && InnerDoorLocked(l, door) && CurrentNode is { } node && !StaffSide(l, d, node.ToLocal(p.GlobalPosition)))
+        {
+            WorkStaffDoor(p, l, door);
+            return true;
+        }
+        if (d.Lock == DoorLock.None && InnerDoorLocked(l, door))
         {
             if (Loot.LootService.Instance is not { } loot) return true;
             string key = l.Key;
@@ -88,8 +134,71 @@ public partial class InteriorManager
             });
             return true;
         }
-        AskInnerDoor(l.Key, door, !InnerDoorOpen(l.Key, door));
+        AskInnerDoor(l.Key, door, true);
         return true;
+    }
+
+    /// <summary>A locked staff door from its public side: the key or card, else the dial or the pads.</summary>
+    private void WorkStaffDoor(FootPlayer p, InteriorLayout l, int door)
+    {
+        var d = l.InnerDoors[door];
+        string key = l.Key;
+        bool card = d.Lock == DoorLock.Card;
+        if (HasStaffItem(l, d))
+        {
+            AskStaffDoor(key, door, card ? DoorOpener.Card : DoorOpener.Key, StaffCode(key, d.Unit), Array.Empty<int>());
+            return;
+        }
+        if (Loot.LootService.Instance is not { } loot) return;
+        _innerPicking = (key, door);
+        if (card)
+            loot.HackOther(p, "card reader", StaffDoorLock.Sequence(key, door),
+                seq => AskStaffDoor(key, door, DoorOpener.Pads, "", seq));
+        else
+            loot.PickOther(p, "staff door", InnerDoorLock.Combination(key, door), 1.6f,
+                combo => AskStaffDoor(key, door, DoorOpener.Dial, "", combo));
+    }
+
+    private void AskStaffDoor(string key, int door, DoorOpener with, string code, int[] tried)
+    {
+        if (Online) RpcId(1, MethodName.RequestStaffDoor, key, door, (int)with, code, tried);
+        else ServeStaffDoor(MyId, key, door, with, code, tried);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RequestStaffDoor(string key, int door, int with, string code, int[] tried)
+    {
+        if (!Multiplayer.IsServer()) return;
+        ServeStaffDoor(Multiplayer.GetRemoteSenderId(), key, door, (DoorOpener)with, code, tried);
+    }
+
+    /// <summary>
+    /// Server (or offline): a try at a staff door with its key or card, the dial or the pads. Right: swung open for
+    /// everyone; a picked or hacked lock stays unlocked, a key or card leaves it locked once shut again.
+    /// </summary>
+    private void ServeStaffDoor(long sender, string key, int door, DoorOpener with, string code, int[] tried)
+    {
+        if (!_cache.TryGetValue(key, out var l) || door < 0 || door >= l.InnerDoors.Count) return;
+        var d = l.InnerDoors[door];
+        if (d.Lock == DoorLock.None || Online && SpaceOf(sender) != key) return;
+        // online, somebody the server cannot see is in reach of nothing; offline it is the player at the door
+        float distance = Online ? float.MaxValue : 0;
+        bool staffSide = false;
+        if (LocalOf(sender, l) is { } at)
+        {
+            var (way, _) = InnerDoorway(l, d);
+            distance = FloorAt(l, at.Y) == d.Floor ? new Vector2(way.X - at.X, way.Z - at.Z).Length() : float.MaxValue;
+            staffSide = StaffSide(l, d, at);
+        }
+        if (!StaffDoorLock.Opens(d.Lock, with, staffSide, distance, InnerDoorReach + ServerLiftSlack, key, d.Unit, door, code, tried))
+        {
+            GD.Print($"[staffdoor] peer {sender} refused at {key} door {door} with {with}");
+            if (sender == MyId) InnerPickRefused(); else RpcId(sender, MethodName.InnerPickRefused);
+            Refuse(sender, "That does not open this door.");
+            return;
+        }
+        GD.Print($"[staffdoor] {key} door {door} opened by peer {sender} with {with}");
+        BroadcastInner(key, door, true, with is DoorOpener.Dial or DoorOpener.Pads);
     }
 
     /// <summary>The flat door E works from <paramref name="local"/>, and its leaf to outline (#1286).</summary>
@@ -98,7 +207,14 @@ public partial class InteriorManager
         int door = InnerDoorAt(_current!, local, InnerDoorReach);
         if (door < 0) return null;
         var leaf = Items.Outline.Of(node.InnerLeaf(door));
-        if (InnerDoorLocked(_current!, door)) return new(InputHints.Prompt(PlayerInput.InteractMount, "Pick the lock"), leaf);
+        var plan = _current!.InnerDoors[door];
+        if (InnerDoorLocked(_current, door) && !InnerDoorOpen(_current.Key, door) && !StaffSide(_current, plan, local))
+        {
+            string what = plan.Lock == DoorLock.None ? "Pick the lock"
+                : plan.Lock == DoorLock.Card ? HasStaffItem(_current, plan) ? "Swipe the staff card" : "Hack the card reader"
+                : HasStaffItem(_current, plan) ? "Unlock with the staff key" : "Pick the lock";
+            return new(InputHints.Prompt(PlayerInput.InteractMount, what), leaf);
+        }
         return new(InputHints.Prompt(PlayerInput.InteractMount, InnerDoorOpen(_current!.Key, door) ? "Close the door" : "Open the door"), leaf);
     }
 
@@ -125,7 +241,12 @@ public partial class InteriorManager
             Refuse(sender, "Too far from the door.");
             return;
         }
-        if (InnerDoorLocked(l, door)) { Refuse(sender, "This door is locked."); return; }
+        // shutting is always allowed; a staff door opens by hand from the staff side only
+        if (open && InnerDoorLocked(l, door) && !(LocalOf(sender, l) is { } from && StaffSide(l, l.InnerDoors[door], from)))
+        {
+            Refuse(sender, "This door is locked.");
+            return;
+        }
         if (InnerDoorOpen(key, door) != open) BroadcastInner(key, door, open, false);
     }
 
@@ -140,7 +261,7 @@ public partial class InteriorManager
     private void ServeInnerPick(long sender, string key, int door, int[] combo)
     {
         if (!_cache.TryGetValue(key, out var l) || door < 0 || door >= l.InnerDoors.Count) return;
-        if (Online && SpaceOf(sender) != key) return;
+        if (Online && SpaceOf(sender) != key || l.InnerDoors[door].Lock != DoorLock.None) return;
         if (!InnerDoorLock.Opens(key, door, combo))
         {
             GD.Print($"[flatdoor] peer {sender} gave a wrong combination for {key} door {door}");
@@ -203,6 +324,7 @@ public partial class InteriorManager
             var l = node.Layout;
             for (int i = 0; i < l.InnerDoors.Count; i++)
             {
+                if (l.InnerDoors[i].Lock == DoorLock.Card) node.SetReader(i, _innerOpen.Contains((plan, i)) || _innerUnlocked.Contains((plan, i)));
                 float target = _innerOpen.Contains((plan, i)) ? 1f : 0f;
                 float now = _innerSwing.GetValueOrDefault((plan, i));
                 if (now == target && node.InnerSwing(i) == target) continue;

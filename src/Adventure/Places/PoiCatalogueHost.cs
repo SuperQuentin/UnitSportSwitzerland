@@ -62,7 +62,10 @@ public static class PoiCatalogueHost
         if (FixtureRequested)
         {
             var (e, n) = fixtureStart ?? (PoiCatalogue.FixtureE, PoiCatalogue.FixtureN);
-            var fixture = PoiCatalogue.Fixture(e, n);
+            var data = PoiCatalogue.FixtureData(e, n);
+            // #3294: the travel check's parcel post needs a second rail station; no other check counts it
+            if (Navigation.TravelCheck.Requested) data.Pois.Add(Navigation.TravelCheck.SecondStation(e, n));
+            var fixture = new PoiCatalogue(data);
             // the fixture's own alias, as a curated card would give one
             fixture.AddAliases(new[] { ("peak:fixture-peak", fixture.OfKind(PoiKind.Peak)[0].Id) });
             _nextCards = new Dictionary<Poi, AtlasCard>
