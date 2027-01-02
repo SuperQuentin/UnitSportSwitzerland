@@ -34,7 +34,7 @@ public partial class StaffDoorProbe : ChatProbe
     public override async void _Ready()
     {
         _role = Role ?? "A";
-        bool alone = _role == "offline";
+        bool alone = _role == "OFFLINE";
         if (alone) { if (!await Until(() => Me is { } p && p.IsOnFloor(), 120)) { Fail("no player on the ground"); return; } }
         else if (!await Joined(120)) return;
         var me = Me!;
@@ -118,9 +118,9 @@ public partial class StaffDoorProbe : ChatProbe
             if (there = LootService.NearestContainer(me, card.Plan, node) == card.Piece) break;
         }
         if (!there || !loot.TrySearch(me) || !await Until(() => loot.IsOpen && !loot.Waiting, 10)) { Fail($"could not search the {f.Type} the card is in"); return false; }
-        var stack = loot.OpenContents().FirstOrDefault(c => c.Stack.Id == ItemId.StaffCard, (-1, ItemStack.Empty));
-        if (stack.Index < 0) { Fail("the card is not there"); return false; }
-        loot.Take(stack.Index);
+        int index = loot.OpenContents().Where(c => c.Stack.Id == ItemId.StaffCard).Select(c => c.Index).FirstOrDefault(-1);
+        if (index < 0) { Fail("the card is not there"); return false; }
+        loot.Take(index);
         bool got = await Until(() => Pass() != null, 6);
         loot.Close();
         Expect(got && Pass()!.StartsWith(StaffPass.Head(DoorLock.Card, card.Plan.Key, card.Plan.InnerDoors[card.Leaf].Unit), StringComparison.Ordinal), "took the card, with this business's pass");
