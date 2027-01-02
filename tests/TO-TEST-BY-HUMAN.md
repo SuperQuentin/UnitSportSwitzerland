@@ -2916,6 +2916,25 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] At the information desk press E, then the same with a pad and in VR → the buttons are easy to go through, and following "to your left" really leads there
 - [ ] Find the room for prayer (large terminals, past security) → it looks calm and respectful; one can sit on its seats
 
+## Bank and shop layouts ([#3301](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3301), PR [#3304](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3304))
+
+In a town with banks and mapped shops, in Cartoon, then PS1:
+- [ ] Enter a large, a medium and a small bank → a counter hall, an advice bank, a village agency; each reads as a bank at a glance. Do the large halls feel used, not crowded?
+- [ ] Enter shops of different kinds in one street (bakery, grocery, pharmacy, clothes, bicycles, hairdresser) → each is told by its furniture alone, and you walk from the door to the counter without getting stuck
+- [ ] Hairdresser vs beauty salon, sport shop vs sport rental: each is told apart at a glance, also narrow units with many side windows look stocked
+- [ ] Walk up to a staff door with a key lock and one with a card reader -> you can tell them apart at a glance, and the reader turns green while it opens
+- [ ] Walk into a large bank hall -> a clear way from the door to the counter, advice desks in rows with screens, cash machines by the entrance; does it read as a bank and not as a furniture store, and can you pass between the desks?
+- [ ] A shoe shop, a sport shop and a ski rental -> the shoe walls show shoes (they were plain dark blocks); in a large rental, walk between the rack rows and up to the counter
+- [ ] A hairdresser -> every salon chair has its mirror in front of it, also in a narrow one, and you can still walk to the basins
+- [ ] Hold the staff key and the staff card, first and third person -> pinched, not floating, not through the thumb
+- [ ] Search a desk in the front room, take the staff key or card, look at it in the hand, then E at its door -> it opens, and locks again once shut
+- [ ] Without the item: the dial on a key lock and the pads on a reader, with keyboard and with a gamepad -> both can be finished and leave the door unlocked
+- [ ] From the staff side -> E / Y always opens the door
+- [ ] In VR: grip a staff door or its reader carrying the key or card, and pick / hack one without it
+- [ ] E (then the pad's use button) at a teller desk and at a cash machine → the deposit and withdraw screen opens, and the amounts are right after closing it
+- [ ] In a larger building with a bank unit: its desk and its cash machine work the same, online too
+- [ ] In VR: the desk and the cash machine can be reached and used, and the screen is readable
+
 ## Walk-in gondolas and cable cars ([#2341](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/2341), PR [#3392](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3392))
 
 - [ ] Fun world, the gondola beside the snow hill: walk into a cabin as it passes, stand, look round, walk about, walk out at the top, ride another down → no key asked for; is there time enough to get in and out without hurrying?

@@ -30,7 +30,8 @@ public partial class InteractOutlineCheck : Node
     /// <summary>The furniture a prompt source acts on (CinemaBooths, ChurchRadios, LootService, ShopService).</summary>
     private static bool Targeted(FurnitureType t) =>
         t is FurnitureType.BoothPanel or FurnitureType.ChurchRadio or FurnitureType.ShopCounter or FurnitureType.VendingMachine
-            or FurnitureType.TellerDesk || Loot.LootTables.IsLootable(t);
+            or FurnitureType.TellerDesk
+            or FurnitureType.CashMachine || Loot.LootTables.IsLootable(t);
 
     public override void _Ready()
     {

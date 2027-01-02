@@ -95,6 +95,12 @@ public static partial class InteriorGenerator
     /// <summary>The ground-floor street doors a plan has a doorway for.</summary>
     private static int Opened(InteriorLayout l) => l.AllEntrances().Count(e => e.Level == 0);
 
+    /// <summary>
+    /// Set while the building holds a restaurant, café or bar: the venue owns its ground floor (<see cref="DiningUnits"/>),
+    /// so no shop ground plan and no staff door (#3301). Per thread.
+    /// </summary>
+    [ThreadStatic] private static bool _venueGround;
+
     /// <summary>Whether the last plan on this thread was made on the front rectangle (<see cref="TryOnCore"/>).</summary>
     [ThreadStatic] private static bool _onCore;
 
@@ -105,6 +111,7 @@ public static partial class InteriorGenerator
         why = "";
         var rng = new Random(StableHash(fp.Key.ToString()));
         var (h, n) = Storeys(b);
+        _venueGround = dining is { Count: > 0 };
 
         var layout = new InteriorLayout
         {
@@ -134,7 +141,11 @@ public static partial class InteriorGenerator
 
         // a building holding a restaurant or a bar (#1242) is that, not one of the banks the dice make up
         bool bank = BuildingFootprint.IsBank(fp) && dining is not { Count: > 0 };
-        if (bank) layout.Type = BuildingType.Bank;
+        if (bank)
+        {
+            layout.Type = BuildingType.Bank;
+            layout.BankStyle = BankStyleOf(layout.Key, fp.Width * fp.Depth);
+        }
         layout.Shop = BuildingFootprint.ShopOf(fp, rural);
 
         // An industrial site (#497) or an IKEA (#501) plans its own hall, so none of the house
@@ -156,6 +167,7 @@ public static partial class InteriorGenerator
             // the rooms stay what was drawn: no restaurant OSM has in the building takes one (#3269; it made an owner's
             // living room and kitchen its own)
             FrontWindows(layout, fp);
+            ShopKinds(layout, fp);
             Furnish(layout, rng);
             foreach (var (piece, t) in extra) piece.Type = t;
             return layout;
@@ -229,8 +241,10 @@ public static partial class InteriorGenerator
         FitRooms(layout, fp, outline);
         _onCore = onCore;
         FrontWindows(layout, fp);
+        ShopKinds(layout, fp);
 
         Furnish(layout, rng);
+        if (!_venueGround) StaffDoors(layout);
         return layout;
     }
 
@@ -609,6 +623,7 @@ public static partial class InteriorGenerator
         }
 
         l.Below = below;
+        float wayIn = l.EntryX; // the facade door's own place, before the core takes it
         float coreW = floors > 1 ? 2 * LaneWidth + WalkWidth : 2.2f;
         if (W < coreW + 1.0f) return false;
 
@@ -636,18 +651,27 @@ public static partial class InteriorGenerator
 
         float clear = h - Slab;
         l.Floors.Clear();
+        // a shop's or a bank's ground floor without the corridor through it (#3301), where the footprint allows
+        l.GroundPlan = GroundStyle.Corridor;
+        l.CorridorWhy = null;
+        l.OpenFits = false;
+        var open = !_venueGround && (bank || kind == BuildingKind.Commercial && !apartment && !residential)
+            ? OpenGroundOf(l, fp, floors > 1 ? MathF.Min(zs0, hd - 2.4f) : hd - Math.Clamp(D * 0.35f, 2.4f, 4.5f), floors > 1, runZ0, c0, c1)
+            : null;
         for (int f = 0; f < floors; f++)
         {
             int level = f - below;
             var floor = new FloorPlan();
+            var here = level == 0 && open?.Plan != GroundStyle.SideOffice ? open : null;
             var core = new RoomPlan
             {
-                X0 = c0, Z0 = -hd, X1 = c1, Z1 = hd,
+                // an open ground floor keeps of the core only the stair's lobby at the back
+                X0 = c0, Z0 = here?.Split ?? -hd, X1 = c1, Z1 = hd,
                 Type = level == 0 ? (apartment || kind is BuildingKind.Commercial or BuildingKind.Civic ? RoomType.Lobby : RoomType.Hall)
                     : RoomType.Landing,
             };
-            floor.Rooms.Add(core);
-            if (level == 0)
+            if (here == null || floors > 1) floor.Rooms.Add(core);
+            if (level == 0 && here == null)
                 core.Openings.Add(new OpeningPlan
                 {
                     Side = Side.Front, Center = l.EntryX, Width = dw, Bottom = 0,
@@ -671,12 +695,30 @@ public static partial class InteriorGenerator
                 }
             }
 
+            if (here != null)
+            {
+                OpenGround(l, floor, here, bank, floors > 1, c0, c1, Fit(wayIn, -hw + dw / 2 + 0.2f, hw - dw / 2 - 0.2f), dw, clear);
+                l.GroundPlan = here.Plan;
+                AddWindows(l, floor, level);
+                l.Floors.Add(floor);
+                continue;
+            }
+
             // where on each long side of the core a door may open: not beside a stair run,
             // except on the walkway side, which is floor all the way along
             var walkLeft = floors > 1
                 ? new List<(float, float)> { (-hd, runZ0), (runZ1, hd) }
                 : new List<(float, float)> { (-hd, hd) };
             var walkRight = new List<(float, float)> { (-hd, hd) };
+
+            if (level == 0 && open is { Plan: GroundStyle.SideOffice })
+            {
+                SideOffice(l, floor, open, bank, walkLeft, walkRight, c0, c1, clear);
+                l.GroundPlan = GroundStyle.SideOffice;
+                AddWindows(l, floor, level);
+                l.Floors.Add(floor);
+                continue;
+            }
 
             int unitId = 0;
             var sides = new List<RectPlan>();
@@ -689,7 +731,7 @@ public static partial class InteriorGenerator
             if (residential || level < 0 || bank && level == 0)
             {
                 var program = level < 0 ? CellarProgram(apartment, sideArea, rng)
-                    : bank ? BankProgram(sideArea)
+                    : bank ? BankProgram(sideArea, l.BankStyle)
                     : HouseProgram(level, above, sideArea, rng);
                 // hand each side a share of the program by area, biggest rooms first
                 var shares = sides.Select(_ => new List<Item>()).ToList();
@@ -788,15 +830,6 @@ public static partial class InteriorGenerator
         }
         int n = Math.Clamp((int)MathF.Round(area / 22f), 1, extras.Count);
         p.AddRange(extras.Take(n));
-        return p;
-    }
-
-    /// <summary>A bank's ground floor: the banking hall at the street, the advisers' office, the vault at the back.</summary>
-    private static List<Item> BankProgram(float area)
-    {
-        var p = new List<Item> { new(RoomType.BankHall, 5f), new(RoomType.Vault, 1.8f) };
-        if (area > 60) p.Add(new Item(RoomType.Office, 1.6f));
-        if (area > 90) p.Add(new Item(RoomType.WC, 0.6f));
         return p;
     }
 
@@ -1126,6 +1159,13 @@ public static partial class InteriorGenerator
         new(FurnitureType.Heater, 0.7f, 0.25f, 0.6f, true),
         new(FurnitureType.Chair, 0.5f, 0.5f, 0.9f, false),
     };
+
+    private static bool TryPlaceVending(InteriorLayout l, int f, RoomPlan r, List<RectPlan> placed, List<RectPlan> blocked, Random rng)
+    {
+        int before = l.Furniture.Count;
+        TryPlace(l, f, r, VendingPiece, placed, blocked, rng);
+        return l.Furniture.Count > before;
+    }
 
     private static readonly Piece VendingPiece = new(FurnitureType.VendingMachine, 0.9f, 0.8f, 1.85f, true);
 
@@ -1561,6 +1601,14 @@ public static partial class InteriorGenerator
                         TryPlace(l, f, r, p, placed, blocked, rng);
                     continue;
                 }
+                // a shop by its kind, a bank's ground floor by its layout (#3301)
+                if (r.Type == RoomType.Shop && r.Front != ShopFrontKind.None) {
+                    ShopLayout(l, f, r, placed, blocked, rng);
+                    // without a corridor and a lobby at the street, the shop floor takes the building's PAUSA machine
+                    if (vending && f == l.Below && l.GroundPlan != GroundStyle.Corridor && TryPlaceVending(l, f, r, placed, blocked, rng)) vending = false;
+                    continue;
+                }
+                if (f == l.Below && BankLayout(l, f, r, placed, blocked, rng)) continue;
                 if (r.Type == RoomType.Nave) { Pews(l, f, r, placed, blocked); continue; }
                 if (r.Type == RoomType.Classroom) Desks(l, f, r, placed, blocked);
                 if (r.Type == RoomType.Vault) { Vault(l, f, r, placed, blocked, rng); continue; }
@@ -1622,14 +1670,21 @@ public static partial class InteriorGenerator
     {
         if (l.Furniture.Any(f => f.Type == FurnitureType.ShopCounter && f.Floor == l.Below)) return;
         var ground = rooms.Where(x => x.Floor == l.Below)
-            .OrderByDescending(x => x.Room.Type is RoomType.Shop or RoomType.Garage).ThenByDescending(x => x.Room.Area).ToList();
+            // never in a bank agency's room (#3301) while another will do
+            .OrderByDescending(x => x.Room.Front != ShopFrontKind.Bank)
+            .ThenByDescending(x => x.Room.Type is RoomType.Shop or RoomType.Garage).ThenByDescending(x => x.Room.Area).ToList();
         foreach (float width in new[] { 2.0f, 1.5f, 1.1f })
             foreach (var c in ground)
                 foreach (bool wall in new[] { true, false })
                 {
                     int before = l.Furniture.Count;
                     TryPlace(l, c.Floor, c.Room, new Piece(FurnitureType.ShopCounter, width, 0.6f, 1.0f, wall), c.Placed, c.Blocked, rng);
-                    if (l.Furniture.Count > before) return;
+                    if (l.Furniture.Count <= before) continue;
+                    // and somebody can walk up to it
+                    var spot = UseSpot(l.Furniture[before], 0.8f);
+                    if (CanReach(c.Room, c.Placed, (spot.X0 + spot.X1) / 2, (spot.Z0 + spot.Z1) / 2, 0.6f)) return;
+                    l.Furniture.RemoveAt(before);
+                    c.Placed.RemoveAt(c.Placed.Count - 1);
                 }
     }
 
@@ -1646,6 +1701,8 @@ public static partial class InteriorGenerator
             int before = l.Furniture.Count;
             TryPlace(l, f, r, VaultSafePiece, placed, blocked, rng);
             if (l.Furniture.Count == before) break;
+            // the next one never stands where this one is cracked from (#3301)
+            blocked.Add(UseSpot(l.Furniture[^1], 0.8f));
         }
         TryPlace(l, f, r, new Piece(FurnitureType.Crate, 0.7f, 0.5f, 0.5f, true), placed, blocked, rng);
     }

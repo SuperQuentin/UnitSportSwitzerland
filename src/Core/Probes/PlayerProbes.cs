@@ -18,7 +18,7 @@ internal static class PlayerProbes
     public static bool WantScratchInventory =>
         WorldTools.Requested || Airports.Passenger.PassengerProbe.Role != null || Airports.Passenger.AirportStayProbe.Role != null || Airports.Passenger.ApronBusProbe.Role != null || Airports.Journey.AirportJourneyProbe.Requested || Items.InventoryUiProbe.Requested || Items.EconomyProbe.Password != null
             || Net.TransferProbe.Role != null || Items.SwissNetProbe.Role != null || Player.AuraNetProbe.Role != null || Items.BeatFieldProbe.Requested || Player.TractorCheck.Role != null
-            || Loot.LootSyncProbe.Role != null || Loot.LockSyncProbe.Role != null || Interiors.LiftSyncProbe.Role != null || Interiors.HallCarProbe.Role != null || Loot.BankProbe.Role != null || Net.IdsNetProbe.Role != null
+            || Loot.LootSyncProbe.Role != null || Loot.LockSyncProbe.Role != null || Interiors.LiftSyncProbe.Role != null || Interiors.StaffDoorProbe.Role != null || Interiors.HallCarProbe.Role != null || Loot.BankProbe.Role != null || Net.IdsNetProbe.Role != null
             || Player.AirfieldVehicleNetProbe.Role != null || World.StandAircraftNetProbe.Role != null || Airports.Ramp.ApronSecurityProbe.Role != null || Items.PlacedProbe.Role != null || Birds.BirdNetProbe.Role != null || Birds.PigeonNetProbe.Role != null || Player.UfoNetProbe.Role != null || Player.OrbitNetProbe.Role != null || World.Bodies.MoonNetProbe.Role != null || World.Moon.ColonyNetProbe.Role != null || Trainer.GroupRideNetProbe.Role != null || Player.ShuttleNetProbe.Role != null || Player.AirlinerNetProbe.Role != null || Player.StairsNetProbe.Role != null || Player.ExcavatorNetProbe.Role != null || Items.SitePalletNetProbe.Role != null || Loot.YardLootNetProbe.Role != null || Terrain.Construction.CraneNetProbe.Role != null || Items.BedNetProbe.Role != null || Player.HoldNetProbe.Role != null || Player.FreighterNetProbe.Role != null || Player.An124NetProbe.Role != null || Items.PhotoProbe.Requested || Items.UseAnimProbe.Role != null || Avatar.FursuitNetProbe.Role != null
             || Items.ShotgunProbe.Role != null || Items.PlantProbe.Role != null || Items.DropCheck.Requested || Items.TerrainScanCheck.Requested || Items.TerrainScanNetProbe.Role != null
             || Items.PvpProbe.Role != null || Bots.BotProbe.Role != null || Bots.BotIndoorProbe.Role != null || BattleRoyale.BrBotProbe.Requested || Bots.BotFilmProbe.Requested || Bots.ShuttleBotNetProbe.Requested || BattleRoyale.BrProbe.Role != null || Items.InteractCheck.Requested || Items.RadioPanelProbe.Requested
@@ -145,6 +145,7 @@ internal static class PlayerProbes
         if (Interiors.SiteUpperNetProbe.Role != null) w.Add(new Interiors.SiteUpperNetProbe(w.Items, w.Origin));
         if (Loot.LockSyncProbe.Role != null) w.Add(new Loot.LockSyncProbe(w.Items, w.Origin));
         if (Interiors.LiftSyncProbe.Role != null) w.Add(new Interiors.LiftSyncProbe(w.Items, w.Origin));
+        if (Interiors.StaffDoorProbe.Role != null) w.Add(new Interiors.StaffDoorProbe(w.Items, w.Origin));
         if (Interiors.HallCarProbe.Role != null) w.Add(new Interiors.HallCarProbe(w.Items, w.Origin));
         if (Loot.BankProbe.Role != null) w.Add(new Loot.BankProbe(w.Items, w.Origin));
         if (Net.IdsNetProbe.Role != null) w.Add(new Net.IdsNetProbe(w.Items));

@@ -198,13 +198,14 @@ public partial class Handshake : Node
     /// 142 (#3292): ItemEventKind.ScanPulse (the smart binoculars' terrain scan), which an older build would not draw.
     /// 143 (#3293): sky balloons. World/Balloons (Ask, Order, Took, Answer), bodies publish BalloonState and BalloonConsent, ItemEventKind 14.
     /// 144 (#3294): the cardboard box (ItemId 680, PoseKind 12 under it, a passenger under another's box); an older build draws a standing figure for both
-    public const int Protocol = 144;
+    /// 145 (#3301): the staff doors of shops and banks (World/InteriorManager RequestStaffDoor) and items 612 and 613.
+    public const int Protocol = 145;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "144:e9b504f05b69b3a5";
+    public const string RpcFingerprint = "145:de5602595bb36094";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
