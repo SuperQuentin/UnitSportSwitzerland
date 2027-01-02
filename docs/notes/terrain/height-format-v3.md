@@ -14,6 +14,8 @@
   (2) the first tile decoded by `ChunkCodec.Decode(stream)` (`ChunkFormat.Adopt`). A tile of the other
   version afterwards throws "Tile is height format vN but this process decodes vM" instead of being wrong
   by metres. Default: v2.
+- **A saved server index never overrides a local map** (#2595): at startup `MergeCachedIndex` ignores one in another format (its tiles
+  too, with a warning); without a local map it names the format. A live join still calls `UseFormat()` on the server's manifest.
 - **Both versions read**: `ChunkCodec.Decode(stream, out HeightEncoding)` takes either version and touches no
   global state (tests, tools that look at one tile); `Encode(grid, stream, encoding)` writes either. A Swiss
   build keeps its v2 tiles and manifest (`formatVersion` 2, no `heightOffsetM`, read as 0): nothing to

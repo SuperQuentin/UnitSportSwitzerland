@@ -20,12 +20,33 @@ public class TerrainFormatTests
         ChunkFormat.Use(2);
         try
         {
-            Assert.Null(TerrainManifest.ReadForOrigin(IndexJson(3, 2600000, 1200000), 2579000, 1109000));
+            Assert.Null(TerrainManifest.ReadForOrigin(IndexJson(3, 2600000, 1200000), 2579000, 1109000, false, out var why));
+            Assert.Contains("another origin", why);
             Assert.Equal(2, ChunkFormat.Version);
 
-            var same = TerrainManifest.ReadForOrigin(IndexJson(3, 2579000, 1109000), 2579000, 1109000);
+            // no local map (a fresh clone): the saved index names the format
+            var same = TerrainManifest.ReadForOrigin(IndexJson(3, 2579000, 1109000), 2579000, 1109000, false, out why);
             Assert.NotNull(same);
+            Assert.Null(why);
             Assert.Equal(3, ChunkFormat.Version);
+        }
+        finally { ChunkFormat.Use(2); }
+    }
+
+    [Fact]
+    public void Cached_index_in_another_height_format_than_the_local_map_is_ignored()
+    {
+        ChunkFormat.Use(2);
+        try
+        {
+            Assert.Null(TerrainManifest.ReadForOrigin(IndexJson(3, 2579000, 1109000), 2579000, 1109000, true, out var why));
+            Assert.Contains("v3", why);
+            Assert.Contains("v2", why);
+            Assert.Equal(2, ChunkFormat.Version);
+
+            // the local map's own format still merges
+            Assert.NotNull(TerrainManifest.ReadForOrigin(IndexJson(2, 2579000, 1109000), 2579000, 1109000, true, out why));
+            Assert.Null(why);
         }
         finally { ChunkFormat.Use(2); }
     }

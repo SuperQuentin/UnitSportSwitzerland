@@ -56,16 +56,27 @@ public sealed class TerrainManifest
     }
 
     /// <summary>
-    /// Parses a saved index and adopts its height format only if it is from the world starting at
-    /// (<paramref name="originE"/>, <paramref name="originN"/>); null (and the format untouched) for another
-    /// world's index, whose tiles are ignored and whose format must not flip the process's decoder.
+    /// Parses a saved index and adopts its height format. Null, with the reason in <paramref name="ignored"/>
+    /// and the format untouched, for an index to leave out altogether: another world's (not starting at
+    /// (<paramref name="originE"/>, <paramref name="originN"/>)), or one in another format than the local map
+    /// already loaded (<paramref name="hasLocalTiles"/>), whose tiles this process could not decode (#2595).
     /// </summary>
-    public static TerrainManifest? ReadForOrigin(string json, double originE, double originN)
+    public static TerrainManifest? ReadForOrigin(string json, double originE, double originN,
+        bool hasLocalTiles, out string? ignored)
     {
+        ignored = null;
         var manifest = FromJson(json);
         if (Math.Abs(manifest.SuggestedOriginLv95.E - originE) > 0.5
             || Math.Abs(manifest.SuggestedOriginLv95.N - originN) > 0.5)
+        {
+            ignored = "it is from another world (another origin)";
             return null;
+        }
+        if (hasLocalTiles && manifest.FormatVersion != ChunkFormat.Version)
+        {
+            ignored = $"it is height format v{manifest.FormatVersion} but the local map is v{ChunkFormat.Version}";
+            return null;
+        }
         return manifest.UseFormat();
     }
 
