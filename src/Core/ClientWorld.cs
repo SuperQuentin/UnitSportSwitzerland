@@ -974,6 +974,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Net.Sleepers.Create(this, origin, server: false).Teleporter = _teleporter;
         // the Adventure layer (#1223): progress and quests, places, rewards, festivals, navigation, errands, the story
         if (Systems.On(Systems.Adventure)) Adventure.AdventureClient.Start(probes);
+        // music on arrival (#3295): a piece where the view opens after a real effort
+        if (Systems.On(Systems.Audio)) Audio.Arrival.ArrivalClient.Start(probes, _teleporter);
         Adventure.Versteckis.VersteckisClient.Start(probes);   // #1268
         // online the server says where we start (#799): the loading screen holds until it has
         if (Launch.Networked)

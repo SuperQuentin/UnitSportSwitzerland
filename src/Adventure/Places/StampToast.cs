@@ -40,6 +40,9 @@ public partial class StampToast : CanvasLayer
     private double _until;
     private PlacesService? _places;
 
+    /// <summary>A toast is up or waiting: its place on the screen is taken (music on arrival's title waits, #3295).</summary>
+    public bool Busy => GameClock.Now < _until || _queue.Count > 0;
+
     /// <summary>The last toast's lines (checks).</summary>
     public string Last { get; private set; } = "";
 

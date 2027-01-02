@@ -102,6 +102,8 @@ public partial class ItemController : Node
 
     /// <summary>A short line over the hotbar.</summary>
     public void Toast(string text) => _ui.Toast(text);
+    /// <summary>A line kept up longer: something to read, not a refusal.</summary>
+    public void Toast(string text, float seconds) => _ui.Toast(text, seconds);
 
     /// <summary>The hammer's ghost and builder (#274).</summary>
     public Build.BuildTool BuildTool => _build;

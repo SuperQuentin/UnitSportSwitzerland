@@ -69,7 +69,7 @@ public class FixtureCourseTests
                     roadPoints++;
                 }
         }
-        Assert.Equal(name is not ("flat" or "crag" or "scan"), roadPoints > 0);   // the crag (#1225) has no roads either, the scan course (#3292) only a bridge
+        Assert.Equal(name is not ("flat" or "crag" or "scan" or "summit"), roadPoints > 0);   // the crag (#1225) and the summit (#3295) have no roads, the scan course (#3292) only a bridge
         Assert.Null(await source.LoadChunkAsync(new TileId(0, 0)));
     }
 
@@ -128,7 +128,7 @@ public class FixtureCourseTests
                     roadPoints++;
                 }
         }
-        Assert.Equal(name is not ("flat" or "crag" or "scan"), roadPoints > 0);
+        Assert.Equal(name is not ("flat" or "crag" or "scan" or "summit"), roadPoints > 0);   // the crag (#1225) and the summit (#3295) have no roads, the scan course (#3292) only a bridge
         Assert.Null(leaves.Build(new CubeKey(0, LeafFrames.LeafLevel, 0, 0)));
     }
 

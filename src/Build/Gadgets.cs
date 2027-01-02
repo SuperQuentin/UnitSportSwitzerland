@@ -49,6 +49,9 @@ public static class Gadgets
             ? (e, n, a) : null;
     }
 
+    /// <summary>A zipline's high post's foot as a place, null for a payload that says none.</summary>
+    public static GlobalPos? ZipTop(string payload) => ZipStart(payload) is { } s ? GlobalPos.FromLv95(s.E, s.N, s.Alt) : null;
+
     public static string LadderPayload(float length) => length.ToString("F2", CultureInfo.InvariantCulture);
 
     public static float? LadderLength(string payload) =>
@@ -79,10 +82,16 @@ public static class Gadgets
         {
             if (o.Kind is not (PlacedKind.CamoNet or PlacedKind.HayHideout)) continue;
             var local = o.WorldTransform(placed.Origin).AffineInverse() * feet;
-            float half = o.Kind == PlacedKind.CamoNet ? 1.9f : 1.0f, top = o.Kind == PlacedKind.CamoNet ? 2.0f : 1.5f;
-            if (Mathf.Abs(local.X) <= half && Mathf.Abs(local.Z) <= half && local.Y > -0.5f && local.Y < top) return true;
+            if (Inside(o.Kind, local)) return true;
         }
         return false;
+    }
+
+    /// <summary>Feet at <paramref name="local"/> of a camo net or a hay hideout are under or in it.</summary>
+    public static bool Inside(PlacedKind kind, Vector3 local)
+    {
+        float half = kind == PlacedKind.CamoNet ? 1.9f : 1.0f, top = kind == PlacedKind.CamoNet ? 2.0f : 1.5f;
+        return Mathf.Abs(local.X) <= half && Mathf.Abs(local.Z) <= half && local.Y > -0.5f && local.Y < top;
     }
 
     /// <summary>The server's check of a gadget's payload (other kinds: null, nothing to add).</summary>
@@ -92,8 +101,8 @@ public static class Gadgets
         {
             case PlacedKind.Zipline:
             {
-                if (ZipStart(o.Payload) is not { } s) return "Where does it start?";
-                return ZipProblem(origin.ToWorld(s.E, s.N, s.Alt), origin.ToWorld(o.E, o.N, o.Altitude));
+                if (ZipTop(o.Payload) is not { } top) return "Where does it start?";
+                return ZipProblem(origin.ToWorld(top), origin.ToWorld(o.At));
             }
             case PlacedKind.RopeLadder:
                 return LadderLength(o.Payload) is { } l && l >= LadderMin - 0.01f && l <= LadderMax + 0.01f ? null : "A ladder is 1.5 to 8 m long.";

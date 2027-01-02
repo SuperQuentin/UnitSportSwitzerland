@@ -43,6 +43,8 @@ public partial class ChatUi : CanvasLayer
 
     // PanelBottom clears the hotbar (Items/InventoryUi: 50 px slots, 14 px off the bottom) on a narrow window
     private const int Width = 480, Left = 16, PanelBottom = -76, PanelMargin = 10;
+    /// <summary>The right edge of the chat's column, floating lines and input alike: centred text keeps right of it.</summary>
+    public const int ColumnRight = Left + Width;
     /// <summary>Between the input and the scrollback above it, and between two lines (both lists).</summary>
     private const int ColumnGap = 8, LineGap = 3;
 

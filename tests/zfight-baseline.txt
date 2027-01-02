@@ -586,6 +586,7 @@
 33.1	Emotes / Sprinkler
 115.4	Emotes / Star jump
 96.1	Emotes / Swim
+96.1	Emotes / Thumbs up
 117.6	Emotes / Toprock
 96.1	Emotes / Twerk
 2.8	Emotes / Wave
