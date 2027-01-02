@@ -15,6 +15,8 @@ namespace UnitSport.Items;
 public partial class RadioUi
 {
     private const float PanelWidth = 408, Gutter = 16;
+    /// <summary>What the open panel takes of the screen's right side: what is centred keeps out of it.</summary>
+    internal const float Taken = PanelWidth + Gutter;
     private const int FilterAll = 0, FilterShared = 1, FilterMine = 2, FilterStations = 3;
 
     private PanelContainer _panel = null!;
