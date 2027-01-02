@@ -432,34 +432,44 @@ public sealed class StadiumLeaves
         List<Vector3>? verts = null, faces = null;
         List<Color>? colors = null;
         List<int>? indices = null;
+        List<Vector3>? litVerts = null;
+        List<Color>? litColors = null;
+        List<int>? litIndices = null;
+        List<GateSign>? signs = null;
         int capacity = 0;
+        // a mesh's triangles whose middle lies on this leaf, added to the lists
+        void Keep(PierMeshBuilder.MeshData m, EnuFrame anchor, ref List<Vector3>? verts, ref List<Color>? colors, ref List<int>? indices)
+        {
+            verts ??= new(); colors ??= new(); indices ??= new();
+            var remap = new Dictionary<int, int>();
+            for (int k = 0; k + 2 < m.Indices.Length; k += 3)
+            {
+                int i0 = m.Indices[k], i1 = m.Indices[k + 1], i2 = m.Indices[k + 2];
+                if (!OnLeaf(leaf, anchor, (m.Vertices[i0] + m.Vertices[i1] + m.Vertices[i2]) / 3f)) continue;
+                foreach (int i in (ReadOnlySpan<int>)[i0, i1, i2])
+                {
+                    if (!remap.TryGetValue(i, out int j))
+                    {
+                        j = verts.Count;
+                        remap[i] = j;
+                        verts.Add(m.Vertices[i]);
+                        colors.Add(m.Colors[i]);
+                    }
+                    indices.Add(j);
+                }
+            }
+        }
         foreach (var s in StadiumCatalog.All)
         {
             if (only != null && s != only || !Reaches(s, leaf)) continue;
             if (TryPlace(s) is not { } p) continue;
             var built = StadiumBuilder.BuildIn(s, p.In(anchor), p.Outside, p.Ground, mesh, collision);
             if (OnLeaf(leaf, anchor, p.In(anchor)(Vector2.Zero, 0))) capacity += built.Capacity;
-            if (built.Mesh is { } m)
-            {
-                verts ??= new(); colors ??= new(); indices ??= new();
-                var remap = new Dictionary<int, int>();
-                for (int k = 0; k + 2 < m.Indices.Length; k += 3)
-                {
-                    int i0 = m.Indices[k], i1 = m.Indices[k + 1], i2 = m.Indices[k + 2];
-                    if (!OnLeaf(leaf, anchor, (m.Vertices[i0] + m.Vertices[i1] + m.Vertices[i2]) / 3f)) continue;
-                    foreach (int i in (ReadOnlySpan<int>)[i0, i1, i2])
-                    {
-                        if (!remap.TryGetValue(i, out int j))
-                        {
-                            j = verts.Count;
-                            remap[i] = j;
-                            verts.Add(m.Vertices[i]);
-                            colors.Add(m.Colors[i]);
-                        }
-                        indices.Add(j);
-                    }
-                }
-            }
+            if (built.Mesh is { } m) Keep(m, anchor, ref verts, ref colors, ref indices);
+            if (built.Lit is { } l) Keep(l, anchor, ref litVerts, ref litColors, ref litIndices);
+            // a sign whole, on the leaf its middle lies on
+            foreach (var sign in built.Signs ?? [])
+                if (OnLeaf(leaf, anchor, sign.At.Origin)) (signs ??= new()).Add(sign);
             faces ??= new();
             var f = built.Faces;
             for (int k = 0; k + 2 < f.Length; k += 3)
@@ -469,9 +479,11 @@ public sealed class StadiumLeaves
                 }
         }
         bool anyMesh = indices is { Count: > 0 }, anyFaces = faces is { Count: > 0 };
-        if (!anyMesh && !anyFaces) return null;
+        bool anyLit = litIndices is { Count: > 0 };
+        if (!anyMesh && !anyFaces && !anyLit && signs == null) return null;
         return new StadiumBuilder.StadiumBuild(anyMesh ? new PierMeshBuilder.MeshData(verts!.ToArray(), colors!.ToArray(), indices!.ToArray()) : null,
-            faces?.ToArray() ?? [], capacity);
+            faces?.ToArray() ?? [], capacity,
+            anyLit ? new PierMeshBuilder.MeshData(litVerts!.ToArray(), litColors!.ToArray(), litIndices!.ToArray()) : null, signs);
     }
 
     /// <summary>

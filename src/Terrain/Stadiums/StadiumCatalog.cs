@@ -533,7 +533,8 @@ public static class StadiumCatalog
         DepthNorth = 10.5f, DepthEast = 13f, DepthSouth = 10.5f, DepthWest = 13f,
         RoofOuter = 12f, RoofInner = 14f, RoofInset = 0f, RoofRing = 0f, Solar = false,
         Columns = 0, ColumnTop = 0f,
-        Gates = new[] { StadiumSide.North, StadiumSide.South },
+        // its ends are 18 m straights: a gate as wide as a bowl's would leave no seat block beside it, and no way in
+        Gates = new[] { StadiumSide.North, StadiumSide.South }, GateWidth = 3.5f,
         VomitoryRows = new[] { 2 },
         Seat = new(0.15f, 0.15f, 0.2f), SeatAlt = new(0.12f, 0.12f, 0.16f), Facade = new(0.55f, 0.55f, 0.55f), Roof = new(0.5f, 0.5f, 0.52f),
         ConcertCapacity = 5062,

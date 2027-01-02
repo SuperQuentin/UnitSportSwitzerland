@@ -72,9 +72,11 @@ public static class StadiumClip
                 for (int j = 0; j < 9; j++) kept.Add(t[k + j]);
         }
         if (kept == null) return null;
+        // a solid the data has under construction is the stadium itself (THE HALL's): its remains are no building site, whose
+        // crane and hoarding would stand in the bowl and before its gates (#3144)
         return new Building
         {
-            Kind = b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
+            Kind = b.Kind == BuildingKind.UnderConstruction ? BuildingKind.Other : b.Kind, Egid = b.Egid, YearBuilt = b.YearBuilt, Floors = b.Floors,
             MinY = b.MinY, MaxY = b.MaxY, Triangles = kept.ToArray(), Shaft = b.Shaft, Dwellings = b.Dwellings,
         };
     }

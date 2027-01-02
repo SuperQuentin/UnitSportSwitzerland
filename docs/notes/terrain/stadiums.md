@@ -96,6 +96,22 @@ sweep), `StadiumCheck` (`--stadiumcheck`). Plan and later phases (stage, lights,
 - Check: `--stadiumground --systems ui --leaves <terrain_chunks_cube>` plans and walks every bowl those leaves hold.
   `terrain_chunks_cube` has streets for 5 bowls, `terrain_chunks_cube_ch` all 26: run both.
 
+## The ways in made to be seen (#3144)
+
+- `StadiumGates` (pure): every open gate gets a portal (jambs, a header with the gate's letter and the venue's name, a lit
+  strip under it), every open side door a thin frame with its number. Drawn only: under 0.3 m proud, nothing in the
+  opening. Closed ones get nothing. Letters go clockwise from north over the row's `Gates`, door numbers over the stair
+  segments: a shut one keeps its own, so neither depends on the ground.
+- Colour: the seats' where it contrasts with the facade and is not near black, else red, else white; lettering white or
+  dark. Stairs and ramps are light masonry (darker before a light facade), open railings over solid collision
+  (`Parapet`), light nosings, a flight's first and last step yellow.
+- `StadiumBuilder.Dress` adds the strips (`StreetLights.LampMaterial`, so they glow) and the letters (the shop signs'
+  glyph atlas) as two surfaces of the stadium's mesh: no node. On leaves a sign goes whole to the leaf under its middle.
+- A hall whose gate sides are too short for a gate and a seat block loses them (`StadiumGates.HasGate`): THE HALL's
+  18 m ends take a 3.5 m `GateWidth`. Both checks fail on a roofed venue with no way in.
+- What a bowl leaves of a solid under construction is no building site (`StadiumClip.Clip` files it as `Other`): the data has
+  THE HALL itself so, and a crane and hoarding stood in it and before its north gate.
+
 ## Checking
 
 - `--stadiumcheck --systems ui` (quick tier): outline against the aerial, seats against the capacity,

@@ -97,6 +97,11 @@ public static class StadiumCheck
                 continue;
             }
 
+            // a roofed venue is walked into: on level ground at least one gate or side door is open
+            var level = StadiumBuilder.Plan(s, _ => 0f)!;
+            int ways = level.Gates.Count(g => g.Access != StadiumGround.Access.Closed) + level.Doors.Count(d => d.Access != StadiumGround.Access.Closed);
+            Expect(ways > 0, $"{s.Name}: {ways} way(s) in");
+
             // the stands' collision: no slope a player would slide off
             float steepest = 0;
             for (int t = 0; t + 2 < build.Faces.Length; t += 3)
@@ -170,7 +175,7 @@ public static class StadiumCheck
             float x0 = edge + 5, x1 = edge + 15, o0 = edge - 60, o1 = edge - 50;
             var slab = new Building
             {
-                Kind = BuildingKind.Commercial, MinY = 0, MaxY = 10,
+                Kind = BuildingKind.UnderConstruction, MinY = 0, MaxY = 10,
                 Triangles = new[]
                 {
                     x0, 10, spotZ - 5, x1, 10, spotZ - 5, x1, 10, spotZ + 5, x0, 10, spotZ - 5, x1, 10, spotZ + 5, x0, 10, spotZ + 5,
@@ -181,6 +186,7 @@ public static class StadiumCheck
             var clipped = StadiumClip.Clip(tile)!;
             Expect(clipped.Buildings.Count == 1 && clipped.Buildings[0].TriangleCount == 2,
                 $"{s.Name}: a building reaching inside the facade keeps only its outside ({clipped.Buildings[0].TriangleCount} of 4 triangles)");
+            Expect(!Construction.SitePlans.HasSite(clipped), $"{s.Name}: what it leaves of a building under construction is no building site");
             var far = new BuildingTile { Id = owner.Neighbour(5, 0), Buildings = tile.Buildings };
             Expect(ReferenceEquals(StadiumClip.Clip(far), far), $"{s.Name}: a tile 5 km away is read as it was");
 
@@ -214,7 +220,7 @@ public static class StadiumCheck
             var start = CubeKey.FromEcef(place.Origin, Leaves.LeafFrames.LeafLevel);
             var seen = new HashSet<CubeKey> { start };
             var queue = new Queue<CubeKey>([start]);
-            int tris = 0, faces = 0, parts = 0;
+            int tris = 0, faces = 0, parts = 0, signs = 0, lit = 0;
             double sx = 0, sy = 0, sz = 0;
             while (queue.TryDequeue(out var leaf))
             {
@@ -234,6 +240,8 @@ public static class StadiumCheck
                     }
                 }
                 faces += part.Faces.Length / 3;
+                signs += part.Signs?.Count ?? 0;
+                lit += (part.Lit?.Indices.Length ?? 0) / 3;
             }
             double wx = 0, wy = 0, wz = 0;
             foreach (int i in whole.Mesh!.Indices)
@@ -245,6 +253,9 @@ public static class StadiumCheck
             double off = Math.Sqrt((sx - wx) * (sx - wx) + (sy - wy) * (sy - wy) + (sz - wz) * (sz - wz)) / n;
             expect(tris == whole.Mesh.Indices.Length / 3 && faces == whole.Faces.Length / 3 && off < 0.01,
                 $"{s.Name} on leaves: {parts} leaf(s) hold {tris} of {whole.Mesh.Indices.Length / 3} triangles and {faces} of {whole.Faces.Length / 3} faces, {off * 100:F2} cm off where it stands alone");
+            // a portal's sign and lit strip once each, on one leaf
+            int wholeSigns = whole.Signs?.Count ?? 0, wholeLit = (whole.Lit?.Indices.Length ?? 0) / 3;
+            expect(signs == wholeSigns && lit == wholeLit, $"{s.Name} on leaves: {signs} of {wholeSigns} signs, {lit} of {wholeLit} lit triangles");
             if (parts > 1) crossing.Add($"{s.Name} ({parts})");
 
             // a leaf's building and tree at the centre spot go, at 400 m out stay
@@ -641,9 +652,15 @@ public static class StadiumCheck
         foreach (var o in openings)
             if (world.ToPitch(o.Side, o.At, o.Half * 2, o.Door) is { } stuck)
                 faults.Add(FormattableString.Invariant($"no way in by side {o.Side} {o.What} at {o.At:F1}, got to {stuck}"));
-        if (plan.Gates.Length > 0 && plan.Gates.All(g => g.Access == StadiumGround.Access.Closed)) faults.Add("every gate closed");
+        // (a synthetic ground 7 m off all round may leave a small hall no room for any flight or stair: THE HALL's 13 m deep sides)
+        bool NoRoom(StadiumGround.Gate g) => g.Outer > g.Level
+            ? plan.Of.Depths[g.Side] - StadiumGround.InsideFlat - (g.Outer - g.Level) / StadiumGround.FlightSlope < StadiumGround.Pin
+            : plan.Straight(g.Side).Half - plan.Of.GateWidth / 2 < (g.Level - g.Outer) / 0.5f;
+        if (plan.Gates.Length > 0 && plan.Gates.All(g => g.Access == StadiumGround.Access.Closed) && !(building == null && plan.Gates.All(NoRoom)))
+            faults.Add("every gate closed");
         // (an arena on real ground: a synthetic one 7 m up all round has no room for any flight, and is rightly all wall)
-        if (openings.Count == 0 && plan.Doors.Length > 0 && building != null) faults.Add("no way in at all");
+        // (a venue planned without any gate or door has no way in on any ground)
+        if (openings.Count == 0 && (building != null || plan.Doors.Length + plan.Gates.Length == 0)) faults.Add("no way in at all");
         return (plan, faults);
     }
 

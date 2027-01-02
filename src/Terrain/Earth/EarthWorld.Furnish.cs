@@ -41,6 +41,7 @@ public sealed partial class EarthWorld
         public int[]? OccluderIndices;
         public TileDressing.Meshes? Dressing;
         public ArrayMesh? Sites;
+        public (PierMeshBuilder.MeshData? Lit, IReadOnlyList<Stadiums.GateSign>? Signs) Gates;
         public Construction.CraneRig[]? Cranes;
         public ChunkNode.TreeMeshes? Trees;
         public ArrayMesh? Water;
@@ -152,13 +153,19 @@ public sealed partial class EarthWorld
         }
 
         // the stadiums' parts on this leaf (#1723), drawn with the sites' shells as on a flat tile: anchor frame to stand-in
-        if (m.Prop is { } stadiumProp && _collisionSource.Stadiums?.Build(content.Key, mesh: true, collision: false) is { Mesh: { } bowl })
+        if (m.Prop is { } stadiumProp && _collisionSource.Stadiums?.Build(content.Key, mesh: true, collision: false) is { } stadium)
         {
             var shift = new Vector3((float)LeafStandIn.Offset, 0, (float)LeafStandIn.Offset);
-            var inTile = bowl with { Vertices = bowl.Vertices.Select(v => v + shift).ToArray() };
+            PierMeshBuilder.MeshData Shift(PierMeshBuilder.MeshData d) => d with { Vertices = d.Vertices.Select(v => v + shift).ToArray() };
             if (_gone) return null;
-            if (f.Sites == null) f.Sites = ChunkNode.ToPropMesh(inTile, stadiumProp);
-            else ChunkNode.WithPiers(f.Sites, inTile, stadiumProp);
+            if (stadium.Mesh is { } bowl)
+            {
+                if (f.Sites == null) f.Sites = ChunkNode.ToPropMesh(Shift(bowl), stadiumProp);
+                else ChunkNode.WithPiers(f.Sites, Shift(bowl), stadiumProp);
+            }
+            // the gates' lit strips and lettering, added on the main thread
+            f.Gates = (stadium.Lit is { } lit ? Shift(lit) : null,
+                stadium.Signs?.Select(g => g with { At = g.At with { Origin = g.At.Origin + shift } }).ToArray());
         }
 
         // the piers and jetty decks (#1736): the prop material, as a tile draws them in its roads mesh
@@ -246,6 +253,7 @@ public sealed partial class EarthWorld
         }
         if (f.BuildingCells != null)
             node.SetBuildingCells(f.BuildingCells, f.OccluderVertices, f.OccluderIndices, f.Proxies, flat?.Lod.BuildingBoxFromM ?? 1000f);
+        f.Sites = Stadiums.StadiumBuilder.Dress(f.Sites, f.Gates.Lit, f.Gates.Signs, this);
         if (f.Sites != null) node.SetSites(f.Sites, f.Cranes, flat?.PierMaterial);
         if (f.StreetLightCells != null) node.SetStreetLights(f.StreetLightCells, flat?.Lod.StreetLightsToM ?? 350f);
         if (f.ClutterCells != null) node.SetStreetClutter(f.ClutterCells, flat?.Lod.StreetClutterToM ?? 200f);

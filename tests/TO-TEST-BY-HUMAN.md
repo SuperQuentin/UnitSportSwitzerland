@@ -2893,6 +2893,7 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] At St. Jakob-Park enter by the east gate, from the high ground → the way onto the upper walkway is clear and does not feel cramped
 - [ ] Ride a bike and drive a car up a gate's ramp → no snag at the foot or the landing
 - [ ] In a headset, take a gate's stair and a side door's steps → comfortable, nothing clips the view
+- [ ] Arrive at a stadium by day and at night, on foot and in a headset → the gates and doors are seen from afar, the sign reads, the strip under it glows, the steps read
 
 ## Passport control, information desk, prayer room ([#3296](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3296), PR [#3297](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3297))
 

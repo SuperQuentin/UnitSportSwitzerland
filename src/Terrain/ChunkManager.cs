@@ -482,6 +482,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
         WaterLayer? WaterLayer = null, SignalBuilder.Lamps? Lamps = null,
         ArrayMesh?[]? BuildingCells = null, Vector3[]? OccluderVertices = null, int[]? OccluderIndices = null,
         ArrayMesh? Sites = null, Construction.CraneRig[]? Cranes = null,
+        Stadiums.StadiumBuilder.StadiumBuild? Stadium = null,
         List<Construction.PitCut>? Pits = null, RoadSignBuilder.Label[]? SignNames = null,
         ArrayMesh?[]? BuildingProxies = null, ArrayMesh?[]? RoadCells = null, ArrayMesh?[]? RoadPaintCells = null,
         StopBuilder.Spot[]? StopSpots = null, ArrayMesh?[]? StreetLightCells = null,
@@ -1684,8 +1685,9 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 else if (result.Buildings != null)
                     EnsureNode(result.Id, state).SetBuildings(result.Buildings);
                 // the building sites' shells (#608), or none: a rebuild without them clears them
-                if (result.Sites != null || state.HasBuildings)
-                    EnsureNode(result.Id, state).SetSites(result.Sites, result.Cranes, PierMaterial);
+                var sites = Stadiums.StadiumBuilder.Dress(result.Sites, result.Stadium?.Lit, result.Stadium?.Signs, this);
+                if (sites != null || state.HasBuildings)
+                    EnsureNode(result.Id, state).SetSites(sites, result.Cranes, PierMaterial);
                 // the street lights (#2252) ride with the building cells, or are cleared with them
                 if (result.StreetLightCells != null || state.HasBuildings)
                     EnsureNode(result.Id, state).SetStreetLights(result.StreetLightCells, Lod.StreetLightsToM);
@@ -2557,6 +2559,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                 ArrayMesh? siteMesh = null;
                 TileDressing.Meshes? dressing = null;
                 Construction.CraneRig[]? craneRigs = null;
+                Stadiums.StadiumBuilder.StadiumBuild? stadiumDress = null;
                 Vector3[]? siteFaces = null;
                 Vector3[]? officeFaces = null;
                 ArrayMesh?[]? streetLightCells = null;
@@ -2604,6 +2607,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     if (Stadiums.StadiumBuilder.Build(id, grid, stadiumMeshWanted, wantCollision) is { } stadium)
                     {
                         ct.ThrowIfCancellationRequested();
+                        stadiumDress = stadium;
                         if (stadium.Mesh is { } stadiumData)
                         {
                             if (siteMesh == null) siteMesh = ChunkNode.ToPropMesh(stadiumData, pierMaterial!);
@@ -2906,7 +2910,7 @@ public partial class ChunkManager : Node3D, IOriginContainer, IOriginShiftAware
                     tailMesh, blendedCollision, roads, wantRoads,
                     holes, cover, buildings, buildingFaces, wantBuildings, trees, water,
                     bridgeCollision, stageMs, doors, bores, waterLayer, lamps,
-                    buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, plannedPits, signNames,
+                    buildingCells, occluders?.Vertices, occluders?.Indices, siteMesh, craneRigs, stadiumDress, plannedPits, signNames,
                     BuildingProxies: buildingProxies, RoadCells: roadCellMeshes, RoadPaintCells: roadPaintCells, StopSpots: stopSpots,
                     StreetLightCells: streetLightCells, ClutterCells: clutterCells, StreetLife: streetLife,
                     Dressing: dressing));

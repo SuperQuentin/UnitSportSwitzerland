@@ -1,5 +1,6 @@
 using Godot;
 using UnitSport.Core;
+using UnitSport.Interiors;
 using UnitSport.Styles;
 using UnitSport.Terrain.Format;
 
@@ -28,8 +29,10 @@ namespace UnitSport.Terrain.Stadiums;
 /// </summary>
 public static class StadiumBuilder
 {
-    /// <summary>A tile's stadiums: the mesh (null when not asked for), the collision faces, and the seats counted.</summary>
-    public sealed record StadiumBuild(PierMeshBuilder.MeshData? Mesh, Vector3[] Faces, int Capacity);
+    /// <summary>A tile's stadiums: the mesh (null when not asked for), the collision faces, the seats counted, and the
+    /// gates' glowing strips and lettering (<see cref="Dress"/>).</summary>
+    public sealed record StadiumBuild(PierMeshBuilder.MeshData? Mesh, Vector3[] Faces, int Capacity,
+        PierMeshBuilder.MeshData? Lit = null, IReadOnlyList<GateSign>? Signs = null);
 
     /// <summary>How far walls run down below the pitch, so uneven ground never shows a gap under them.</summary>
     private const float Skirt = 3f;
@@ -47,6 +50,39 @@ public static class StadiumBuilder
 
     /// <summary>A point of the seating front, its outward normal, the facade's distance out there, and what the segment starting here is.</summary>
     private readonly record struct Station(Vector2 P, Vector2 Out, float Depth, Seg Kind, StadiumSide Side);
+
+    private static ShaderMaterial? _lamp;
+
+    /// <summary>
+    /// Adds a stadium's glowing strips and its lettering to its mesh (<paramref name="mesh"/>, made if null): two more
+    /// surfaces, no node, nothing per frame. The letters are the shop signs' glyphs, lit at night by their shader.
+    /// Main thread.
+    /// </summary>
+    public static ArrayMesh? Dress(ArrayMesh? mesh, PierMeshBuilder.MeshData? lit, IReadOnlyList<GateSign>? signs, Node host)
+    {
+        if (lit != null)
+        {
+            _lamp ??= StreetLights.LampMaterial();
+            if (mesh == null) mesh = ChunkNode.ToPropMesh(lit, _lamp);
+            else ChunkNode.WithPiers(mesh, lit, _lamp);
+        }
+        if (signs is not { Count: > 0 }) return mesh;
+        var ink = new SignMesh();
+        foreach (var s in signs)
+        {
+            float width = StreetSignBuilder.TextWidth(s.Text, s.Band);
+            float band = width > s.MaxWidth ? s.Band * s.MaxWidth / width : s.Band;
+            StreetSignBuilder.Text(s.At, s.Text, band, 0f, s.Ink, ink);
+        }
+        if (ink.Commit(uvs: true) is not { } words) return mesh;
+        mesh ??= new ArrayMesh();
+        using var gate = Core.RenderGate.Hold();
+        using var arrays = words.SurfaceGetArrays(0);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, ShopSignAtlas.Material(host));
+        words.Dispose();
+        return mesh;
+    }
 
     /// <summary>The stadiums whose centre spot lies in this tile, or null when there are none or nothing is asked for.</summary>
     public static StadiumBuild? Build(TileId id, ChunkGrid? grid, bool mesh, bool collision)
@@ -68,7 +104,7 @@ public static class StadiumBuilder
             };
             capacity += Sweep(s, g, frame, outside);
         }
-        return g == null ? null : new StadiumBuild(g.Data(), g.Faces.ToArray(), capacity);
+        return g == null ? null : g.Built(capacity);
     }
 
     /// <summary>
@@ -134,7 +170,7 @@ public static class StadiumBuilder
         {
             Walkways = [.. walkways], Doors = [.. doors],
             HalfU = s.FrontHalfU, HalfV = s.FrontHalfV, Corner = s.FrontCorner, Depths = depths, SlabHeight = slabH, SlabFrom = slabFrom,
-            Gates = s.Gates.Where(g => Straight(s, g) > s.GateWidth + s.BlockLength).Select(g => (int)g).ToArray(),
+            Gates = s.Gates.Where(g => StadiumGates.HasGate(s, g)).Select(g => (int)g).ToArray(),
             GateWidth = s.GateWidth, PillarDepth = s.Columns > 0 ? s.ColumnSize.Y + 0.1f : 0f, Soffit = [.. soffit],
         }, raw, road, building);
     }
@@ -149,16 +185,12 @@ public static class StadiumBuilder
     private static StadiumGround.Door? DoorOf(StadiumGround plan, Station a) => a.Kind != Seg.Stair ? null
         : plan.Doors.FirstOrDefault(d => d.Side == (int)a.Side && Along(a.Side, a.P) <= (d.From + d.To) / 2 && d.To > Along(a.Side, a.P));
 
-    /// <summary>How long a side's straight is between its rounded corners.</summary>
-    private static float Straight(StadiumSpec s, StadiumSide side) =>
-        2 * ((side is StadiumSide.North or StadiumSide.South ? s.FrontHalfU : s.FrontHalfV) - s.FrontCorner);
-
     /// <summary>One stadium in its own frame (u, y, v), the centre spot at the origin: the model viewer's and the check's.</summary>
     public static StadiumBuild BuildLocal(StadiumSpec s, bool mesh = true, bool collision = true)
     {
         var g = new Geo(mesh, collision);
         int capacity = Sweep(s, g, (uv, y) => new Vector3(uv.X, y, uv.Y));
-        return new StadiumBuild(g.Data(), g.Faces.ToArray(), capacity);
+        return g.Built(capacity);
     }
 
     /// <summary>
@@ -170,7 +202,7 @@ public static class StadiumBuilder
     {
         var g = new Geo(mesh, collision);
         int capacity = Sweep(s, g, frame, outside, plan);
-        return new StadiumBuild(g.Data(), g.Faces.ToArray(), capacity);
+        return g.Built(capacity);
     }
 
     /// <summary>The facade's outline in the stadium frame (u, v), round the bowl.</summary>
@@ -296,10 +328,12 @@ public static class StadiumBuilder
 
     [Showcase("Terrain", "Stadium")]
     private static IEnumerable<(string, Func<Node3D>)> Showcase() =>
-        StadiumCatalog.Real.Append(Fixture.FunCourse.Arena).Select(s => (s.Name, (Func<Node3D>)(() => new MeshInstance3D
+        StadiumCatalog.Real.Append(Fixture.FunCourse.Arena).Select(s => (s.Name, (Func<Node3D>)(() =>
         {
-            Name = "Stadium",
-            Mesh = ChunkNode.ToPropMesh(BuildLocal(s, collision: false).Mesh!, StyleKit.Material(MaterialRole.Prop)),
+            var node = new MeshInstance3D { Name = "Stadium" };
+            var built = BuildLocal(s, collision: false);
+            node.Mesh = Dress(ChunkNode.ToPropMesh(built.Mesh!, StyleKit.Material(MaterialRole.Prop)), built.Lit, built.Signs, node);
+            return node;
         })));
 
     // ---- the seating front, walked once round -------------------------------------------------
@@ -353,7 +387,7 @@ public static class StadiumBuilder
         }
         void Side(StadiumSide side, Vector2 start, Vector2 dir, Vector2 n, float len)
         {
-            if (Array.IndexOf(s.Gates, side) >= 0 && len > s.GateWidth + s.BlockLength)
+            if (Array.IndexOf(s.Gates, side) >= 0 && StadiumGates.HasGate(s, side))
             {
                 float half = (len - s.GateWidth) / 2;
                 // the stairs beside the gate, one each way
@@ -400,6 +434,8 @@ public static class StadiumBuilder
             OpenAirFence(s, g, at, st, c, outside);
             return s.ConcertCapacity;
         }
+        // the side doors are numbered clockwise from north, a shut one keeping its number
+        int doors = 0;
         for (int i = 0; i < st.Count; i++)
         {
             var a = st[i];
@@ -422,23 +458,25 @@ public static class StadiumBuilder
             var midN = (a.Out + b.Out).Normalized();
             float Ground(float d) => plan != null ? plan.Floor(mid + midN * d) : outside == null ? 0f : Math.Max(0f, outside(mid + midN * d));
             var door = plan == null ? null : DoorOf(plan, a);
+            string? label = a.Kind == Seg.Gate ? StadiumGates.Letter(s, a.Side)
+                : a.Kind == Seg.Stair ? (++doors).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
             capacity += Stand(s, q, a.Kind, c, gateTop, Ground, plan, way, door);
             Roof(s, q, a.Kind, c);
-            if (plan == null) Facade(s, q, a.Kind, c, gateTop, Ground);
+            if (plan == null) Facade(s, q, a.Kind, c, gateTop, Ground, label);
             else
             {
                 // a side door with a flight takes its own half of the segment, the stair up to the club level the other
                 if (door is { Split: true })
                 {
                     var (lane, mouth) = (q.Part(0f, 0.5f), q.Part(0.5f, 1f));
-                    PlannedFacade(s, lane, c, gateTop, plan, null, null);
-                    PlannedFacade(s, mouth, c, gateTop, plan, null, door);
+                    PlannedFacade(s, lane, c, gateTop, plan, null, null, null);
+                    PlannedFacade(s, mouth, c, gateTop, plan, null, door, label);
                     Concourse(lane, c, plan, null);
                     Concourse(mouth, c, plan, door);
                 }
                 else
                 {
-                    PlannedFacade(s, q, c, gateTop, plan, way, door);
+                    PlannedFacade(s, q, c, gateTop, plan, way, door, label);
                     Concourse(q, c, plan, null);
                 }
                 Forecourt(q, c, plan);
@@ -763,7 +801,7 @@ public static class StadiumBuilder
 
     /// <summary>The facade over one segment of a planned bowl (#3144): down into the ground, a gate's or a side door's opening where its access puts it.</summary>
     private static void PlannedFacade(StadiumSpec s, SegmentQuads q, Palette c, float gateTop, StadiumGround plan, StadiumGround.Gate? way,
-        StadiumGround.Door? door)
+        StadiumGround.Door? door, string? label)
     {
         var (a, b) = (q.A, q.B);
         Vector2 fa = a.P + a.Out * a.Depth, fb = b.P + b.Out * b.Depth;
@@ -787,8 +825,57 @@ public static class StadiumBuilder
         {
             if (sill > bottom) Band(bottom, sill, c.Plinth);
             Band(plinth - 0.6f, plinth, c.Steel);
+            if (label != null) Portal(s, q, c, sill, plinth - 0.6f, label, way != null);
         }
         if (plinth < s.RoofOuter) Band(plinth, s.RoofOuter, c.Facade);
+    }
+
+    /// <summary>
+    /// The portal round an opening that fills this segment (#3144): jambs and a header proud of the facade with the
+    /// gate's letter and the venue's name, a lit strip under it; a side door's a thin frame and its number. Drawn only:
+    /// nothing of it stands in the opening or far enough out to be walked into.
+    /// </summary>
+    private static void Portal(StadiumSpec s, SegmentQuads q, Palette c, float sill, float clear, string label, bool gate)
+    {
+        var g = q.Geo;
+        if (!g.Mesh) return;
+        var (a, b) = (q.A, q.B);
+        float width = (a.P + a.Out * a.Depth).DistanceTo(b.P + b.Out * b.Depth);
+        Vector3 P(float x, float y, float d) => q.Pt(true, a.Depth + d, y).Lerp(q.Pt(false, b.Depth + d, y), x / width);
+        foreach (var p in StadiumGates.Parts(width, sill, clear, s.RoofOuter - 0.05f, gate))
+        {
+            if (p.Kind == PortalKind.Strip)
+            {
+                g.Lit.Quad(P(p.X0, p.Y0, p.Out), P(p.X1, p.Y0, p.Out), P(p.X1, p.Y1, p.Out), P(p.X0, p.Y1, p.Out), c.Lamp, solid: false);
+                continue;
+            }
+            // (no back: it is against the wall; a jamb's top is under the header)
+            g.Quad(P(p.X0, p.Y0, p.Out), P(p.X1, p.Y0, p.Out), P(p.X1, p.Y1, p.Out), P(p.X0, p.Y1, p.Out), c.Portal, solid: false);
+            foreach (float x in (float[])[p.X0, p.X1])
+                g.Quad(P(x, p.Y0, 0), P(x, p.Y0, p.Out), P(x, p.Y1, p.Out), P(x, p.Y1, 0), c.Portal, solid: false);
+            if (p.Kind != PortalKind.Header) continue;
+            foreach (float y in (float[])[p.Y0, p.Y1])
+                g.Quad(P(p.X0, y, 0), P(p.X1, y, 0), P(p.X1, y, p.Out), P(p.X0, y, p.Out), c.Portal, solid: false);
+
+            // the lettering, over the strip; right of someone looking at it is from B to A
+            float foot = p.Y0 + (gate ? StadiumGates.StripHeight + 0.02f : 0f), high = p.Y1 - foot;
+            if (high < 0.25f) continue;
+            var face = P(width / 2, foot + high / 2, p.Out + StadiumGates.TextLift);
+            var up = (P(width / 2, foot + high / 2 + 1f, p.Out) - P(width / 2, foot + high / 2, p.Out)).Normalized();
+            var outward = (P(width / 2, foot, p.Out + 1f) - P(width / 2, foot, p.Out)).Normalized();
+            var at = new Transform3D(new Basis(up.Cross(outward).Normalized(), up, outward), face);
+            float wide = p.X1 - p.X0;
+            if (!gate)
+            {
+                g.Signs.Add(new GateSign(at, label, wide - 0.2f, high * 0.85f, c.Ink));
+                continue;
+            }
+            const float Edge = 0.25f, LetterRoom = 0.8f;
+            g.Signs.Add(new GateSign(at.TranslatedLocal(new Vector3(-wide / 2 + Edge + LetterRoom / 2, 0, 0)), label, LetterRoom, high * 0.95f, c.Ink));
+            float room = wide - 2 * Edge - LetterRoom - 0.25f;
+            g.Signs.Add(new GateSign(at.TranslatedLocal(new Vector3(wide / 2 - Edge - room / 2, 0, 0)), StadiumGates.Name(s.Name), room,
+                high * 0.72f, c.Ink));
+        }
     }
 
     /// <summary>The forecourt outside one segment's facade: a solid paved strip onto the ground, with a short skirt.</summary>
@@ -840,18 +927,18 @@ public static class StadiumBuilder
         }
         float level = gate.Level, from = plan.BandFrom(side), edge = from + gate.Band, width = gate.RunWidth;
         float bottom = plan.Bottom(Uv(-half, edge), Uv(half, edge));
-        Top(-half, depth, level, half, edge, level, c.Paving, solid: true);
-        Panel(-half, edge, bottom, level, half, edge, bottom, level, c.Plinth, solid: true);
-        Panel(-half, edge, level, level + Rail, half, edge, level, level + Rail, c.ConcreteDark, solid: true);
+        void Railed(float x0, float d0, float x1, float d1) =>
+            Parapet(g, P(x0, d0, level), P(x1, d1, level), P(x0, d0, level + Rail), P(x1, d1, level + Rail), c.Metal);
+        Top(-half, depth, level, half, edge, level, c.Masonry, solid: true);
+        Panel(-half, edge, bottom, level, half, edge, bottom, level, c.Masonry, solid: true);
+        Railed(-half, edge, half, edge);
         foreach (int sign in (int[])[-1, 1])
         {
             float x = sign * half, foot = plan.Bottom(Uv(x, depth), Uv(x, edge));
-            Panel(x, depth, foot, level, x, edge, foot, level, c.Plinth, solid: true);
-            Panel(x, depth, level, level + Rail, x, from, level, level + Rail, c.ConcreteDark, solid: true);
-            if (!gate.Runs.Any(r => r.Sign == sign))
-                Panel(x, from, level, level + Rail, x, from + width, level, level + Rail, c.ConcreteDark, solid: true);
-            if (gate.Band > width + 0.05f)
-                Panel(x, from + width, level, level + Rail, x, edge, level, level + Rail, c.ConcreteDark, solid: true);
+            Panel(x, depth, foot, level, x, edge, foot, level, c.Masonry, solid: true);
+            Railed(x, depth, x, from);
+            if (!gate.Runs.Any(r => r.Sign == sign)) Railed(x, from, x, from + width);
+            if (gate.Band > width + 0.05f) Railed(x, from + width, x, edge);
         }
         foreach (var run in gate.Runs)
             for (int i = 0; i + 1 < run.Profile.Length; i++)
@@ -864,6 +951,26 @@ public static class StadiumBuilder
 
     /// <summary>A parapet's height.</summary>
     private const float Rail = 1f;
+
+    /// <summary>
+    /// A parapet between the feet <paramref name="a"/>, <paramref name="b"/> and the tops over them: solid as a whole,
+    /// drawn as an open metal railing (posts, a top rail, a mid rail) so what is behind it reads.
+    /// </summary>
+    private static void Parapet(Geo g, Vector3 a, Vector3 b, Vector3 topA, Vector3 topB, Color metal)
+    {
+        g.Solid(a, b, topB, topA);
+        float length = a.DistanceTo(b);
+        if (!g.Mesh || length < 0.05f) return;
+        var along = (b - a).Normalized();
+        int posts = Math.Max(1, (int)MathF.Ceiling(length / 1.6f));
+        for (int i = 0; i <= posts; i++)
+        {
+            float t = (float)i / posts;
+            g.Beam(a.Lerp(b, t), topA.Lerp(topB, t), along, 0.07f, 0.07f, metal, solid: false);
+        }
+        g.Beam(topA, topB, Vector3.Up, 0.08f, 0.08f, metal, solid: false);
+        g.Beam(a.Lerp(topA, 0.5f), b.Lerp(topB, 0.5f), Vector3.Up, 0.045f, 0.045f, metal, solid: false);
+    }
 
     /// <summary>
     /// Behind a high opening <paramref name="x0"/>-<paramref name="x1"/> along a side: the floor inside at the ground's
@@ -882,13 +989,23 @@ public static class StadiumBuilder
         float upTo = access == StadiumGround.Access.Upper ? target : float.NegativeInfinity, head = Math.Max(outer, upTo) + Rail;
         g.Quad(P(x0, inner, outer), P(x1, inner, outer), P(x1, depth, outer), P(x0, depth, outer), c.Floor, solid: true);
         foreach (float x in (float[])[x0, x1])
-            g.Quad(P(x, inner, foot), P(x, depth, foot), P(x, depth, head), P(x, inner, head), c.ConcreteDark, solid: true);
+        {
+            // the wall up to the parapet's foot drawn, the parapet a railing; solid over both as one face
+            float sill = Math.Max(foot, head - Rail);
+            g.Solid(P(x, inner, foot), P(x, depth, foot), P(x, depth, head), P(x, inner, head));
+            g.Quad(P(x, inner, foot), P(x, depth, foot), P(x, depth, sill), P(x, inner, sill), c.ConcreteDark, solid: false);
+            if (g.Mesh) Parapet(new Geo(g, collision: false), P(x, inner, sill), P(x, depth, sill), P(x, inner, head), P(x, depth, head), c.Metal);
+        }
         Flight(g, (t, w, y) => P(w, t, y), inner, outer, end, target, x0, x1, foot, Math.Abs(outer - target) > 0.01f, upTo, c);
         if (float.IsNaN(deck) || end - deck < 0.05f) return;
         g.Quad(P(x0, deck, target), P(x1, deck, target), P(x1, end, target), P(x0, end, target), c.Floor, solid: true);
         g.Quad(P(x0, deck, target - 0.4f), P(x1, deck, target - 0.4f), P(x1, end, target - 0.4f), P(x0, end, target - 0.4f), c.ConcreteDark, solid: false);
         foreach (float x in (float[])[x0, x1])
-            g.Quad(P(x, deck, target - 0.4f), P(x, end, target - 0.4f), P(x, end, target + Rail), P(x, deck, target + Rail), c.ConcreteDark, solid: true);
+        {
+            g.Solid(P(x, deck, target - 0.4f), P(x, end, target - 0.4f), P(x, end, target + Rail), P(x, deck, target + Rail));
+            g.Quad(P(x, deck, target - 0.4f), P(x, end, target - 0.4f), P(x, end, target), P(x, deck, target), c.ConcreteDark, solid: false);
+            if (g.Mesh) Parapet(new Geo(g, collision: false), P(x, deck, target), P(x, end, target), P(x, deck, target + Rail), P(x, end, target + Rail), c.Metal);
+        }
     }
 
     /// <summary>
@@ -907,17 +1024,31 @@ public static class StadiumBuilder
             {
                 // the tread at the higher end of its step, the riser at its lower
                 float x0 = a + i * run, x1 = x0 + run, high = ya + (rise < 0 ? i : i + 1) * rise, next = rise < 0 ? x1 : x0;
-                g.Quad(q(x0, w0, high), q(x1, w0, high), q(x1, w1, high), q(x0, w1, high), (i & 1) == 0 ? c.Concrete : c.ConcreteDark, solid: false);
-                g.Quad(q(next, w0, high - Math.Abs(rise)), q(next, w1, high - Math.Abs(rise)), q(next, w1, high), q(next, w0, high), c.ConcreteDark, solid: false);
+                // its nosing light, the flight's first and last step yellow: side by side with the tread, not over it
+                bool end = i == 0 || i == steps - 1;
+                float nose = next - MathF.CopySign(Math.Min(end ? 0.16f : 0.08f, Math.Abs(run) / 2), next == x1 ? run : -run);
+                float back = next == x1 ? x0 : x1;
+                g.Quad(q(back, w0, high), q(nose, w0, high), q(nose, w1, high), q(back, w1, high), c.Masonry, solid: false);
+                g.Quad(q(nose, w0, high), q(next, w0, high), q(next, w1, high), q(nose, w1, high), end ? c.Yellow : c.Nosing, solid: false);
+                g.Quad(q(next, w0, high - Math.Abs(rise)), q(next, w1, high - Math.Abs(rise)), q(next, w1, high), q(next, w0, high), c.MasonryDark, solid: false);
             }
         }
-        else g.Quad(q(a, w0, ya), q(b, w0, yb), q(b, w1, yb), q(a, w1, ya), c.Paving, solid: false);
+        else
+        {
+            // a ramp with a light edge along both sides
+            float e0 = w0 + MathF.CopySign(0.12f, w1 - w0), e1 = w1 - MathF.CopySign(0.12f, w1 - w0);
+            foreach (var (from, to, col) in (ReadOnlySpan<(float, float, Color)>)[(w0, e0, c.Nosing), (e0, e1, c.Masonry), (e1, w1, c.Nosing)])
+                g.Quad(q(a, from, ya), q(b, from, yb), q(b, to, yb), q(a, to, ya), col, solid: false);
+        }
         g.Solid(q(a, w0, ya), q(b, w0, yb), q(b, w1, yb), q(a, w1, ya));
         foreach (float w in (float[])[w0, w1])
         {
-            g.Quad(q(a, w, foot), q(b, w, foot), q(b, w, yb), q(a, w, ya), c.Plinth, solid: true);
-            // the parapet, as high as the club level beside it where the flight climbs to it
-            g.Quad(q(a, w, ya), q(b, w, yb), q(b, w, Math.Max(yb, upTo) + Rail), q(a, w, Math.Max(ya, upTo) + Rail), c.ConcreteDark, solid: true);
+            g.Quad(q(a, w, foot), q(b, w, foot), q(b, w, yb), q(a, w, ya), c.Masonry, solid: true);
+            // the parapet, as high as the club level beside it where the flight climbs to it: a wall up to there, railed
+            float ha = Math.Max(ya, upTo), hb = Math.Max(yb, upTo);
+            g.Solid(q(a, w, ya), q(b, w, yb), q(b, w, hb + Rail), q(a, w, ha + Rail));
+            if (ha > ya || hb > yb) g.Quad(q(a, w, ya), q(b, w, yb), q(b, w, hb), q(a, w, ha), c.ConcreteDark, solid: false);
+            if (g.Mesh) Parapet(new Geo(g, collision: false), q(a, w, ha), q(b, w, hb), q(a, w, ha + Rail), q(b, w, hb + Rail), c.Metal);
         }
     }
 
@@ -989,7 +1120,8 @@ public static class StadiumBuilder
     }
 
     /// <summary>The facade over one segment, from below ground to the roof's edge; a gate's passage left open.</summary>
-    private static void Facade(StadiumSpec s, SegmentQuads q, Seg kind, Palette c, float gateTop, Func<float, float> ground)
+    private static void Facade(StadiumSpec s, SegmentQuads q, Seg kind, Palette c, float gateTop, Func<float, float> ground,
+        string? label)
     {
         float da = q.A.Depth, db = q.B.Depth;
         // a gate's passage, or the door at a stair's foot, 3 m over the ground there
@@ -1001,6 +1133,7 @@ public static class StadiumBuilder
         {
             // the lintel over the passage
             q.Quad(q.Pt(true, da, plinth - 0.6f), q.Pt(false, db, plinth - 0.6f), q.Pt(false, db, plinth), q.Pt(true, da, plinth), c.Steel, solid: true);
+            if (label != null) Portal(s, q, c, ground(Math.Min(da, db)), plinth - 0.6f, label, kind == Seg.Gate);
         }
         q.Quad(q.Pt(true, da, plinth), q.Pt(false, db, plinth), q.Pt(false, db, s.RoofOuter), q.Pt(true, da, s.RoofOuter), c.Facade, solid: true);
     }
@@ -1059,12 +1192,21 @@ public static class StadiumBuilder
             return (seg, (want - cum[seg]) / Math.Max(1e-4f, cum[seg + 1] - cum[seg]));
         }
         float margin = s.ColumnSize.X / 2 + 0.1f;
+        // (a pillar also clear of the portal beside an opening)
+        float clearOfPortal = margin + StadiumGates.Gap + StadiumGates.Jamb;
         var taken = new List<float>();
         var places = new List<(int, float)>();
         for (int k = 0; k < s.Columns; k++)
         {
             float want = (k + 0.5f) * total / s.Columns, found = want;
-            if (plan != null)
+            // without a plan, off the segments that hold a gate or a door
+            bool AtOpening(float x)
+            {
+                for (int i = 0; i < n; i++)
+                    if (st[i].Kind is Seg.Gate or Seg.Stair
+                        && Mathf.PosMod(x - cum[i] + clearOfPortal, total) < cum[i + 1] - cum[i] + 2 * clearOfPortal) return true;
+                return false;
+            }
                 for (float off = 0; off < total / 2; off += 0.25f)
                 {
                     bool Free(float x)
@@ -1072,7 +1214,8 @@ public static class StadiumBuilder
                         var (seg, t) = At(x);
                         var (a, b) = (st[seg], st[(seg + 1) % n]);
                         var foot = F(seg).Lerp(F(seg + 1), t) + a.Out.Lerp(b.Out, t).Normalized() * (s.ColumnSize.Y / 2 + 0.1f);
-                        return !plan.InGate(F(seg).Lerp(F(seg + 1), t), margin) && plan.Road(foot) > margin && taken.All(o => Math.Abs(o - x) > s.ColumnSize.X + 0.2f);
+                        bool clear = plan == null ? !AtOpening(x) : !plan.InGate(F(seg).Lerp(F(seg + 1), t), clearOfPortal) && plan.Road(foot) > margin;
+                        return clear && taken.All(o => Math.Abs(o - x) > s.ColumnSize.X + 0.2f);
                     }
                     if (Free(want + off)) { found = want + off; break; }
                     if (Free(want - off)) { found = want - off; break; }
@@ -1102,6 +1245,10 @@ public static class StadiumBuilder
     private sealed class Palette(StadiumSpec s)
     {
         private static Color L(Color x, float shade = 1f) => new Color(x.R * shade, x.G * shade, x.B * shade).SrgbToLinear() with { A = 0f };
+        /// <summary>The portals, their lettering and lit strip; the stairs' masonry, nosings and railings (<see cref="StadiumGates"/>).</summary>
+        public readonly Color Portal = L(StadiumGates.PortalColour(s.Seat, s.Facade)), Ink = L(StadiumGates.Ink(StadiumGates.PortalColour(s.Seat, s.Facade))),
+            Lamp = L(new Color(1f, 0.92f, 0.7f)) with { A = 0.5f }, Masonry = L(StadiumGates.Masonry(s.Facade)), MasonryDark = L(StadiumGates.Masonry(s.Facade), 0.8f),
+            Nosing = L(new Color(0.98f, 0.98f, 0.96f)), Yellow = L(new Color(0.98f, 0.76f, 0.05f)), Metal = L(new Color(0.2f, 0.21f, 0.24f));
         public readonly Color Seat = L(s.Seat), SeatAlt = L(s.SeatAlt), Concrete = L(s.Concrete), ConcreteDark = L(s.Concrete, 0.8f),
             Glazing = L(s.Glazing), Floor = L(s.Concrete, 0.9f), Kiosk = L(new Color(0.9f, 0.9f, 0.88f)), Roof = L(s.Roof), RoofUnder = L(s.Roof, 0.78f), RoofRing = L(s.RoofRingColor),
             RoofRingUnder = L(s.RoofRingColor, 1.08f), Steel = L(s.Steel), Facade = L(s.Facade), Plinth = L(s.Plinth), Solar = L(s.SolarColor),
@@ -1113,6 +1260,7 @@ public static class StadiumBuilder
     {
         public Station A => a;
         public Station B => b;
+        public Geo Geo => g;
 
         public Vector3 Pt(bool atA, float d, float y) => atA ? at(a.P + a.Out * d, y) : at(b.P + b.Out * d, y);
 
@@ -1148,6 +1296,18 @@ public static class StadiumBuilder
         public readonly List<Color> Colors = new();
         public readonly List<int> Indices = new();
         public readonly List<Vector3> Faces = new();
+        /// <summary>The portals' lettering.</summary>
+        public readonly List<GateSign> Signs = new();
+        private Geo? _lit;
+
+        /// <summary>What glows at night, drawn with the lamps' material.</summary>
+        public Geo Lit => _lit ??= new Geo(mesh, false);
+
+        /// <summary>The same mesh, its quads drawn only: for a part whose collision is added as one face.</summary>
+        public Geo(Geo of, bool collision) : this(of.Mesh, collision) =>
+            (Vertices, Colors, Indices) = (of.Vertices, of.Colors, of.Indices);
+
+        public StadiumBuild Built(int capacity) => new(Data(), Faces.ToArray(), capacity, _lit?.Data(), Signs);
 
         public bool Mesh => mesh;
         public bool Collision => collision;
