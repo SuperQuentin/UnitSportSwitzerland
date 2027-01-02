@@ -18,7 +18,7 @@ public static class ActorIo
         "RideKindId", "CarSetupId", "TuningBits", "DoorsOpen", "TrailerCode", "RidingWith", "SeatIndex", "DeckOn",
         "DeckSection", "HeldItemId", "ItemAction", "PoseKind", "HeadwearId", "OutfitBits", "AppearanceBits", "DanceId",
         "FightPose", "HeldRadio", "BackItemId", "CarRadio", "CarCd", "Down", "RadioVolume", "PhoneState",
-        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose", "FursuitCode", "HeldFace", "CoasterSeat",
+        "AuraPose", "LiftLine", "LiftCarrier", "DeviceKind", "SchwingPose", "FursuitCode", "HeldFace", "CoasterSeat", "LiftSeat", "BalloonState",
     };
 
     public const int RideKind = 0, RidingWith = 5;
@@ -29,7 +29,8 @@ public static class ActorIo
     /// <summary>The names missing on either side, for <c>--moviecheck</c>; empty when the two lists agree.</summary>
     public static string Drift()
     {
-        var replicated = FootPlayer.OnChangeProperties.Select(p => p.TrimStart('.', ':')).ToHashSet();
+        // the consent is a setting, not something drawn: not recorded (#3293)
+        var replicated = FootPlayer.OnChangeProperties.Select(p => p.TrimStart('.', ':')).Where(n => n != nameof(FootPlayer.BalloonConsent)).ToHashSet();
         var missing = replicated.Except(Names).Concat(Names.Except(replicated).Select(n => "-" + n));
         return string.Join(", ", missing);
     }
@@ -69,6 +70,8 @@ public static class ActorIo
         n[28] = p.SchwingPose;
         n[30] = p.HeldFace;   // #2168; slot 29 is FursuitCode's string (#2178)
         n[31] = p.CoasterSeat;   // #2585
+        n[32] = p.LiftSeat;   // #3383
+        n[33] = p.BalloonState;   // #3293
         s.Str[7] = p.DeckOn; s.Str[17] = p.HeldRadio; s.Str[20] = p.CarCd;
         s.Str[29] = p.FursuitCode ?? "";
     }
@@ -95,6 +98,8 @@ public static class ActorIo
         p.SchwingPose = n.Length > 28 ? (int)n[28] : 0;
         p.HeldFace = n.Length > 30 ? (int)n[30] : 0;
         p.CoasterSeat = n.Length > 31 ? (int)n[31] : 0;
+        p.LiftSeat = n.Length > 32 ? (int)n[32] : 0;
+        p.BalloonState = n.Length > 33 ? (int)n[33] : 0;
         if (p.DeckOn != s.Str[7]) p.DeckOn = s.Str[7];
         if (p.HeldRadio != s.Str[17]) p.HeldRadio = s.Str[17];
         if (p.CarCd != s.Str[20]) p.CarCd = s.Str[20];

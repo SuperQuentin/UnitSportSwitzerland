@@ -38,9 +38,8 @@ at, not shipped.
   when none is next door (`BackOfHouse`, `Carve`), and its public toilets at the strip's end (`public-toilets`, #1285); a room over 85 m2 is
   cut: the first part a Säli through an arch (no bar of its own), what is still too big goes back to the
   kind of room it was before the venue took it, behind a door; rooms kept near square. Tables vary (fours, twos either way, sixes, a hand off the grid).
-- **Shots**: indoors the shot camera's near plane is 5 cm; an "i" shot's door is looked for at a
-  walker's height within 50 m, so a camera high over an auditorium's back rows or on a booth upstairs
-  works. `--venuecheck --chunks <dir> --venuedoors <name>` prints every room with its furniture and
+- **Shots**: indoors the shot camera's near plane is 5 cm; an "i" shot's door is looked for from a
+  walker's feet, so a camera high over an auditorium's back rows or on a booth upstairs works (`core/commands`). `--venuecheck --chunks <dir> --venuedoors <name>` prints every room with its furniture and
   writes the plan to `test_output/venues/<tile>_<index>.svg`.
 - **Real projection** (`InteriorNode.RealProjection`: High detail, desktop, no headset): in the hall the
   camera is in (`ProjectFor`, from `CinemaBooths`), a shadowed spot light 0.5 m out of the port carries the

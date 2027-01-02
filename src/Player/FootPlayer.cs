@@ -88,7 +88,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// in the way as a wall (Godot stops a grounded body dead at one) or popped the body into the
     /// air. Whether the ground can be stood on is <see cref="PlayerWalk.StandMaxDeg"/>'s, over a few metres.
     /// </summary>
-    private const float FacetFloorDeg = 66f;
+    private const float FacetFloorDeg = WalkRules.FacetFloorDeg;
 
     // --- body dimensions ---
     internal const float StandHeight = 1.78f;
@@ -582,7 +582,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     public const int PoseStride = 0, PoseAir = 1, PoseTucked = 2;
     /// <summary>Hanging from a zipline; climbing a ladder, <c>Anim.X</c> = which half of the step (#359).</summary>
-    public const int PoseHang = 4, PoseClimb = 5;
+    public const int PoseHang = 13, PoseClimb = 5;   // 13, not 4: that is PoseSwim, and a hanger was drawn swimming (#3293)
     /// <summary>Falling from height (#1154): the arms windmill, each peer on its own clock.</summary>
     public const int PoseFall = 7;
 
@@ -831,7 +831,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:BalloonState", ".:BalloonConsent", ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:LiftSeat", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1315,6 +1315,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public Vector3 EyePosition => GlobalPosition + Vector3.Up * EyeLevel;
     /// <summary>The view's pitch (radians, + up), clamped as the mouse would; for probes that aim.</summary>
     public float LookYaw { get => _viewYaw; set => _viewYaw = value; }
+
+    /// <summary>Turns a body on foot to where the view looks: a gesture goes to what is looked at (#3291).</summary>
+    public void FaceTheView()
+    {
+        if (Ride == RideKind.OnFoot && !XR.XrSession.Active) Rotation = new Vector3(0, _viewYaw, 0);
+    }
     public float LookPitch { get => _pitch; set => _pitch = ClampPitch(value); }
     private bool _placed;
     private double _sinceSnapWarning = 99;
@@ -1454,6 +1460,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a ski lift's rider (#915): placed on its carrier from the clock on every peer
         replication.AddProperty(".:LiftLine");
         replication.AddProperty(".:LiftCarrier");
+        replication.AddProperty(".:LiftSeat");
         // a coaster's rider (#2585): in its seat from the clock on every peer
         replication.AddProperty(".:CoasterSeat");
         // a train's legs (#71): resolved on every peer to put its cars on the same track
@@ -1479,6 +1486,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         replication.AddProperty(".:RadioMix");
         replication.AddProperty(".:PhoneState");
         replication.AddProperty(".:HeldFace");   // #2168: the face picked on the wheel
+        replication.AddProperty(".:BalloonState");   // #3293
+        replication.AddProperty(".:BalloonConsent");
         if (Npc)
         {
             // spawn-only: a peer spawning this NPC after a handoff must learn who simulates it now
@@ -1676,6 +1685,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // every copy draws what is in the hand; only the local one also has a viewmodel. The
         // dedicated server draws nothing, even for a bot it runs (#837)
         if (!Net.NetworkManager.DedicatedServer) AddChild(new Items.HeldItemVisual(this) { Name = "HeldItem" });
+        if (!Net.NetworkManager.DedicatedServer) AddChild(new Items.CardboardBoxVisual(this));   // #3294
         // a bot is marked over its head on every client (#837)
         if (Bot && !Net.NetworkManager.DedicatedServer) AddChild(new Bots.BotTag(this));
         // everyone else in sight carries their name, and VR / MOBILE, over their head (#1136)
@@ -1892,6 +1902,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             NetTime = Time.GetTicksUsec() / 1e6
                 - Engine.GetPhysicsInterpolationFraction() / Engine.PhysicsTicksPerSecond / Math.Max(Engine.TimeScale, 1e-3);
             float dt = (float)delta;
+            PlaceOwnOnLift();
             UpdateLiftSeat();
             UpdateCoasterSeat();
             if (_flightLeg != 0 && PhoneFlightLeg == 0) EndPhoneFlight();   // before the views below that never reach the phone's camera (#2400)
@@ -1904,6 +1915,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             {
                 // a passenger (#158): in its seat on the host's vehicle, looking out of it
                 UpdateSeated();
+                if (InBox) { ApplyFootPose(); SeeBodyFromEye(!_thirdPerson); }   // sharing a box (#3294): only the feet
                 UpdateSeatCamera(dt);
                 return;
             }
@@ -2044,7 +2056,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     {
         NetVel = Vector3.Zero;
         // the stride, the strokes and the climb take their pace from Anim.X; elsewhere it is something else (a seat's drop, an engine)
-        if (_ride == null && PoseKind is PoseStride or PoseSwim or PoseWallClimb) Anim = Anim with { X = 0f };
+        if (_ride == null && PoseKind is PoseStride or PoseSwim or PoseWallClimb or PoseBox) Anim = Anim with { X = 0f };
         NetTime = Time.GetTicksUsec() / 1e6;
     }
 
@@ -2065,7 +2077,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             if (limp) { SetRemoteEngine(null); return; }
             if (Anim.Y != _seenPhase) _stridePhase = _seenPhase = Anim.Y;
             // a puppet is given its phase every frame; paused, its feet must stay where they are
-            else if (PoseKind == PoseStride && !Puppet) _stridePhase = Avatar.HumanMeshBuilder.AdvancePhase(_stridePhase, Anim.X, dt);
+            else if ((PoseKind == PoseStride || BoxMoving) && !Puppet) _stridePhase = Avatar.HumanMeshBuilder.AdvancePhase(_stridePhase, Anim.X, dt);
             ApplyFootPose();
             SetRemoteEngine(null);
             return;
@@ -2267,6 +2279,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // The owner decides when the dance is over: out of earshot, or doing anything else.
         // Remotes only ease out on what they receive.
         if (DanceId != 0 && !DanceAllowed()) DanceId = 0;
+        if (PublishBoxPose(dt)) return;   // #3294, FootPlayer.CardboardBox.cs
         if (Sitting) { DanceId = 0; PublishSitPose(); return; }
         if (AtRange) { DanceId = 0; PublishRangePose(); return; }   // #2407
         if (Swim.Active) { _airTime = 0f; Swim.PublishPose(dt); return; }
@@ -2318,7 +2331,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     /// <summary>On foot and free to move the body: what an emote (#404), or any dance, needs.</summary>
     public bool CanEmote => Ride == RideKind.OnFoot && !KnockedOut && !Downed && !Walk.Sliding && !Swim.Active && !_carried && _deadTimer <= 0 && !InDuel
-        && PropWalk?.Invoke(this) == null;
+        && PropWalk?.Invoke(this) == null && !InBox;
 
     /// <summary>Indoors, the chess type beat heard here (#370): E dances, as outdoors to any music.</summary>
     public bool RatBeatHere(bool heard) =>
@@ -2473,11 +2486,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         : Anim.X > 0.5f ? Avatar.HumanPose.ClimbRight : Avatar.HumanPose.ClimbLeft;
 
     private MeshInstance3D? _bodyShadow;
+    private bool _boxHidWalker;
 
     /// <summary>The owner's figure from its eye or not (<see cref="Avatar.OwnBody"/>), after the pose: its shadow takes the mesh.</summary>
     private void SeeBodyFromEye(bool fromEye)
     {
-        if (_walker != null) Avatar.OwnBody.See(_walker, fromEye && !SeenFromOutside, ref _bodyShadow, MirrorLayers);
+        if (_walker != null) Avatar.OwnBody.See(_walker, fromEye && !SeenFromOutside && !InBox, ref _bodyShadow, MirrorLayers);
     }
 
     /// <summary>
@@ -2512,6 +2526,9 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseOutfit = OutfitBits;
             _walkPalette = _walkPalette with { Outfit = new(OutfitBits) };
         }
+        // under a box (#3294) only the box and the shoes show (CardboardBoxVisual): no figure, nothing in its hand
+        if (pose == PoseBox) { _walker.Visible = false; _boxHidWalker = true; HandLocal = null; return; }
+        if (_boxHidWalker) { _walker.Visible = true; _boxHidWalker = false; }
         float dt = (float)GetProcessDeltaTime();
         // a swimmer's face lives too (#802): blinks, glances, a blow's grimace
         if (pose == PoseSwim) { ApplySwimFigure(); StepFace(dt, posed: false); return; }
@@ -2525,6 +2542,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float blend = _itemArmBlend;
         // dancing, the hands are the dance's, unless the item is actually being aimed or used
         if (dance != null && ItemAction == 0) { arm = Avatar.ItemArmPose.None; blend = 0f; }
+        // hanging or on a ladder, both hands hold on: an item's arm would let go of the bar (#3293)
+        if (pose is PoseHang or PoseClimb) { arm = Avatar.ItemArmPose.None; blend = 0f; }
         bool armed = arm != Avatar.ItemArmPose.None && blend > 0.001f;
         if (!armed) { arm = Avatar.ItemArmPose.None; blend = 0f; }   // what the builder does with them anyway
         // Posed only when what it shows changes (#221), by its bones (#1202): a figure standing still
@@ -2578,6 +2597,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseWait = 0f;
             // a new look (clothes, hat, style, a finger out to point) is the only thing that builds a mesh
             _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Grip: HeldGrip));
+            ShowThumbSign(ThumbsUpShown);
             switch (pose)
             {
                 case PoseTucked: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Tucked, arm, blend, wind); break;
@@ -2809,7 +2829,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // shoulder offset goes, so the last metres close in on the face
         _zoom = Mathf.Lerp(_zoom, _zoomWant, MathX.Damp(10f, dt));
         float face = _borrowedThird ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp((ArmLength - _zoom) / (ArmLength - ZoomFace), 0f, 1f));
-        float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + (Aboard ? SitOverBacks : 0.55f) : AtRange ? EyeLevel + 0.15f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
+        float height = Mathf.Lerp(_borrowedThird ? EyeHeight : (Sitting ? _sitDrop + (Aboard ? SitOverBacks : 0.55f) : AtRange ? EyeLevel + 0.15f : InBox ? 1.15f : Mathf.Lerp(ShoulderHeight, 0.95f, _slideBlend))
             + (EyeHeight - ShoulderHeight) * face, ThrowCamHeight, tb);
         // Aboard, the eased height is one in the vehicle (#3075): eased in the world, it fell a metre and more behind an aircraft
         // that climbs, down among the seat backs. Seated, over and behind are the cabin's own: a level arm runs into the backs behind.
@@ -2970,12 +2990,16 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         if (Ragdolled || Downed) return true;
         // in a fist fight (#495) or an aura battle (#907) the hands are busy
         if (InDuel) return true;
+        // a lift's control cabin (#3383), before boarding at its station
+        if (UnitSport.World.Ropeways.LiftControls.TryUse(this)) return true;
         // a ski lift (#912): board at its bottom station, on foot or on skis; let go of a drag lift
         if (TryLift()) return true;
         // a coaster's platform (#2585): take a seat, or get out again
         if (TryCoaster()) return true;
         // on a crane's ladder nothing; at its controls, let go of them (#618)
         if (_craneAt != CraneSeat.None) return TryCrane() || true;
+        // under a box (#3294) E at a station still opens its board; beside somebody's standing box it gets in
+        if (TryShareBox()) return true;
         // a walkable vehicle's passenger stands up into the aisle; any other gets out
         if (RidingWith != 0) return StandUp() || TryLeaveSeat();
         if (_ride is { IsVehicle: true })
@@ -3625,6 +3649,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public void Respawn(Vector3 at)
     {
         LeaveCoaster();
+        DropLift();
         Eliminated = false;
         _deadTimer = 0;
         _stunTimer = 0;
@@ -4143,7 +4168,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             // into the ditch. The mouse gets its own yaw, which recentres itself.
             float rate = 0.0022f * LookScale;
             _lookIdle = 0f;
-            if (_ride != null && !LookSteersRide || RidingWith != 0)
+            if (_ride != null && !LookSteersRide || RidingWith != 0 && !InBox)
                 _lookYaw = Mathf.Clamp(_lookYaw - motion.Relative.X * rate, -2.4f, 2.4f);
             else
                 _viewYaw -= motion.Relative.X * rate;
@@ -4161,7 +4186,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // look behind (B, or a wheel button bound to it), mounted: held, the view turns round
         // (over the shoulder from a cockpit); let go, it is ahead again. Not in VR, where you
         // turn your head, nor under a canopy, whose free look banks it.
-        bool behind = (_ride != null && !LookSteersRide || RidingWith != 0) && !XR.XrSession.Active
+        bool behind = (_ride != null && !LookSteersRide || RidingWith != 0 && !InBox) && !XR.XrSession.Active
                       && _ride is not Flyer { LookBank: > 0f } && PlayerInput.Held(PlayerInput.LookBehind);
         if (behind)
         {
@@ -4192,12 +4217,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             look.Y = 0f;
         }
         // on foot a steering wheel turns the view; mounted or seated it only steers
-        if (_ride == null && RidingWith == 0) look.X += PlayerInput.WheelLookRate;
+        if (_ride == null && (RidingWith == 0 || InBox)) look.X += PlayerInput.WheelLookRate;
         look *= LookScale;
         if (look == Vector2.Zero) return;
         _lookIdle = 0f;
 
-        if (_ride != null && !LookSteersRide || RidingWith != 0)
+        if (_ride != null && !LookSteersRide || RidingWith != 0 && !InBox)
             _lookYaw = Mathf.Clamp(_lookYaw - look.X * dt, -2.4f, 2.4f);
         else
             _viewYaw -= look.X * dt;
@@ -4236,11 +4261,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private void PhysicsStep(double delta)
     {
         if (Net.NetLink.Dropped(this)) return;   // freed with the link a frame later
+        if (IsMultiplayerAuthority()) TickBalloon();
         // held by the Battle Royale cargo plane (#207): it moves the body, nothing else does
         if (Carried())
         {
             // a ski lift (#912) carries a rider who is still on skis: the chase camera keeps following
-            if (_lift != null && _ride != null) UpdateRideCamera((float)delta);
+            if ((_lift != null || LiftLeaving) && _ride != null) UpdateRideCamera((float)delta);
             return;
         }
         // drop onto the terrain surface once its height data is available
@@ -4271,6 +4297,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             if (RescueFromVoid(delta)) return;
 
         float dt = (float)delta;
+        // on a chairlift's or a drag lift's loading line, or its carpet (#3383, FootPlayer.LiftBoarding.cs)
+        if (LoadOntoLift(dt)) return;
         // inside another player (a shared spawn): ease apart rather than be shoved out (#203)
         using (Bots.BodyProfiler.Time(Bots.BodyProfiler.Slot.Separate, Bot)) SeparateFromPlayers(dt);
         // the sword in the hand (#1371, PlayerSword): its machine, the dodge and lunge steps, a blow's push
@@ -4662,6 +4690,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 Announced?.Invoke("WINGSUIT", true);
                 return;
             case FlightEvent.Landed:
+                SoftLanding = false;
                 ApplyRide(RideKind.OnFoot, _flight.Velocity with { Y = 0 } * 0.3f);
                 Landed?.Invoke(2f);
                 return;
@@ -4700,7 +4729,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a pigeon goes up in feathers and the player walks out of them unhurt, dazed (#519)
         if (flyer is Pigeon) Birds.BirdLife.Instance?.PlayerSplat(GlobalPosition, _flight.Velocity);
         // a wingsuit into the ground is the pilot hitting it, not a machine
-        else TakeDamage((speed - 8f) * 3.5f, 0, DamageCause.Crash);
+        else if (!SoftLanding) TakeDamage((speed - 8f) * 3.5f, 0, DamageCause.Crash);
+        SoftLanding = false;
         Impacted?.Invoke(Mathf.Max(speed, 8f));
         Announced?.Invoke(flyer is Wingsuit or Pigeon ? "SPLAT!" : "CRASH!", false);
         if (!Npc) PlayerInput.Rumble(1f, 1f, 0.5f);
@@ -5442,7 +5472,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a slide banks the view into the turn — the only cue that you are steering rather
         // than being carried, since the input no longer changes your speed
         float lean = _slideBlend * -SteerInput() * 0.10f;
-        float eye = Sitting ? _sitDrop + SitEyeOverHip : Mathf.Lerp(EyeHeight, SlideEyeHeight, _slideBlend);
+        float eye = Sitting ? _sitDrop + SitEyeOverHip : InBox ? Items.CardboardBoxRules.EyeHeight : Mathf.Lerp(EyeHeight, SlideEyeHeight, _slideBlend);
 
         // third person places its own camera in _Process; the bob, dip and FOV here still run
         // for it, because the body squash and the FOV kick read them

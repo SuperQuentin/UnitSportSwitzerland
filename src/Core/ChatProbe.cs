@@ -148,6 +148,31 @@ public abstract partial class ChatProbe : Node
         return false;
     }
 
+    /// <summary>
+    /// Waits until the server has this player at <paramref name="stadium"/> before a command about "this stadium": the
+    /// position is sent unreliably and may lag the chat by seconds just after joining, so asks <c>/concert status</c>
+    /// once a second until the reply names it. False after a <see cref="Fail"/> naming the server's last answer.
+    /// </summary>
+    protected async Task<bool> ServerHasUsAt(string stadium, double seconds = 30)
+    {
+        int from = _heard.Count;
+        double next = 0;
+        string? answer = null;
+        if (await Until(() =>
+        {
+            answer = _heard.Skip(from).LastOrDefault(l => l.Contains(": tonight's show;") || l.Contains("), operator "));
+            if (answer?.Contains(stadium + ": ") == true) return true;
+            if (GameClock.Now >= next)
+            {
+                Chat?.Send("/concert status");
+                next = GameClock.Now + 1;
+            }
+            return false;
+        }, seconds)) return true;
+        Fail($"the server never had this player at {stadium}; it answered \"{answer ?? "nothing"}\"");
+        return false;
+    }
+
     protected void Say(string what)
     {
         if (EchoSay) GD.Print($"{Log} say {what}");

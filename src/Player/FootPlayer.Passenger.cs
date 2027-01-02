@@ -162,6 +162,7 @@ public partial class FootPlayer
     private void RideAlong()
     {
         if (!_body.Disabled) _body.Disabled = true;
+        if (InBox && RideSharedBox()) return;
         if (Host is not { } host) { Velocity = Vector3.Zero; return; }
         GlobalPosition = host.GlobalPosition;
         Rotation = new Vector3(0, host.GlobalRotation.Y, 0);
@@ -195,6 +196,7 @@ public partial class FootPlayer
 
     private void UpdateSeatCamera(float dt)
     {
+        if (InBox) { UpdateBoxCamera(dt); return; }   // #3294: no seat, one's own view from under the box
         if (_camera == null || WhereSeated() is not { } s) return;
         if (!_thirdPerson)
         {
@@ -281,6 +283,7 @@ public partial class FootPlayer
         float yaw = (host ?? this).GlobalRotation.Y + _lookYaw;
         if (_seated != null && IsInstanceValid(_seated)) _seated.QueueFree();
         _seated = null;
+        if (PoseKind == PoseBox) PoseKind = PoseStride;   // out of a shared box (#3294)
         RidingWith = 0;
         SeatIndex = 0;
         _host = null;
@@ -307,6 +310,8 @@ public partial class FootPlayer
         RidingWith = host;
         SeatIndex = seat;
         _host = null;
+        // under a friend's cardboard box (#3294): published as one's own box, drawn as its second pair of shoes
+        if (Host is { InBox: true } box) { DropBox(); PoseKind = PoseBox; Anim = Vector4.Zero; BodyPose = Transform3D.Identity; _viewYaw = box.GlobalRotation.Y; }   // looking out of the slot
         // after the host's copy has moved this frame: the seat and the lens go where the vehicle is now
         ProcessPriority = 10;
         _body.Disabled = true;

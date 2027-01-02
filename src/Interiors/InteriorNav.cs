@@ -33,14 +33,34 @@ public static class InteriorNav
         }
     }
 
-    /// <summary>The rooms reachable from <paramref name="start"/> on a floor, nearest (in openings) first.</summary>
-    public static List<int> Reachable(FloorPlan floor, int start)
+    /// <summary>
+    /// The rooms reachable from <paramref name="start"/> on a floor, nearest (in openings) first. A locked staff door
+    /// (#3301) is shut to whoever asks: a bot never plans into the room behind one.
+    /// </summary>
+    public static List<int> Reachable(FloorPlan floor, int start, IReadOnlyList<InnerDoorPlan>? doors = null, int floorIndex = 0)
     {
         var seen = new List<int> { start };
         for (int i = 0; i < seen.Count; i++)
-            foreach (var (_, _, next) in Ways(floor, seen[i]))
-                if (!seen.Contains(next)) seen.Add(next);
+            foreach (var (at, _, next) in Ways(floor, seen[i]))
+                if (!seen.Contains(next) && !StaffShut(floor, doors, floorIndex, next, at)) seen.Add(next);
         return seen;
+    }
+
+    private static bool StaffShut(FloorPlan floor, IReadOnlyList<InnerDoorPlan>? doors, int floorIndex, int into, Vector2 at)
+    {
+        if (doors == null) return false;
+        foreach (var d in doors)
+        {
+            if (d.Lock == DoorLock.None || d.Floor != floorIndex || d.Room != into) continue;
+            var r = floor.Rooms[into];
+            var (x, z) = d.Side switch
+            {
+                Side.Front => (d.Center, r.Z0), Side.Back => (d.Center, r.Z1),
+                Side.Left => (r.X0, d.Center), _ => (r.X1, d.Center),
+            };
+            if (at.DistanceTo(new Vector2(x, z)) < 0.3f) return true;
+        }
+        return false;
     }
 
     /// <summary>A plan point in the middle of a room's floor (its rectangle's centre if it is in the room, else its first corner pulled in).</summary>

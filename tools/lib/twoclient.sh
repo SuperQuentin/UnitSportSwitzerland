@@ -97,7 +97,7 @@ _tc_cleanup() {
 }
 trap _tc_cleanup EXIT
 # under tools/test.sh the runner already holds the lock: taking it again would wait forever
-if [ -z "${GUARD_LOCK_HELD:-}" ]; then guard_lock 1800 "${TC_HOLD:-1500}" || exit 1; fi
+if [ -z "${GUARD_LOCK_HELD:-}" ]; then guard_lock "" "${TC_HOLD:-1500}" || exit 1; fi
 guard_wait_ram 4 600 || exit 1
 # RAM watchdog for this script's own processes, once they can start (#2235): watching the script while it only
 # queued for a slot killed it at every dip of the shared machine's RAM (30 tries in a row), freeing nothing

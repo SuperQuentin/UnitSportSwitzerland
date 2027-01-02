@@ -96,6 +96,7 @@ public sealed class ChatCompleter
         ("speed", false, true, "[<0.05 .. 8> | normal]", "World", "how fast the simulation runs"),
         ("movespeed", true, true, "[<factor> | normal] [player]", "Admin", "how fast you (or a player, a bot) move: any factor, 1 = normal"),
         ("weather", false, true, "[snow <cm> | fall <cm> | temp <°C> | clear | cloudy | reroll | hold | auto]", "World", "the weather and snow"),
+        ("lift", false, true, "[open | close | stop | slow | hours | weather | control]", "World", "the ski lift or cable car you stand at: how it runs, or run it (admin)"),
         ("games", false, true, "[list | play <piece> | bot | act <action> [numbers] | leave]", "Concerts & media", "the pool tables, dartboards and arcade games of the venue you are in: step up to one, add a bot, play by numbers"),
         ("pinball", false, true, "[list | play <machine> | start | robot | view]", "Concerts & media", "the pinball machines of the venue you are in: step up to one, a robot at the flippers, the top view"),
         ("cinema", false, true, "[play <link> | stop | relay on|off | fit <how> | ratio <r> | pool] | <hall> [lights full|dim|off] [film on|off]", "Concerts & media", "the hall you are in: its film; a hall's lights and film by number (admin)"),
@@ -265,12 +266,12 @@ public sealed class ChatCompleter
                 options = argIndex switch
                 {
                     0 => ["join", "host", "release", "status", "song", "track", "cue", "input", "patch", "debug", "export", "import", "rigs", "videos", "xchange", "view", "ndi", "snap", "record", "camera", "desk", "volume"],
-                    1 when sub == "song" => ["list", "library", "next", "prev", "restart", "seek", "up", "down", "add", "new", "remove", "shuffle", "stop", "play", "pa", "auto"],
+                    1 when sub == "song" => ["list", "library", "next", "prev", "restart", "seek", "up", "down", "after", "add", "new", "remove", "shuffle", "stop", "play", "pa", "auto"],
                     1 when sub == "camera" => ["take", "leave", "list"],
                     1 when sub == "record" => ["start", "stop", "folder"],
                     2 or 3 when sub == "record" => ["720", "1080"],
                     1 when sub == "cue" => ["go", "calm", "groove", "chorus", "peak", "blackout", "release", "bpm", "master", "flames", "co2", "confetti", "gerbs", "pyro", "camera", "dance", "lips", "stage"],
-                    1 when sub == "track" => ["off"],
+                    1 when sub == "track" => ["off", "stop"],
                     2 when sub == "cue" && words[2].ToLowerInvariant() is "dance" or "lips" or "stage" => ["tracked", "default"],
                     1 when sub == "input" => ["artnet", "sacn", "osc", "all", "status"],
                     2 when sub == "input" => ["on", "off"],
@@ -475,9 +476,18 @@ public sealed class ChatCompleter
                     ? World.SeaStateCommand.Named.Select(n => n.Name) : [];
                 break;
 
+            case "lift":
+                options = Permissions.Online && !Permissions.IsAdmin ? [] : argIndex switch
+                {
+                    0 => ["open", "close", "stop", "slow", "hours", "weather", "control"],
+                    1 => ["on", "off", "everybody", "admins"],
+                    _ => [],
+                };
+                break;
+
             case "weather":
                 options = argIndex == 0 && (!Permissions.Online || Permissions.IsAdmin)
-                    ? ["snow", "fall", "temp", "clear", "cloudy", "reroll", "hold", "auto"] : [];
+                    ? ["snow", "fall", "temp", "wind", "clear", "cloudy", "reroll", "hold", "auto"] : [];
                 break;
 
             case "occasion":

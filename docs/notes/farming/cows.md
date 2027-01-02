@@ -15,6 +15,19 @@
   instead (`HerdPlan.FromLand`, on a worker, pure, tested): each 250 m cell, two in five by hash,
   takes the first of a hashed 5 x 5 lattice of candidates with open cover all round within 28 m,
   no building within 50 m, no road or path within 20 m, and under 4 m of rise over 20 m.
+- **Off the road, always** (#3279, `HerdGround`, pure, tested): a spot keeps 8 m from every carriageway as drawn
+  (`RoadSurfaces`: transitions, shifted kerbs, junction cores), path, track, railway, marked bay, building and cover that is
+  no grass, 14 m from its tile's or leaf's edge, and out of a town's blocks (`Settlement.IsTown`). A herd's spots are
+  all in a straight free way of each other, since a cow walks straight from any to any and stands up to 2.6 m off its spot.
+- **On the earth world they come from the leaf** (`LeafHerds`, #3279): `Herds` plans on `TileEntered` from the leaf's own
+  fields, roads, buildings and cover, and ignores the farm's LV95 tiles. Those are generated countryside outside
+  Switzerland: cows stood in London's junctions. A leaf without fields takes its open country only if it is Swiss
+  (B4 has no farm layer), 100 m off a town's blocks (`TownClear`); an Ontario leaf without fields has no herd. The plan is made in the stand-in's frame, then
+  kept in LV95 spot by spot; far from Switzerland that grid is turned and stretched, so `Pose` and a beam's pull go through it.
+- **Count them**: `--straycheck --leaves <store>` (headless, no world) walks every cow of a store for an hour and prints
+  each one that steps on a road with its latitude and longitude; `--strayold` counts as before the fix.
+- **The same on every peer over real leaves**: `tools/herdnetcheck.sh` (a server, a client, a second client that joins late) compares
+  where each herd's first cow stands at the same second of the shared clock (`--herdlog`).
 - **When**: they are there all year, built on whichever peer holds the field tile
   (`FarmField.TileReady` / `TileGone`, fired beside the tile's data; the client holds tiles within
   700 m of the camera, the server those a client subscribed to). `Farming.Herds` at `World/Herds`
@@ -27,7 +40,7 @@
   nothing on the wire, and under `--fixed-fps` (the trailer's renders) it is game time.
 - **Drawn** (`Herds.Draw.cs`, client): two MultiMeshes a herd (bodies with legs, udder, tail and
   bell; heads pivoting at the neck, `CowMeshBuilder`), each node at its herd's anchor and the cows
-  placed from LV95 deltas (shift-safe). Posed every frame within 300 m, every 8th frame to 650 m,
+  placed from LV95 deltas turned into the world's axes (shift-safe). Posed every frame within 300 m, every 8th frame to 650 m,
   not drawn beyond; ground cached per cow until it moves 0.4 m. A standing cow within 14 m of the
   camera lifts its head and turns it to look. Prop material (`StyleKit` Prop role), vertex alpha 0.
   In the model viewer under Animals (`CowMeshBuilder.Showcase`).
@@ -44,6 +57,8 @@
   herd's tile goes is set down where it is. Drawn lifted: wriggling, head tossing.
 - **Director** (#866): `Shot.Herds` (`Cows(Spot, Count, Breed, Radius)`) stages a herd round a spot
   (`Herds.Stage`, negative keys, never on the wire), taken away at the next shot.
+- **Breeds abroad** (#3336): `HerdPlan.BreedAbroad(profile)` gives an Ontario leaf's herds one breed, Holstein (polled, ear tags),
+  no bell on the mesh or in the clinks (`CowMeshBuilder.Belled`). Places, counts and seeds are the same draw as with the Swiss breeds.
 - **Désalpe** (#1269 part 7): the festival's herd is not a field herd; it draws the same meshes (`CowMeshBuilder.BodyWithoutBell` leaves out the little cowbell, a Treichel replaces it) in its own MultiMeshes, driven by the server (`festival-desalpe`).
 - **Bots**: n/a (a cow is scenery a bot walks past; nothing to do with one yet).
 

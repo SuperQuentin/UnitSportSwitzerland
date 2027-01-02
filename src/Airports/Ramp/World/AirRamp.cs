@@ -226,7 +226,7 @@ public partial class AirRamp : Node3D
     }
 
     /// <summary>What a stand has in its ground and at its door: fuel under the apron where there is a bridge, by rule.</summary>
-    private static RampStand Gives(SiteBridges bridges, SiteStand s) => bridges.ByStand.ContainsKey(s.Id) ? new RampStand(true, true) : new RampStand(false, false);
+    internal static RampStand Gives(SiteBridges bridges, SiteStand s) => bridges.ByStand.ContainsKey(s.Id) ? new RampStand(true, true) : new RampStand(false, false);
 
     /// <summary>The vehicles of the flights' day, on a worker; it does nothing where they are the ones there are.</summary>
     private void PlanPool(Place p, double now)

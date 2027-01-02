@@ -50,7 +50,7 @@ public static class PlacesRules
     public static bool ClearsFog(int rideKind) => rideKind switch
     {
         (int)RideKind.A320 or (int)RideKind.Freighter or (int)RideKind.An124 or (int)RideKind.Ufo or (int)RideKind.Shuttle
-            or (int)RideKind.E175 or (int)RideKind.B737 or (int)RideKind.AirlineA320
+            or >= (int)RideKind.E175 and <= (int)RideKind.E195E2
             or (int)RideKind.Trailer or Aboard => false,
         _ => true,
     };
@@ -76,7 +76,7 @@ public static class PlacesRules
         (int)RideKind.OnFoot or (int)RideKind.Skis or (int)RideKind.Snowboard or (int)RideKind.Pigeon => 40,
         (int)RideKind.Wingsuit or (int)RideKind.Parachute or (int)RideKind.Paraglider => 70,
         (int)RideKind.Helicopter or (int)RideKind.Plane or (int)RideKind.A320 or (int)RideKind.Freighter
-            or (int)RideKind.An124 or (int)RideKind.Ufo or (int)RideKind.E175 or (int)RideKind.B737 or (int)RideKind.AirlineA320 => 320,
+            or (int)RideKind.An124 or (int)RideKind.Ufo or >= (int)RideKind.E175 and <= (int)RideKind.E195E2 => 320,
         Aboard => 320,
         _ => 90,
     };
@@ -87,7 +87,7 @@ public static class PlacesRules
 /// <param name="Agl">Height above the ground, metres; NaN when the ground there is unknown.</param>
 /// <param name="RideKind">The effective ride: the host's for a passenger, <see cref="PlacesRules.Aboard"/> on a deck or lift.</param>
 /// <param name="Out">Knocked out, dead or otherwise not counting (a Battle Royale round is the service's <c>Active</c>).</param>
-public readonly record struct PlacesBody(double E, double N, double Alt, float Agl, int RideKind, bool Out = false);
+public readonly record struct PlacesBody(double E, double N, double Alt, float Agl, int RideKind, bool Out = false, bool Boxed = false);
 
 /// <summary>One peer's discovery state between ticks: where it was, the jump anchor, the POIs in range last tick.</summary>
 public sealed class DiscoveryTracker

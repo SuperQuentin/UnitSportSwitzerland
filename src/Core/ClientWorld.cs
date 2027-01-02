@@ -431,7 +431,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
         if (Systems.On(Systems.Dormant) && _chunks.Origin is { } dormantOrigin)
-            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift() });
+            AddChild(new Vehicles.DormantVehicles(Ground!, dormantOrigin) { PavingLift = PavingLift(), Changes = () => _earth?.Leaves.Changes });
         // the paddle steamer at the Nyon landing (#303): likewise
         AddChild(new World.SteamerBerth(Ground));
         // the timetabled CGN steamers (#379): offline the game runs them, online the server
@@ -448,6 +448,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: false);
                 // what calls the fire engines and the airside guard out (#3006)
                 Airports.Ramp.AirCalls.Create(this, Airports.Traffic.AirTraffic.Instance!, server: false);
+                Airports.Ramp.ApronSecurity.Create(this, Airports.Traffic.AirTraffic.Instance!, Ground!, OnFoot, server: false);
                 // what serves them on their stands (#2818): seen by this camera
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition); }, OnFoot));
             }
@@ -467,6 +468,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         }
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportPeople());   // their passengers and staff (#2609)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.People.AirportCabins());   // and those in the aircraft (#3049)
+        Airports.Landside.AirportRoadSigns.HeightsOf = _earth == null ? null : _earth.Leaves.HeightsOf;
         if (Systems.On(Systems.Airports) && _earth != null) AddChild(new Airports.Landside.AirportLandside(Ground!, origin, drawn: true, _earth.Leaves.RoadsOf));   // their kerbs, walks and signs (#2633)
         // their boards, signs and speakers (#2608)
         if (Systems.On(Systems.Airports)) AddChild(new Airports.Info.AirportInfoNode());
@@ -581,6 +583,19 @@ public partial class ClientWorld : Node3D, IOriginContainer
         {
             var lifts = World.Ropeways.RopewayService.Create(this, () => TileFiles, Ground!);
             AddChild(new World.Ropeways.RopewayLayer(lifts, Ground!));
+            AddChild(new World.Ropeways.LiftCabins(lifts, Ground!, draw: true));
+            // their pass gates, boards and sounds (#3383)
+            AddChild(new World.Ropeways.LiftBoards(lifts, Ground!));
+            if (Systems.On(Systems.Audio)) AddChild(new World.Ropeways.LiftSounds(lifts, Ground!));
+            if (!CmdArgs.Has("--no-liftpeople")) AddChild(new World.Ropeways.LiftPeople(lifts, Ground!));
+            // what they stand on (#3383): stations, pylons, cables, solid for this player and the bots this copy runs (--no-liftworks: a frame's cost without them)
+            if (!CmdArgs.Has("--no-liftworks") || CmdArgs.Value("--no-liftworks") == "blink") AddChild(new World.Ropeways.LiftWorks(lifts, Ground!, eyes =>
+            {
+                if (GetViewport()?.GetCamera3D() is { } camera) eyes.Add(camera.GlobalPosition);
+                if (LocalPlayer is { } me && IsInstanceValid(me)) eyes.Add(me.GlobalPosition);
+                if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition);
+            }, solidOnly: false));
+            AddChild(new World.Ropeways.LiftBoardingLayer(lifts, Ground!));   // gates, carpets, safety bars (#3383)
             AddChild(new World.Snow.SlopeHud(() => LocalPlayer, Ground!));
         }
         // a sign over every bank door (#213)
@@ -588,6 +603,7 @@ public partial class ClientWorld : Node3D, IOriginContainer
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueSigns(Ground!));   // neon over every venue (#1232)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueFronts(Ground!));   // glazed fronts of shop units and venues (#1292)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.ShopFronts(Ground!));   // shop signs, awnings and goods on the fronts (#2261): the tiles VenueFronts dresses
+        if (Systems.On(Systems.Interiors)) AddChild(new Terrain.EstateEntrances(Ground!));   // the bells and letterboxes at an estate's doors (#3145)
         if (Systems.On(Systems.Interiors)) AddChild(new Terrain.StreetSigns(Ground!) { LeafRoads = _earth != null ? _earth.Leaves.RoadsOf : null });   // street names, house numbers, one-way signs (#2462), on tiles and leaves (#2707)
         if (Systems.On(Systems.Interiors)) AddChild(new Interiors.VenueTerraces(Ground!, WorldSource!));   // tables out front (#1243)
         if (Systems.On(Systems.Interiors)) AddChild(new ShootingRange.RangePlacement(Ground!));   // the real shooting ranges' targets, butts and firing aprons (#2407)
@@ -941,7 +957,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // which decides who gets what; offline this client does both.
         // held-item events (shots, flashes) and placed objects (flags, photos): same node paths
         // as the server's, which relays the first and owns the second; offline this client does both
-        Items.ItemEvents.Create(this, origin, server: false);
+        Items.ItemEvents.Create(this, origin, server: false).Ground = Ground;
+        Items.TerrainScanner.Warm();   // the terrain scan reads it (#3292)
+        // sky balloons (#3293), same path as the server's; offline this client decides
+        var balloons = Items.Balloons.Create(this, server: false, networked: Launch.Networked);
+        balloons.BodyOf = peer => peer == (Launch.Networked ? Multiplayer.GetUniqueId() : 1) ? LocalPlayer
+            : _players?.GetNodeOrNull<FootPlayer>(Net.PlayerReplication.NodeName(peer));
         Combat.SwordService.Create(this, origin, server: false);   // the sword's moves, hits and training dummies (#1371)
         ShootingRange.RangeService.Create(this, server: false);   // the shooting ranges' lanes (#2407), same path as the server's
         AddChild(new ShootingRange.RangeSession(() => _onFoot ? LocalPlayer : null, origin, Ground!));
@@ -957,6 +978,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Net.Sleepers.Create(this, origin, server: false).Teleporter = _teleporter;
         // the Adventure layer (#1223): progress and quests, places, rewards, festivals, navigation, errands, the story
         if (Systems.On(Systems.Adventure)) Adventure.AdventureClient.Start(probes);
+        // music on arrival (#3295): a piece where the view opens after a real effort
+        if (Systems.On(Systems.Audio)) Audio.Arrival.ArrivalClient.Start(probes, _teleporter);
         Adventure.Versteckis.VersteckisClient.Start(probes);   // #1268
         // online the server says where we start (#799): the loading screen holds until it has
         if (Launch.Networked)
@@ -2255,6 +2278,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                 if (p.LiftWait > 0) yield return (PlayerInput.InteractMount, $"Waiting for {name}: {p.LiftWait:0} s");
                 else if (drag) yield return (PlayerInput.InteractMount, $"Let go of {name}");
             }
+            else if (World.Ropeways.LiftControls.InteractionFor(p) is { } controls)
+                yield return (PlayerInput.InteractMount, controls.Text);
             else if (p.LiftStationInteraction() is { } take)
                 yield return (PlayerInput.InteractMount, take.Text);
             // a coaster (#2585): its train on the platform, getting out of it again
@@ -2299,14 +2324,14 @@ public partial class ClientWorld : Node3D, IOriginContainer
             else if (p.Host is { } carrier)
             {
                 yield return (PlayerInput.InteractMount, p.HostWalkable ? "Stand up" : "Get out");
-                if (carrier.SeatIndex != 0) yield return (PlayerInput.TakeWheel, "Take the wheel");
+                if (carrier.SeatIndex != 0 && !Player.Airliner.IsAirports(carrier.Ride)) yield return (PlayerInput.TakeWheel, "Take the wheel");
                 yield return (PlayerInput.CameraToggle, "Camera");
             }
             else if (p.Vehicle is { IsVehicle: true } vehicle)
             {
                 // the phone has no readout key to read it from (#1043): say it, first
                 if (p.SeatIndex == 0 && vehicle is IEngined && !p.EngineOn) yield return (PlayerInput.EngineToggle, "Start engine");
-                if (p.SeatIndex > 0) yield return (PlayerInput.TakeWheel, "Take the wheel");
+                if (p.SeatIndex > 0 && !Player.Airliner.IsAirports(p.Ride)) yield return (PlayerInput.TakeWheel, "Take the wheel");
                 // the engine and "get out" are on the vehicle readout in the same corner
                 yield return (PlayerInput.CameraToggle, "Camera");
                 if (p.StereoOwner != null) yield return (PlayerInput.RadioPanel, "Radio");
@@ -2316,6 +2341,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
                     if (Rideable.Arcade) yield return (PlayerInput.Boost, "Boost");
                 }
             }
+            // on a lift the skis only hang there (#3383): its own rows above say all there is to do
+            else if (p.Vehicle is SnowRide && p.LiftLine != 0) { }
             else if (p.Vehicle is { } gear)
             {
                 if (p.IsOnFloor()) yield return (PlayerInput.RideMenu, $"Take off the {gear.Label.ToLowerInvariant()}");

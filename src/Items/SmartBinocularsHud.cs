@@ -31,6 +31,12 @@ public partial class SmartBinocularsHud : CanvasLayer
 
     /// <summary>The smart binoculars are the item in hand.</summary>
     public bool Held { get; set; }
+    /// <summary>Seconds until the terrain scan is ready again (#3292), shown under the readout.</summary>
+    public double ScanWait { get; set; }
+    private string _scanLine = "";
+    private int _scanShown = int.MinValue;
+    private double _scanRefresh;
+
     /// <summary>Whose position picks the building.</summary>
     public FootPlayer? Player { get; set; }
 
@@ -173,6 +179,7 @@ public partial class SmartBinocularsHud : CanvasLayer
         bool ready = BuildingKey != "" && _layout != null && _table != null;
         int rows = ready ? Math.Max(1, Math.Min(MaxRows, _table!.Count)) : 0;
         var panel = new Rect2(size.X - 300, 90, 280, ready ? 96 + rows * 22 : 80);
+        DrawScanLine(v, font, panel);
         v.DrawRect(panel, new Color(0.02f, 0.05f, 0.07f, 0.86f));
         v.DrawRect(panel, new Color(cyan, 0.8f), false, 1.5f);
         v.DrawString(font, panel.Position + new Vector2(10, 18), "LOOT SCAN", HorizontalAlignment.Left, -1, 11, new Color(0.45f, 0.85f, 0.95f));
@@ -228,6 +235,24 @@ public partial class SmartBinocularsHud : CanvasLayer
             v.DrawRect(bar with { Size = new Vector2(bar.Size.X * (float)Math.Clamp(p, 0, 1), bar.Size.Y) }, ChanceColor(p));
             v.DrawString(font, new Vector2(panel.Position.X + 236, y + 15), Pct(p), HorizontalAlignment.Right, 36, 13, ChanceColor(p));
         }
+    }
+
+    /// <summary>The terrain scan's own line under the readout (#3292): the Use control, or the recharge left.</summary>
+    private void DrawScanLine(View v, Font font, Rect2 panel)
+    {
+        int wait = (int)Math.Ceiling(ScanWait);
+        double now = Time.GetTicksMsec() / 1000.0;
+        // the words change with the second, or with the device in hand (looked at a few times a second)
+        if (wait != _scanShown || now >= _scanRefresh)
+        {
+            _scanShown = wait;
+            _scanRefresh = now + 0.25;
+            _scanLine = wait > 0 ? $"Ground scan recharging, {wait} s" : InputHints.Format("{use_item}: scan the ground");
+        }
+        var bar = new Rect2(panel.Position.X, panel.End.Y + 8, panel.Size.X, 28);
+        v.DrawRect(bar, new Color(0.02f, 0.05f, 0.07f, 0.86f));
+        v.DrawString(font, bar.Position + new Vector2(10, 19), _scanLine, HorizontalAlignment.Left, 260, 13,
+            wait > 0 ? new Color(0.6f, 0.7f, 0.75f) : Colors.White);
     }
 
     private static void DrawIcon(CanvasItem c, ItemId id, Vector2 at, float px)

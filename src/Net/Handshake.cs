@@ -185,13 +185,27 @@ public partial class Handshake : Node
     /// 129 (#3006): World/AirCalls.Lent (a runway lent to the ploughs or the bird control, from when until when).
     /// 130 (#3109): two more PieceKinds, the corner stairs, which an older build would misread.
     /// 131 (#3163): four more vehicle kinds, 109 to 112 (the airport vehicles one drives), which an older build has none for; a crash tender's aim in a truck pose's bed bits.
-    public const int Protocol = 131;
+    /// 132 (#3275): five more kinds of airport aircraft one boards, 210 to 214, which an older build has none for.
+    /// 133 (#3383): World/Ropeways.Runs (how the lifts that are closed, stopped or slowed run, from when).
+    /// 134 (#3264): World/ApronSecurity (Moved, Spoke: the airport's security car and what its driver or the tower says).
+    /// 135 (#3383): World/Ropeways RulesAre (hours, wind, who may run a lift) and Asked (a player at a lift's controls); Runs' last byte says why it is closed.
+    /// 136 (#3383): World/Ropeways ClaimSeat, GiveBackSeat and SeatGiven (a place on a chair or a bar), and a player's replicated LiftSeat.
+    /// 137 (#3383): the lifts' way-up cable lies beside the map's line, not on it: an older build would see riders 1 to 4 m beside their carrier.
+    /// 138 (#3383): closed stations have a hall to walk into and small cable cars are smaller: an older build would see people in walls and beside their cabin.
+    /// 139 (#3383): World/Ropeways.Runs tells who joins every recent run of a lift, the oldest first, not only the last: who rides it follows from them.
+    /// 140 (#3126): World/ConcertService.Tracks (the tracking jobs of CDs, for everyone at a desk).
+    /// 141 (#3291): likes on gadgets: World/Placed AskUse, AskThumb, LikesAt, LikeTold, and likes in its Snapshot.
+    /// 142 (#3292): ItemEventKind.ScanPulse (the smart binoculars' terrain scan), which an older build would not draw.
+    /// 143 (#3293): sky balloons. World/Balloons (Ask, Order, Took, Answer), bodies publish BalloonState and BalloonConsent, ItemEventKind 14.
+    /// 144 (#3294): the cardboard box (ItemId 680, PoseKind 12 under it, a passenger under another's box); an older build draws a standing figure for both
+    /// 145 (#3301): the staff doors of shops and banks (World/InteriorManager RequestStaffDoor) and items 612 and 613.
+    public const int Protocol = 145;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "131:5406ca35b42b2844";
+    public const string RpcFingerprint = "145:de5602595bb36094";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;

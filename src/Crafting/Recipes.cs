@@ -73,6 +73,7 @@ public static class Recipes
         // ---- by hand ----
         Hands(ItemId.Bandage, 2, I(ItemId.Cloth, 2)),
         Hands(ItemId.Rope, 1, I(ItemId.Cloth, 3)),
+        Hands(ItemId.CardboardBox, 1, I(ItemId.Cloth, 2), I(ItemId.Rope)),
         Hands(ItemId.DuctTape, 1, I(ItemId.Cloth), I(ItemId.Plastic, 2)),
         Hands(ItemId.SandBag, 1, I(ItemId.Cloth), I(ItemId.Stone, 3)),
         Hands(ItemId.Campfire, 1, I(ItemId.Firewood, 5), I(ItemId.Stone, 4)),
@@ -101,6 +102,9 @@ public static class Recipes
         Bench(ItemId.Handbag, 1, 3f, I(ItemId.Cloth, 5), I(ItemId.Rope), I(ItemId.Screws, 2)),
         Bench(ItemId.Backpack, 1, 4f, I(ItemId.Cloth, 8), I(ItemId.Rope, 2), I(ItemId.DuctTape)),
         Bench(ItemId.Hammer, 1, 3f, I(ItemId.ScrapMetal, 2), I(ItemId.WoodPlanks)),
+
+        // the sky balloon (#3293): a rubber skin, its line, tape for the neck
+        Bench(ItemId.SkyBalloon, 1, 4f, I(ItemId.Rubber, 3), I(ItemId.Rope, 2), I(ItemId.DuctTape)),
 
         // gadgets (#275): getting up high, and hiding
         Bench(ItemId.Zipline, 1, 4f, I(ItemId.Rope, 3), I(ItemId.ScrapMetal, 2)),
@@ -180,6 +184,7 @@ public static class Recipes
         ItemId.Grittibaenz, ItemId.Gluehwein,
         ItemId.WitchHat, ItemId.PumpkinHead, ItemId.SantaHat, ItemId.ReindeerAntlers,
         ItemId.BoardingPass, ItemId.CarKey,   // an airport's check-in prints the one, its rental desk hands out the other (#2935)
+        ItemId.StaffKey, ItemId.StaffCard,   // found in the shop or bank they open (#3301)
         ItemId.JazzPass,   // the Montreux Jazz wristband, from its Listening game (#1394)
         ItemId.Zwiebelzopf, ItemId.Zibelechueche, ItemId.Mehlsuppe, ItemId.Konfettiei,   // the Zibelemärit's, from its stalls (#1373)
         ItemId.Raeppli, ItemId.LarveWaggis, ItemId.LarveDante, ItemId.LarveHarlekin, ItemId.LarveTeufel,   // the Fasnacht's, from its stall (#1357)

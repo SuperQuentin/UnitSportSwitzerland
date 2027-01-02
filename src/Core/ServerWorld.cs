@@ -50,6 +50,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
     private Build.Structures? _structures;
     private Occasions.OccasionManager? _occasions;
     private World.Snow.SnowService? _snow;
+    private World.Ropeways.RopewayService? _lifts;
     private World.RaceNpcs? _npcs;
     private BattleRoyale.BrManager? _br;
     private Adventure.Versteckis.VersteckisManager? _vs;
@@ -223,7 +224,10 @@ public partial class ServerWorld : Node3D, IOriginContainer
             {
                 var trunks = new World.TreeColliders(ground, frame);
                 // the airports (#2579, #2607), solid round the region's bots
-                return terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports) ? [trunks, AirportSolids(null, e, frame)] : [trunks];
+                var extras = new List<Node> { trunks };
+                if (terrain is Terrain.Earth.EarthWorld e && Systems.On(Systems.Airports)) extras.Add(AirportSolids(null, e, frame));
+                if (_lifts != null) extras.Add(new World.Ropeways.LiftWorks(_lifts, ground, BotsIn(frame), solidOnly: true));   // #3383
+                return [.. extras];
             },
             // a region on another body (#1852, under --frame earth): collision generated from that body's heights
             MakeBodyGround = _earth != null ? World.Bodies.ServerBodies.Ground : null,
@@ -329,7 +333,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         AddChild(new World.AfricaTwinEgg(Ground!));
         // the cars already standing in the car parks (#499); the server promotes one when it is
         // touched, every peer works the fleet out for itself from the tile and nothing is sent
-        if (Systems.On(Systems.Dormant)) AddChild(new Vehicles.DormantVehicles(Ground!, origin) { PavingLift = PavingLift() });
+        if (Systems.On(Systems.Dormant)) AddChild(new Vehicles.DormantVehicles(Ground!, origin) { PavingLift = PavingLift(), Changes = () => _earth?.Leaves.Changes });
         // vehicles and items far from everyone go to sleep in their tile's container and come back
         // when someone does, and after a restart (#689); after the dormant fleets, whose woken
         // slots it keeps awake
@@ -349,6 +353,8 @@ public partial class ServerWorld : Node3D, IOriginContainer
                 IEnumerable<Player.FootPlayer> OnFoot() => airPlayers.GetChildren().OfType<Player.FootPlayer>();
                 _airTraffic = Airports.Traffic.AirTraffic.Create(this, Ground!, OnFoot, server: true);
                 _airCalls = Airports.Ramp.AirCalls.Create(this, _airTraffic, server: true);
+                // who drives on the airfield without right (#3264)
+                Airports.Ramp.ApronSecurity.Create(this, _airTraffic, Ground!, OnFoot, server: true);
                 // what serves them on their stands (#2818): here only for the bots, whose bodies this server moves,
                 // and the spare vehicles for whoever wants to drive one (#3163), near any player
                 AddChild(new Airports.Ramp.AirRamp(Ground!, eyes => { if (Bots.BotDirector.Instance is { } bots) foreach (var b in bots.All) eyes.Add(b.Body.GlobalPosition); }, OnFoot));
@@ -386,7 +392,12 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // the ski slopes' weather and the wear real skiers put on them (#887)
         if (Systems.On(Systems.Snow)) _snow = World.Snow.SnowService.Create(this, Ground!);
         // the ski lifts (#912): the same lines, for bots that ride them
-        if (Systems.On(Systems.Lifts)) World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+        if (Systems.On(Systems.Lifts))
+        {
+            _lifts = World.Ropeways.RopewayService.Create(this, () => source, Ground!);
+            AddChild(new World.Ropeways.LiftCabins(_lifts, Ground!, draw: false));
+            AddChild(new World.Ropeways.LiftWorks(_lifts, Ground!, BotsIn(origin), solidOnly: true));   // their stations, solid round the bots (#3383)
+        }
         // the fun world's coaster (#2585): the same trains on the same clock, for the bots that ride them, and what it stands on
         if (Systems.On(Systems.Coasters) && Systems.FixtureCourse == "fun") AddChild(World.Coasters.CoasterRide.InFunWorld(origin, draw: false));
         // the UFO sightings (#863): planned here, played back by every peer from the shared clock
@@ -539,6 +550,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted
         // flags, stuck photos) are owned, checked and saved here
         Items.ItemEvents.Create(this, origin, server: true);
+        // sky balloons (#3293): who may be taken up is decided here
+        var balloons = Items.Balloons.Create(this, server: true, networked: true);
+        balloons.BodyOf = peer => _players?.GetNodeOrNull<Player.FootPlayer>(Net.PlayerReplication.NodeName(peer));
+        balloons.IndoorsOf = peer => (_interiors?.SpaceOf(peer) ?? "") != "";
+        balloons.RacingOf = peer => race.RaceOf(peer) != 0;
         Combat.SwordService.Create(this, origin, server: true);   // #1371
         ShootingRange.RangeService.Create(this, server: true);   // who holds a lane, the series, the scores (#2407)
 
@@ -561,6 +577,16 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Items.PhotoTransfer.Create(this, server: true);
         _placed = Items.PlacedObjects.Create(this, origin, server: true, pavingLift: PavingLiftOfPlace());
         _placed.NameOf = _chat.NameOfPeer;
+        // the town an absent owner's likes are told with (#3291): the nearest within 5 km
+        _placed.PlaceNameOf = at =>
+        {
+            Place? best = null;
+            double near = 5000;
+            foreach (var p in places?.Places ?? new())
+                if (p.Kind == PlaceKind.Town && at.HorizontalDistanceTo(Phone.PhoneScreens.GlobalOf(p)) is var d && d < near)
+                    (best, near) = (p, d);
+            return best?.Name ?? "";
+        };
         // one player at a time at each set-up telescope (#1440)
         Items.Telescopes.Create(this, server: true);
         // every player out of a peer's interest, once a second: the telescope's labels (#1852)
@@ -574,6 +600,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // traffic endpoints (#971): admins set them, every client runs them on its own traffic
         _trafficEndpoints = World.TrafficGenerators.Create(this, server: true);
         _trafficEndpoints.IsAdmin = _chat.IsAdminPeer;
+        if (_lifts != null) _lifts.IsAdmin = _chat.IsAdminPeer;
         // where a new player starts, and whether players may teleport (#799): the server's call
         _arrival = Net.Arrival.CreateServer(this);
         _chat.Arrival = _arrival;
@@ -957,6 +984,7 @@ public partial class ServerWorld : Node3D, IOriginContainer
         _passengers?.SendTo(id);
         _occasions?.SendTo(id);
         _snow?.SendTo(id);
+        _lifts?.SendTo(id);
         Farming.Herds.Instance?.SendTo(id);
         Occasions.UfoSightings.Instance?.SendTo(id);
         _placed?.SendTo(id);

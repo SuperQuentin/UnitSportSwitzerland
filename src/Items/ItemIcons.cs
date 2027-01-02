@@ -1408,6 +1408,38 @@ public static partial class ItemIcons
             "................",
         };
 
+        d[ItemId.StaffKey] = new[]
+        {
+            "................",
+            "................",
+            "................",
+            "..kkkk..........",
+            ".krrrrk.........",
+            "krr..rrkkkkkkkk.",
+            "krr..rryyyyyyyk.",
+            ".krrrrkkkykkyk..",
+            "..kkkk....k..k..",
+            "................",
+            "................",
+            "................",
+        };
+
+        d[ItemId.StaffCard] = new[]
+        {
+            "................",
+            "................",
+            ".kkkkkkkkkkkkkk.",
+            ".kggggggggggggk.",
+            ".kwwwwwwwwwwwwk.",
+            ".kwwwwwwwwkkkwk.",
+            ".kwkkkkkwwkkkwk.",
+            ".kwwwwwwwwkkkwk.",
+            ".kkkkkkkkkkkkkk.",
+            "................",
+            "................",
+            "................",
+        };
+
         d[ItemId.CarKey] = new[]
         {
             "................",
@@ -2165,6 +2197,27 @@ public static partial class ItemIcons
         };
 
         // a bale hut with its dark doorway
+        // the taped carton with its arrow (#3294)
+        d[ItemId.CardboardBox] = new[]
+        {
+            "................",
+            "................",
+            "..kkkkkkkkkkkk..",
+            ".ktttttTTtttttk.",
+            ".knnnnnTTnnnnnk.",
+            ".kkkkkkkkkkkkkk.",
+            ".ktttttTTtttttk.",
+            ".kttNttTTtttttk.",
+            ".ktNNNttttttttk.",
+            ".kNtNtNtttttttk.",
+            ".kttNttttkkkktk.",
+            ".kttNtttttttttk.",
+            ".kttttttttttttk.",
+            ".kkkkkkkkkkkkkk.",
+            "................",
+            "................",
+        };
+
         d[ItemId.HayHideout] = new[]
         {
             "................",

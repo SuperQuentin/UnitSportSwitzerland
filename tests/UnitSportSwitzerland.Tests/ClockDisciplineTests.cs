@@ -55,6 +55,7 @@ public class ClockDisciplineTests
         // ---- the clocks themselves ----
         ["src/Terrain/CubeHarness.cs"] = "clock: a performance harness (#1443 G1) measures real frame times, not game time",
         ["src/Core/RealClock.cs"] = "clock: it is the wall clock",
+        ["src/Items/Likes.cs"] = "calendar: a like's limits are per real Swiss day (#3291), the server's date",
         ["src/ShootingRange/RangeSession.cs"] = "calendar: how long a gun was away from a range is real time, game closed and a clock set back included (UTC unix seconds, #2498)",
         ["src/Core/GameClock.cs"] = "clock: Pace holds the frames to real time while the world loads",
         ["src/Airports/Flights/AirportFlights.cs"] = "clock: real flights at their real times, one instant for every peer; the game clock is a setting (#2581)",
@@ -195,6 +196,7 @@ public class ClockDisciplineTests
         ["src/Items/ItemController.cs"] = "presentation: the held item's idle breath sway",
         ["src/Trailer/Actor.cs"] = "presentation: a film actor's held radio starts its CD on the server's real clock, as a player's does (RadioUi)",
         ["src/Items/RadioUi.cs"] = "presentation: how long a status line stays on the radio's display, and a CD's start on the server's real clock",
+        ["src/Items/RadioUi.Layout.cs"] = "presentation: the song's elapsed time on the panel, from the server's real clock as its start is",
         ["src/Items/SmartBinocularsHud.cs"] = "presentation: the HUD's sweep",
         ["src/Items/ThrowAim.cs"] = "presentation: the charge hum's pitch and the full-power flash",
         ["src/Loot/VendingUi.cs"] = "presentation: how long a message stays on the machine's LCD",

@@ -1059,7 +1059,7 @@ public partial class PlayerFeel : Node3D
         AppendCruise(wear);
         // a passenger (#158): the vehicle's speed, and the wheel when nobody holds it
         var carrier = _player.Host;
-        bool aboard = carrier != null || _player.RollingDriverless;
+        bool aboard = carrier is { InBox: false } || _player.RollingDriverless;   // under a friend's box (#3294) there is no speed to read
         // the dashboard has no tyre or brake gauges: those stay on the HUD
         _speedLabel.Visible = ride != RideKind.OnFoot && (!dash || wear.Length > 0) || aboard;
         if (_speedLabel.Visible)

@@ -4,6 +4,7 @@
 # bridges as they leave their aircraft; B sees it from the apron; tools/jetbridgecheck.py compares where each of them and the
 # server has every bridge, and the orders the bridges of standing aircraft got.
 # No terrain data needed at the test airport. Output in test_output/jetbridge_*.log.
+#   (STANDS=31+33,9+10 with SOLO=1: the arrival's part at 31 or 33, then at 9 or 10, #3346)
 #   GODOT=<exe> [PORT=] [TIME=19.05: there an arrival is due at a bridge at 19:16] [SOLO=1] [SHOTS=<dir>] [WHERE="--frame earth --leaves <dir> --at <lat>,<lon>"] tools/jetbridgecheck.sh
 # (LIMIT: only against a hang; the probe waits for each flight itself, up to an hour of the airport's clock, and a busy PC makes that longer)
 # SHOTS writes pictures (SOLO only: that game then has a window).
@@ -16,6 +17,7 @@ WORLD+=(--systems "${SYSTEMS:-airports,physics,network,interiors,sky,ui}" --traf
 if [ -n "${SOLO:-}" ]; then
   HOW=(--headless --fixed-fps 60); PICS=()
   [ -n "${SHOTS:-}" ] && { HOW=(--fixed-fps 60 --resolution 1600x900); PICS=(--style cartoon --jetbridgeshots "$SHOTS"); }
+  [ -n "${STANDS:-}" ] && PICS+=(--jetbridgestands "$STANDS")
   tc_godot "${LIMIT:-3600}" "$OUT/jetbridge_solo.log" "${HOW[@]}" --path . -- "${WORLD[@]}" "${PICS[@]}" --jetbridge solo
   grep -ah "\[jetbridge\|\[terminal" "$OUT/jetbridge_solo.log" | grep -v "\] pose \|\] told " | tail -60
   tc_ok 1 "$OUT/jetbridge_solo.log" && { echo "[jetbridgecheck] RESULT: ok"; exit 0; }

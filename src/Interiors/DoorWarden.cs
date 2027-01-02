@@ -97,6 +97,7 @@ public partial class DoorWarden : Node
     /// </summary>
     public static DoorSpot[] Openable(BuildingTile tile, DoorSpot[] doors)
     {
+        doors = DrawnDoors.Openable(tile, doors);
         var locks = DoorLocks.Shared;
         if (locks == null || doors.Length == 0 || !locks.AnyLocked(tile.Id)) return doors;
         var kept = new System.Collections.Generic.List<DoorSpot>(doors.Length);

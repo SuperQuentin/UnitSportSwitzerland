@@ -248,7 +248,7 @@ public partial class AdventureTravel : Node
         bool admin = IsAdmin?.Invoke(peer) ?? false;
         return new TravelAsk(Mode, admin, _adventure.Active(peer), _adventure.InMatch?.Invoke(peer) ?? false,
             body is { Out: true }, body is { } b && !TravelNetwork.MayTravelAs(b.RideKind), Racing?.Invoke(peer) ?? false,
-            p.Get(TravelBook.Section), to, sign, body?.E ?? double.NaN, body?.N ?? double.NaN, Now, Bank.Instance?.BalanceOf(peer) ?? 0);
+            p.Get(TravelBook.Section), to, sign, body?.E ?? double.NaN, body?.N ?? double.NaN, Now, Bank.Instance?.BalanceOf(peer) ?? 0, body?.Boxed ?? false);
     }
 
     /// <summary>
@@ -273,7 +273,7 @@ public partial class AdventureTravel : Node
         book.Spent += fare.Chf;
         p.Touch(TravelBook.Section);
         Trips++;
-        var (e, n) = ArrivalOf(to!);
+        var (e, n, _) = ArrivalOf(to!);
         PlacesService.Instance?.Arrived(peer, e, n);
         var s = StateOf(peer);
         s.HasLast = false;
@@ -288,8 +288,16 @@ public partial class AdventureTravel : Node
         return null;
     }
 
-    /// <summary>Where a trip lands: beside the sign's foot.</summary>
-    public static (double E, double N) ArrivalOf(Poi to) => (to.E + ArriveOffsetM, to.N);
+    /// <summary>
+    /// Where a trip lands, and which way it looks (an LV95 vector; null: as before): beside the sign's foot; at a cable car or a gondola in front of
+    /// the station's way in (<see cref="World.Ropeways.LiftLanding"/>), the same on every peer.
+    /// </summary>
+    public static (double E, double N, (double E, double N)? Face) ArrivalOf(Poi to)
+    {
+        var (e, n) = (to.E, to.N);
+        return to.Kind == PoiKind.CableCarStation && World.Ropeways.LiftLanding.Of(e, n, to.Is(PoiFlags.Top)) is var (atE, atN, faceE, faceN)
+            ? (atE, atN, (faceE, faceN)) : (e + ArriveOffsetM, n, null);
+    }
 
     /// <summary>
     /// A server-run bot's trip (#837): the same rules, then its body placed with <see cref="Player.FootPlayer.DebugLaunch"/>
@@ -305,10 +313,11 @@ public partial class AdventureTravel : Node
         var (why, fare) = TravelNetwork.MayTravel(AskOf(bot.Id, p, to, sign), Rules);
         if (why != TravelRefusal.None) return TravelNetwork.Why(why);
         if (fare.Chf > 0 && !(Bank.Instance?.Charge(bot.Id, fare.Chf, out _) ?? false)) return TravelNetwork.Why(TravelRefusal.CantAfford);
-        var (e, n) = ArrivalOf(to!);
+        var (e, n, face) = ArrivalOf(to!);
         if (bot.Body.Origin is not { } origin) return "no origin";
         float ground = GroundAt?.Invoke(e, n) ?? to!.Elevation;
         bot.Body.DebugLaunch(origin.ToWorld(e, n, ground + 1.5), Vector3.Zero);
+        if (face is { } way) bot.Body.Rotation = new Vector3(0, Teleporter.YawAlong(origin, e, n, way), 0);
         p.Get(TravelBook.Section).LastTravel = Now;
         p.Touch(TravelBook.Section);
         PlacesService.Instance?.Arrived(bot.Id, e, n);
@@ -495,9 +504,12 @@ public partial class AdventureTravel : Node
     public (TravelRefusal Why, Fare Fare) Preview(Poi to, Poi? sign, GlobalPos at, bool down, bool driving)
     {
         var ask = new TravelAsk(Mode, Permissions.IsAdmin && Permissions.Online, AdventureLog.Adventuring, Permissions.InMatch,
-            down, driving, false, MyBook, to, sign, at.Lv95.E, at.Lv95.N, Now, Bank.Instance?.Balance ?? 0);
+            down, driving, false, MyBook, to, sign, at.Lv95.E, at.Lv95.N, Now, Bank.Instance?.Balance ?? 0, MyBox);
         return TravelNetwork.MayTravel(ask, Rules);
     }
+
+    /// <summary>Client: whether the local player is under a cardboard box (#3294), for the board's parcel fares.</summary>
+    public static bool MyBox => PlacesService.Instance?.BodyOf?.Invoke(Permissions.Online ? PlacesService.Instance.Multiplayer.GetUniqueId() : AdventureService.LocalPeer) is { Boxed: true };
 
     // ---- RPCs: client -> server ----------------------------------------------------------------------
 
@@ -582,7 +594,7 @@ public partial class AdventureTravel : Node
         // a place one tracked is reached by travelling there: nothing to track any more
         if (_adventure.TrackedPlace is { } t && Math.Abs(t.E - poi.E) < 1 && Math.Abs(t.N - poi.N) < 1) _adventure.UntrackPlace();
         Departing?.Invoke(poi, fare);
-        TravelCurtain.Play(poi, () => Teleporter.Instance?.TeleportTo(e, n, poi.Name));
+        TravelCurtain.Play(poi, () => Teleporter.Instance?.TeleportTo(e, n, poi.Name, ArrivalOf(poi).Face));
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
