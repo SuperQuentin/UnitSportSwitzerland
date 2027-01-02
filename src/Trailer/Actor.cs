@@ -295,6 +295,9 @@ public sealed class Actor
         body.AppearanceBits = Spec.Who?.AppearanceBits ?? Avatar.Appearance.ForSeed(Spec.Seed).Pack();
         if (npc) Avatar.Appearance.Register(body.RiderIndex(), body.AppearanceBits);
         if (Spec.Who is { } who) body.OutfitBits = who.OutfitBits;
+        if (Spec.Who?.Suit is { } suit) body.FursuitCode = suit.Encode();
+        // a suit is kept by rider index, the same for every shot's actor here: set, or taken off, before the figure is built
+        if (npc) Avatar.FursuitRegistry.Register(body.RiderIndex(), body.FursuitCode);
         _stage.AddChild(body);
         // put down inside the machine's hull, which would take it for a crash (a wrecked steamer, a
         // wrecked freighter): only the deck the walk builds round it is solid to it, as for a player aboard
@@ -425,6 +428,36 @@ public sealed class Actor
         return Mathf.Abs(Mathf.Atan2(a.Cross(b).Y, a.Dot(b))) / 8f;
     }
 
+    /// <summary>Each of <see cref="Cast.Lines"/>' mouth, built at the first frame.</summary>
+    private Avatar.Face.LipLine[]? _lips;
+
+    /// <summary>The line's shut mouth is held this long after it, s: the eased face has closed before the mood takes over.</summary>
+    private const double LipTail = 0.2;
+
+    /// <summary>A recorded line's lips are read this far ahead, s: the face eases a frame or two behind.</summary>
+    private const double VoiceLead = 0.05;
+
+    /// <summary>The film's recorded voice, if any: set by the director.</summary>
+    public VoiceTrack? Voice { get; set; }
+
+    /// <summary>The lips at <paramref name="t"/> seconds of the film: from that time alone, so a re-render is the same.</summary>
+    public void Speak(double t)
+    {
+        if (Spec.Lines is not { } lines || Body == null || !GodotObject.IsInstanceValid(Body)) return;
+        if (_lips == null)
+        {
+            _lips = new Avatar.Face.LipLine[lines.Count];
+            for (int i = 0; i < lines.Count; i++)
+                _lips[i] = Voice?.Find(lines[i].Text) is { } clip
+                    ? new(lines[i].Text, clip.Seconds, clip.Speech)
+                    : new(lines[i].Text, lines[i].Seconds);
+        }
+        Body.FilmLips = null;
+        for (int i = 0; i < lines.Count; i++)
+            if (t >= lines[i].T && t < lines[i].T + _lips[i].Seconds + LipTail)
+                Body.FilmLips = _lips[i].Sample(t - lines[i].T + (Voice == null ? 0 : VoiceLead));
+    }
+
     /// <summary>Its pilot's state for another car's racecraft.</summary>
     public AutoPilot? Pilot => _pilot;
 
@@ -448,6 +481,7 @@ public sealed class Actor
             saucer.SetRamp(sw.Ramp);
             saucer.SetLegs(sw.Legs);
         }
+        if (Ready && Spec.Cues != null) ShowCue(Body);
         if (Body.BackItemId != 0) Body.BackItemId = 0;
         var v = Body.IsFlying ? Body.Flight.Velocity : Body.Ride == RideKind.OnFoot ? Body.Velocity : Body.WorldVelocity;
         var flat = v with { Y = 0 };
@@ -461,6 +495,24 @@ public sealed class Actor
             GD.Print(string.Create(CultureInfo.InvariantCulture,
                 $"[trailer] shot {shot} t={_moving:F1} actor {Index} {Body.Ride} at {g.Lv95.E:F0},{g.Lv95.N:F0} alt {g.Alt:F0} {v.Length() * 3.6f:F0} km/h{arc}"));
         }
+    }
+
+    private void ShowCue(FootPlayer body)
+    {
+        var cues = Spec.Cues!;
+        ActorCue? now = null;
+        for (int i = 0; i < cues.Count && cues[i].T <= System.Math.Max(_moving, 0); i++) now = cues[i];
+        if (now == null) return;
+        int dance = 0;
+        if (now.Emote is { } name)
+        {
+            int emote = Avatar.HumanMeshBuilder.EmoteIndex(name);
+            if (emote >= 0) dance = FootPlayer.EmoteDanceBase + emote;
+            else if (_moving < 0) GD.PrintErr($"[trailer] actor {Index}: no emote \"{name}\"");
+        }
+        if (body.DanceId != dance) body.DanceId = dance;
+        // a held face lapses after a few seconds: held again while its cue lasts
+        if (body.HeldFace != (int)now.Face) body.SetHeldFace(now.Face);
     }
 
     /// <summary>

@@ -577,6 +577,8 @@
 99.1	Emotes / Headspin
 99.1	Emotes / Moonwalk
 2.8	Emotes / Pogo
+115.4	Emotes / Point up
+103	Emotes / Present
 2.8	Emotes / Running man
 381.4	Emotes / Salute
 100.4	Emotes / Shoulder lean
@@ -1551,6 +1553,7 @@
 599.9	Traffic / Traffic car - Yaris mid
 835.3	Traffic / Traffic car - Yaris near
 42281.1	Trailer / Drognens dormitory
+1444.4	Trailer / Workshop studio
 376587	Trains / EW IV Bt control car
 335598	Trains / EW IV coach
 1230.3	Trains / Eanos open wagon
@@ -1706,6 +1709,9 @@
 # #2178 models merged after #2310's update: the figure's own head under the phone pose, a hooked ear's own layers; for #2178 to check
 419.5	Figures / Holding - PhoneOpenDown
 5.4	Fursuits / Ears - Hooked
+202.3	Fursuits / Murmel - Murmel
+161.6	Fursuits / Muzzles - Marmot
+220.4	Fursuits / Preset - Alpine marmot
 # #2548 models merged without a line. The story cast are shared skinned figures: their own face bands and hair caps (5-7 mm, accepted kinds),
 # and the clothes' accepted layers (Striped long-sleeve 2633, Jeans 518, Quiff hair 502 above), nothing of their own: not reworked here.
 # Anna's also hold her five choughs (the birds' own Alpine Chough mesh, accepted at 56 above; the counts below are from its jackdaws); her bench is clean now.

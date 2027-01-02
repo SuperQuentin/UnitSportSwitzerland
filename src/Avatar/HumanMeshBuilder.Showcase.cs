@@ -189,6 +189,18 @@ public static partial class HumanMeshBuilder
     private static IEnumerable<(string, Func<Node3D>)> ShowcaseFursuitPresets() =>
         Fursuits.Presets.Select((f, i) => (f.Name, (Func<Node3D>)(() => SuitFigure(f.Suit, i))));
 
+    // the explainer videos' host (#3123), as he is filmed
+    [Showcase("Fursuits", "Murmel")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcaseMurmel()
+    {
+        yield return ("Murmel", () =>
+        {
+            var node = Figure(Build(HumanPalette.ForRider(1) with { Fursuit = Fursuits.Murmel, Outfit = Fursuits.MurmelOutfit }));
+            node.MaterialOverride = FursuitPaint.MaterialFor(Fursuits.Murmel);   // its paint layers
+            return node;
+        });
+    }
+
     // one part at a time on the kemono fox with no paint, so a new enum value shows by itself
     private static Fursuit PlainSuit() => Fursuits.Presets[0].Suit.WithLayers([]);
 

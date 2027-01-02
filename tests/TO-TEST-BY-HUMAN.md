@@ -2828,6 +2828,14 @@ London's leaves built with the branch (`--frame earth --leaves <store> --at <lat
 - [ ] Watch a whole sung song, an instrumental one and a DJ night on the screens (`--concert 5`, `--concert 11`) → the crowd is on only when something happens there (a drop, the singer playing to them), never two such cuts running, and it does not feel missing
 - [ ] The drone and the far stand's wide in that program → they read as shots of the show, not as pictures of the crowd
 
+## Murmel and the Workshop studio ([#3123](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3123), PR [#3125](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3125))
+
+- [ ] Character menu, the "Alpine marmot" suit with round glasses and a scarf, then walk, run and ride → both stay on the head and neck, nothing pokes through; another player sees the same
+- [ ] The emote wheel's last page: "Present" and "Point up", with the mouse, a pad and in VR → the pose is held until stopped; "Wave" still reads as a wave on a bare figure
+- [ ] The marmot suit in the PS1 and Realistic styles → still cute, no broken faces
+- [ ] The film `FILM=workshop` on a phone, in the app it is meant for → captions and face clear of the app's own buttons
+- [ ] Episode 1, `FILM=solar`, with the sound on, on a phone → every word and number is clear, the lips fit the voice, the effects (pop, coin, power-down, ping) stay under it, the board and its source lines read
+
 ## Corner stairs (PR [#3111](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3111), [#3109](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3109))
 
 - [ ] Hammer: build Corner left and Corner right, walk and sprint up and down both → no catch at the joints, the turn feels right, "left" turns left

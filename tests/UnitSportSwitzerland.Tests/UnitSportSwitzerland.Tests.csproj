@@ -110,6 +110,7 @@
     <Compile Include="..\..\src\Player\SpaceOrbit.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Player\SurfaceReach.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\MoverKind.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\World\Energy\EnergyFlow.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\Steamers\SteamerPilot.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\BusTimetable.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\World\TrainTimetable.cs" Link="Game\%(Filename)%(Extension)" />
@@ -382,6 +383,7 @@
     <Compile Include="..\..\src\Avatar\FursuitDesigns.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\FaceState.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\DanceFace.cs" Link="Game\Face\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Avatar\Face\LipLine.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\HeldFace.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Avatar\Face\FaceMirrorWindow.cs" Link="Game\Face\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Combat\HitGuard.cs" Link="Game\%(Filename)%(Extension)" />
@@ -879,6 +881,8 @@
     <!-- the trailer (#706): its song's bar clock and the cut check -->
     <Compile Include="..\..\src\Trailer\Song.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Trailer\FilmCoverage.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Trailer\CaptionLayout.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Trailer\SpeechTiming.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- speech bubbles and subtitle tracks (#862): bubble geometry and placement, cues to SRT -->
     <Compile Include="..\..\src\Ui\Bubbles\BubbleGeometry.cs;..\..\src\Ui\Bubbles\BubbleLayout.cs;..\..\src\Trailer\SubtitleTrack.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- lyric mood (#2552): transcript, config, projection, smoothing, events and whisper JSON -->

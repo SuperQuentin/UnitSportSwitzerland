@@ -6,6 +6,9 @@
 # FILM=fondue ("The Stolen Fondue", docs/trailer/fondue.md, FondueScript.cs, #864),
 # FILM=tourist ("The Alien Tourist", docs/trailer/tourist.md, TouristScript.cs, #865) and
 # FILM=invasion ("Invasion, Swiss Style", docs/trailer/invasion.md, InvasionScript.cs, #866) and
+# FILM=workshop (the explainer studio, docs/trailer/workshop.md, #3123: vertical 1080x1920, no music, its host's voice
+# recorded by `voice`, nothing downloaded), FILM=solar (its episode 1, "Solar panels, and you still pay for power?",
+# SolarScript.cs; the same studio and voice),
 # FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
 # --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;
 # defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
@@ -21,6 +24,9 @@
 #   tools/trailer.sh lines             add the film's English lines (captions, bubbles, chat) to its
 #                                      translations, docs/trailer/<film>.subtitles.json, and say
 #                                      what each language lacks
+#   tools/trailer.sh voice             record the film's spoken lines (Supertonic 3, installed by hand:
+#                                      tools/trailer-voice.py) into <trailers>/<film>/voice/; renders and
+#                                      stills then draw the lips from the recording and the cut carries it
 #
 # Subtitles (#862): the director writes each filmed shot's English lines and their frames beside
 # it (shotNN.cues.json); the cut writes <film>.<lang>.srt into the version folder for English and
@@ -43,6 +49,7 @@
 # TRAILERS (where the versions go), VERSION (which one `cut` cuts; default the newest),
 # TRACKS=DIR every actor and staged object each frame of each shot to DIR/shotNN.tracks.csv
 # (tools/trailer-drift.py compares two such dumps), RENDER (the render settings, below),
+# VOICE_PYTHON (the voice engine's python, default ~/.cache/supertonic/venv; SUPERTONIC_MODEL its model),
 # PINS=0 a run as before #924 (the user's own user://, the real date, no seeds pinned: a baseline only).
 #
 # Pinned renders (#924): every run plays in a fresh user:// of its own (test_output/trailer/<film>/profile:
@@ -60,8 +67,12 @@ cd "$(dirname "$0")/.."
 mode=${1:-preview}
 shots=${2:-all}
 GODOT=${GODOT:-godot}
-SIZE=${SIZE:-1920x1080}
 FILM=${FILM:-story}
+# the explainer films (#3123, the Workshop): vertical, a silent clock for a song, a set under the ground and no terrain
+explainer=
+case $FILM in workshop|solar) explainer=1 ;; esac
+[ -n "$explainer" ] && SIZE=${SIZE:-1080x1920}
+SIZE=${SIZE:-1920x1080}
 main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 TRAILERS=${TRAILERS:-$main/test_output/trailer}
 films=$TRAILERS/$FILM
@@ -72,6 +83,7 @@ case $FILM in
   fondue) title="Hep Cats" ;;
   tourist) title="Mighty Like Us" ;;
   invasion) title="Space 1990" ;;
+  workshop|solar) title="Workshop silence" ;;
   *) title="Voxel Revolution" ;;
 esac
 song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
@@ -88,6 +100,8 @@ if [ "$FILM" = london ]; then
   # a long stage timeout: the first shot builds the region's traffic and trees before its ground is idle
   film=(--frame earth --leaves "$LEAVES" --sun real --weather clear --trailer-stage-timeout 600)
 fi
+# the set stands under the ground, which must have streamed in (its coarse tiles fill the frame); slow on a loaded machine
+[ -n "$explainer" ] && film=(--trailer-stage-timeout 600)
 if [ -z "${CHUNKS:-}" ]; then
   if [ -f terrain_chunks/manifest.json ]; then CHUNKS=terrain_chunks
   elif [ -n "$(located terrain_location.json)" ]; then CHUNKS=$(located terrain_location.json)
@@ -103,8 +117,12 @@ esac
 [ "$FILM" = london ] && [ ! -f "$LEAVES/cube_manifest.json" ] && echo "warning: no cube_manifest.json in $LEAVES: no London leaves" >&2
 
 # the song only for what plays or cuts it
-if [ "$mode" != stills ] && [ "$mode" != lines ] && [ ! -f "$song" ]; then
-  curl -fsSL -o "$song" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3"
+if [ "$mode" != stills ] && [ "$mode" != lines ] && [ "$mode" != voice ] && [ ! -f "$song" ]; then
+  if [ -n "$explainer" ]; then
+    ffmpeg -y -loglevel error -f lavfi -i anullsrc=r=44100:cl=stereo -t 600 "$song"
+  else
+    curl -fsSL -o "$song" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3"
+  fi
 fi
 
 log=()
@@ -157,6 +175,8 @@ extra=()
 engine=()
 [ -n "${GODOT_ARGS:-}" ] && read -r -a engine <<< "$GODOT_ARGS"
 game=(--chunks "$CHUNKS" --title "trailer $mode $shots" --trailer "$shots" --trailer-film "$FILM" --trailer-size "$SIZE" "${pins[@]}" ${film[@]+"${film[@]}"} ${log[@]+"${log[@]}"} ${extra[@]+"${extra[@]}"})
+# the recorded voice (#3123), when `voice` has made one
+[ -f "$films/voice/manifest.json" ] && game+=(--trailer-voice "$(cd "$films/voice" && pwd)")
 # TEST_FRAME=earth|flat (#1710, as tools/test.sh passes it): the film in that frame
 [ -n "${TEST_FRAME:-}" ] && game+=(--frame "$TEST_FRAME")
 
@@ -179,7 +199,47 @@ cut_film() {
   # a film shorter than its song (London's 44 bars, #2294) fades the song out over its last 2.5 s
   local fade=()
   [ "$FILM" = london ] && fade=(-af "afade=t=out:st=83.5:d=2.5")
-  ffmpeg -y -loglevel error -f concat -safe 0 -i "$out/shots/list.txt" -ss "$start" -i "$song" \
+  # the recorded voice (#3123): each shot's clips (shotNN.voice<k>_<ms>.wav), from the frames of the shots before it
+  local voices=() graph="" mix="" n=0 frames=0 v at
+  for f in "$out"/shots/shot*.mp4; do
+    for v in "${f%.mp4}".voice*.wav; do
+      [ -f "$v" ] || continue
+      at=${v##*_}
+      at=$((frames * 1000 / 30 + ${at%.wav}))
+      voices+=(-i "$v")
+      graph+="[$((n + 1)):a]pan=stereo|c0=c0|c1=c0,adelay=$at|$at[v$n];"
+      mix+="[v$n]"
+      n=$((n + 1))
+    done
+    frames=$((frames + $(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$f" | tr -dc 0-9)))
+  done
+  local sound=(-ss "$start" -i "$song") gain
+  if [ "$n" -gt 0 ]; then
+    # the song and the voice mixed, then one plain gain to -16 LUFS for social apps, held back where the true peak
+    # would pass -2 dBFS (the AAC encodes add to it: under -1.5 in the film)
+    ffmpeg -y -loglevel error "${sound[@]}" "${voices[@]}" -filter_complex \
+      "$graph[0:a]${mix}amix=inputs=$((n + 1)):duration=first:normalize=0" -t "$((frames * 1000 / 30))ms" \
+      -c:a pcm_f32le "$out/shots/mix.wav"
+    gain=$(ffmpeg -hide_banner -nostats -i "$out/shots/mix.wav" -af ebur128=peak=true -f null - 2>&1 |
+      awk '/Summary:/ { s = 1 } s && $1 == "I:" { i = $2 } s && $1 == "Peak:" { p = $2 }
+        END { g = -16 - i; if (g > -2 - p) g = -2 - p; printf "%.2f %.2f", g, -16 - i }')
+    local want=${gain#* } chain
+    gain=${gain% *}
+    chain="volume=${gain}dB"
+    # an episode (#3123) whose peaks would hold it under -16 LUFS: the full gain through a look-ahead limiter at -2.5 dBFS
+    # (the AAC encode adds to the peaks), then a second pass for what the limiter took
+    if [ "$FILM" = solar ] && [ "$want" != "$gain" ]; then
+      local limit="alimiter=limit=0.75:attack=5:release=60:level=disabled:latency=1" short
+      short=$(ffmpeg -hide_banner -nostats -i "$out/shots/mix.wav" -af "volume=${want}dB,$limit,ebur128" -f null - 2>&1 |
+        awk '/Summary:/ { s = 1 } s && $1 == "I:" { printf "%.2f", -16 - $2 }')
+      gain=$(awk -v a="$want" -v b="$short" 'BEGIN { printf "%.2f", a + b }')
+      chain="volume=${gain}dB,$limit"
+    fi
+    echo "voice mix: gain $gain dB${chain#volume=*dB}"
+    sound=(-i "$out/shots/mix.wav")
+    if [ ${#fade[@]} -gt 0 ]; then fade=(-af "$chain,${fade[1]}"); else fade=(-af "$chain"); fi
+  fi
+  ffmpeg -y -loglevel error -f concat -safe 0 -i "$out/shots/list.txt" "${sound[@]}" \
     -map 0:v -map 1:a -c:v copy ${fade[@]+"${fade[@]}"} -c:a aac -b:a 192k -shortest -movflags +faststart "$out/trailer.mp4"
   subtitle_tracks "$out"
   ffmpeg -y -loglevel error -i "$out/trailer.mp4" -map 0 -c:v libx264 -preset medium -crf 23 -c:a aac -b:a 160k \
@@ -303,6 +363,15 @@ case $mode in
     } > "$out/version.txt"
     cut_film "$out"
     ;;
+  voice)
+    log=$("$GODOT" --headless --path . -- --trailer-voice-lines "$scratch/voice_lines.json" --trailer-film "$FILM" 2>&1 || true)
+    echo "$log" | grep '\[subtitles\]' || true
+    echo "$log" | grep -q 'RESULT: ok' || { echo "no spoken lines in the $FILM film" >&2; exit 1; }
+    python=${VOICE_PYTHON:-$HOME/.cache/supertonic/venv/Scripts/python.exe}
+    [ -x "$python" ] || python=${VOICE_PYTHON:-$HOME/.cache/supertonic/venv/bin/python}
+    [ -x "$python" ] || { echo "no voice engine at $python: install Supertonic 3 or set VOICE_PYTHON" >&2; exit 1; }
+    "$python" tools/trailer-voice.py "$scratch/voice_lines.json" "$films/voice"
+    ;;
   lines)
     "$GODOT" --headless --path . -- --trailer-lines --trailer-film "$FILM" 2>&1 | grep '\[subtitles\]' || true
     ;;
@@ -312,7 +381,7 @@ case $mode in
     cut_film "$films/v$version"
     ;;
   *)
-    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
+    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|workshop|solar] tools/trailer.sh preview|stills|render [shots] | cut | lines | voice" >&2
     exit 2
     ;;
 esac

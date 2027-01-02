@@ -54,6 +54,8 @@ public sealed record Bubble(double T, int Who, string Text, Ui.Bubbles.BubbleSha
 /// </summary>
 public sealed record Character(string Name, Color Colour, Avatar.Appearance Looks, Items.ItemId[] Wears)
 {
+    /// <summary>The fursuit worn over the figure (#3123), as a player's; null: none.</summary>
+    public Avatar.Fursuit? Suit { get; init; }
     public int AppearanceBits => Looks.Pack();
     public long OutfitBits => Avatar.Outfit.Of(Wears).Bits;
 }
@@ -70,6 +72,15 @@ public sealed record Line(double T, Character? Who, string Text)
 
 /// <summary>A documentary place and time card ("AIROLO · 08:15"), top left, from <paramref name="T"/> for <paramref name="Seconds"/>.</summary>
 public sealed record Super(double T, double Seconds, string Text);
+
+/// <summary>From <paramref name="T"/> on, an actor's held face and emote (by name, <see cref="Avatar.HumanMeshBuilder.EmoteIndex"/>; null: none).</summary>
+public sealed record ActorCue(double T, Avatar.Face.FaceExpression Face, string? Emote = null);
+
+/// <summary>
+/// A line an actor says (#3123): from <paramref name="T"/> seconds into the film of the shot (its captions' clock), over
+/// <paramref name="Seconds"/>, the lips drawn from <paramref name="Text"/> (<see cref="Avatar.Face.LipLine"/>).
+/// </summary>
+public sealed record SpokenLine(double T, double Seconds, string Text);
 
 /// <summary>What moves an actor.</summary>
 public enum Drive
@@ -137,6 +148,10 @@ public sealed record Cast
 
     /// <summary>A dance move or emote (<see cref="FootPlayer.DanceId"/>), 0 = none.</summary>
     public int Dance { get; init; }
+    /// <summary>Its face and emote over time, in order of <see cref="ActorCue.T"/> (on the clock of <see cref="Walk"/>); they replace <see cref="Dance"/>.</summary>
+    public IReadOnlyList<ActorCue>? Cues { get; init; }
+    /// <summary>What it says over the shot: only the lips move, there is no sound.</summary>
+    public IReadOnlyList<SpokenLine>? Lines { get; init; }
     /// <summary>The seed of its looks (<see cref="Avatar.Appearance.ForSeed"/>), when it plays nobody in particular.</summary>
     public int Seed { get; init; } = 1;
     /// <summary>Who it plays: the looks and clothes of a story's character.</summary>
@@ -317,6 +332,11 @@ public sealed record Shot : ICameraMove
     public double KeysFrom { get; init; }
     /// <summary>The camera's damping, s (0: none): an eye on a bouncing car rides smoothly.</summary>
     public float Smooth { get; init; }
+    /// <summary>
+    /// An explainer's sound effects (#3123): at these seconds into the film of the shot, <c>sfx_&lt;Name&gt;.wav</c> of the recorded
+    /// voice's folder, laid under the cut like a line's clip.
+    /// </summary>
+    public IReadOnlyList<(double T, string Name)> Sounds { get; init; } = [];
     /// <summary>A handheld drift of the camera, degrees.</summary>
     public float Shake { get; init; }
     /// <summary>Seconds the actors move before the camera rolls (cars up to speed).</summary>

@@ -153,7 +153,8 @@ public static partial class HumanMeshBuilder
         bool hair = look.HairStyle != HairStyle.None && cover != HairCover.Head;
         var f = new Frame(h.Side, h.UpAxis, h.Fwd);
         if (o[WearSlot.Neck] is { } neck)
-            using (s.Resting(TrunkRest(r) with { Part = PartCollar }))
+            // (on a suit it hugs the big head's underside, so it rides the head)
+            using (s.Resting(fit.Shape.Fur > 0 ? HeadRest(r) : TrunkRest(r) with { Part = PartCollar }))
                 AppendNeckwear(s, fit, neck);
         using var headRest = s.Resting(HeadRest(r));
         if ((fullFace || helmet) && h.IsReal)
@@ -189,7 +190,7 @@ public static partial class HumanMeshBuilder
 
         if (cover == HairCover.Head) return;
         if (o[WearSlot.Face] is { } mask) AppendMask(s, mask, h);
-        if (o[WearSlot.Eyes] is { } eyes) AppendGlasses(s, eyes, h);
+        if (o[WearSlot.Eyes] is { } eyes) AppendGlasses(s, eyes, h, look.Suit != null ? look.Genome : null);
         if (palette.Goggles is { } glass) AppendGoggles(s, glass, h, palette.SkiHelmet != null);
         if (o[WearSlot.Ears] is { } ears) AppendPiercings(s, ears, h);
     }
@@ -1060,6 +1061,11 @@ public static partial class HumanMeshBuilder
         var hi = r.Neck.Lerp(fit.Head.NeckTop, 0.62f);
         var mid = (lo + hi) * 0.5f;
         float neck = fit.Shape.Neck;
+        if (fit.Shape.Fur > 0 && g.Shape is GarmentShape.Bandana or GarmentShape.SpikedChoker or GarmentShape.HeartChoker or GarmentShape.BellCollar)
+        {
+            AppendSuitCollar(s, fit, g);
+            return;
+        }
         switch (g.Shape)
         {
             case GarmentShape.SpikedChoker:
@@ -1393,52 +1399,156 @@ public static partial class HumanMeshBuilder
         s.Tube(brow, brow + up * 0.020f * k, r + 0.003f * k, r + 0.002f * k, Shade(straw, 0.35f), 14);
     }
 
-    /// <summary>Glasses: rims over the eyes, arms back to the ears.</summary>
-    private static void AppendGlasses(MeshScratch s, Garment g, in Head head)
+    /// <summary>
+    /// What is worn round the neck of a fursuit: the neck is inside the big head, so a soft band follows the head's underside,
+    /// where it meets the trunk, and what hangs from it lies at its front or on the chest.
+    /// </summary>
+    private static void AppendSuitCollar(MeshScratch s, in Fit fit, Garment g)
+    {
+        var c = Cols.Of(g);
+        var head = fit.Head;
+        var f = new Frame(head.Side, head.UpAxis, head.Fwd);
+        const int n = 16;
+        float thick = g.Shape == GarmentShape.Bandana ? 0.034f : 0.020f;
+        Span<Vector3> ring = stackalloc Vector3[n + 2];
+        Span<Vector2> radii = stackalloc Vector2[n + 2];
+        for (int i = 0; i < n + 2; i++)
+        {
+            ring[i] = head.Point(-0.014f, i * Mathf.Tau / n, -0.004f);
+            radii[i] = new Vector2(thick, thick);
+        }
+        FurLoft(s, ring, radii, f.Up, c.A, 8);
+        var front = head.Point(-0.014f, Mathf.Pi / 2f, -0.004f) + f.Fwd * thick;
+        switch (g.Shape)
+        {
+            case GarmentShape.SpikedChoker:
+                for (int i = -3; i <= 3; i++)
+                {
+                    var at = head.Point(-0.014f, (90f + i * 24f) * Deg, -0.004f);
+                    var dir = (at - head.Centre(-0.014f)).Normalized();
+                    s.Tube(at + dir * thick * 0.8f, at + dir * (thick + 0.040f), 0.011f, 0.0005f, c.B, 4);
+                }
+                break;
+            case GarmentShape.HeartChoker:
+                AppendHeart(s, front - f.Up * 0.030f, f, 0.050f, c.B);
+                break;
+            case GarmentShape.BellCollar:
+                s.Tube(front - f.Up * 0.070f, front - f.Up * 0.020f, 0.036f, 0.020f, c.B, 8);
+                break;
+            default:
+            {
+                // the scarf's point on the chest, with its cross
+                using var onChest = s.Resting(TrunkRest(fit.Rig));
+                var t = fit.Torso;
+                Span<Vector3> point = stackalloc Vector3[5];
+                Span<Vector2> half = stackalloc Vector2[5];
+                for (int i = 0; i < 5; i++)
+                {
+                    point[i] = t.Front(3.96f - i * 0.16f, 0.016f);
+                    half[i] = new Vector2(0.125f - i * 0.029f, 0.012f);
+                }
+                FurLoft(s, point, half, head.Side, c.A, 8);
+                var cross = t.Front(3.70f, 0.034f);
+                s.Box(cross, new Vector3(0.064f, 0.020f, 0.006f), c.B, TrunkBasis(fit, 3.70f));
+                s.Box(cross, new Vector3(0.020f, 0.064f, 0.006f), c.B, TrunkBasis(fit, 3.70f));
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Glasses: rims over the eyes, arms back to the ears. A fursuit's (<paramref name="suitFace"/>, its face's genome) sit over
+    /// its own huge eyes, each lens turned with the round head, clear glasses as frames alone.
+    /// </summary>
+    private static void AppendGlasses(MeshScratch s, Garment g, in Head head, FaceGenome? suitFace = null)
     {
         var c = Cols.Of(g);
         var f = new Frame(head.Side, head.UpAxis, head.Fwd);
-        // the eyes sit at the atlas's rows 6-8: 0.10 up the head's profile
-        var eyes = head.Point(0.100f, Mathf.Pi / 2f, 0.014f);
-        float apart = 0.036f * head.K;
-        // the arms, from the outer edge of the frame back past the ears
-        foreach (float sgn in stackalloc[] { -1f, 1f })
-            s.Tube(eyes + f.Side * sgn * 0.066f, head.Ear(sgn) + f.Side * sgn * 0.006f + f.Up * 0.012f, 0.004f, c.A, 4);
+        Span<Vector3> lens = stackalloc Vector3[2];
+        Span<Frame> face = [f, f];
+        float k = 1f;
+        if (suitFace is { } genome && head.IsFur)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                float sgn = i * 2f - 1f;
+                var (height, angle) = head.EyeAt(genome, sgn);
+                lens[i] = head.Point(height + 0.004f, angle, 0.022f);
+                var radial = lens[i] - head.Centre(height);
+                var normal = ((radial - f.Up * radial.Dot(f.Up)).Normalized() + f.Fwd * 2f).Normalized();
+                var side = (f.Side - normal * f.Side.Dot(normal)).Normalized();
+                face[i] = new Frame(side, normal.Cross(side), normal);
+            }
+            k = 0.34f * Mathf.Abs((lens[1] - lens[0]).Dot(f.Side)) / 0.029f;
+            // the arms, round the head from each frame's outer edge to behind the ears
+            for (int i = 0; i < 2; i++)
+            {
+                float sgn = i * 2f - 1f;
+                var from = lens[i] + face[i].Side * (sgn * 0.028f * k);
+                float middle = sgn > 0f ? 34f : 146f, back = sgn > 0f ? -8f : 188f;
+                var bend = head.Point(0.130f, middle * Deg, 0.016f);
+                s.Tube(from, bend, 0.0053f, c.A, 4);
+                s.Tube(bend, head.Point(0.130f, back * Deg, 0.008f), 0.0053f, c.A, 4);
+            }
+        }
+        else
+        {
+            // the eyes sit at the atlas's rows 6-8: 0.10 up the head's profile
+            var eyes = head.Point(0.100f, Mathf.Pi / 2f, 0.014f);
+            for (int i = 0; i < 2; i++) lens[i] = eyes + f.Side * ((i * 2f - 1f) * 0.036f * head.K);
+            // the arms, from the outer edge of the frame back past the ears
+            foreach (float sgn in stackalloc[] { -1f, 1f })
+                s.Tube(eyes + f.Side * sgn * 0.066f, head.Ear(sgn) + f.Side * sgn * 0.006f + f.Up * 0.012f, 0.004f, c.A, 4);
+        }
+        bool suit = suitFace != null && head.IsFur;
+        // the bridge, from one lens's inner edge to the other's
+        Vector3 Inner(int i, Span<Vector3> at, Span<Frame> frames, float inset) => at[i] - frames[i].Side * ((i * 2f - 1f) * inset);
         switch (g.Shape)
         {
             case GarmentShape.RoundGlasses:
             case GarmentShape.RoundShades:
-                foreach (float sgn in stackalloc[] { -1f, 1f })
+                for (int i = 0; i < 2; i++)
                 {
-                    var at = eyes + f.Side * sgn * apart;
-                    s.Ring(at, f.Fwd, 0.022f, 0.029f, 0.006f, c.A, 10);
-                    // clear glasses on a real face: nothing but the frame
-                    if (head.IsReal && g.Shape == GarmentShape.RoundGlasses) continue;
-                    s.Tube(at - f.Fwd * 0.002f, at + f.Fwd * 0.001f, 0.023f, c.B, 10);
+                    var (at, lf) = (lens[i], face[i]);
+                    s.Ring(at, lf.Fwd, (suit ? 0.0244f : 0.022f) * k, 0.029f * k, suit ? 0.007f : 0.006f, c.A, suit ? 16 : 10);
+                    // clear glasses on a real face or a suit's: nothing but the frame
+                    if ((head.IsReal || suit) && g.Shape == GarmentShape.RoundGlasses) continue;
+                    s.Tube(at - lf.Fwd * 0.002f, at + lf.Fwd * 0.001f, 0.023f * k, c.B, 10);
                 }
-                s.Tube(eyes + f.Side * (apart - 0.026f), eyes - f.Side * (apart - 0.026f), 0.004f, c.A, 4);
+                s.Tube(Inner(1, lens, face, 0.026f * k), Inner(0, lens, face, 0.026f * k), suit ? 0.0053f : 0.004f, c.A, 4);
                 break;
             case GarmentShape.HeartShades:
-                foreach (float sgn in stackalloc[] { -1f, 1f })
+                for (int i = 0; i < 2; i++)
                 {
-                    var at = eyes + f.Side * sgn * apart;
-                    AppendHeart(s, at, f, 0.046f, c.A);
-                    AppendHeart(s, at + f.Fwd * 0.005f, f, 0.034f, c.B);
+                    var (at, lf) = (lens[i], face[i]);
+                    AppendHeart(s, at, lf, 0.046f * k, c.A);
+                    AppendHeart(s, at + lf.Fwd * 0.005f, lf, 0.034f * k, c.B);
                 }
-                s.Tube(eyes + f.Side * 0.012f, eyes - f.Side * 0.012f, 0.004f, c.A, 4);
+                s.Tube(Inner(1, lens, face, 0.024f * k), Inner(0, lens, face, 0.024f * k), suit ? 0.0053f : 0.004f, c.A, 4);
                 break;
             case GarmentShape.Shades:
-                // one wraparound visor, the frame across its top
-                s.Box(eyes, new Vector3(0.150f, 0.034f, 0.010f), c.B, f.Basis);
-                s.Box(eyes + f.Up * 0.018f + f.Fwd * 0.002f, new Vector3(0.156f, 0.008f, 0.012f), c.A, f.Basis);
-                break;
-            case GarmentShape.StarGlasses:
-                foreach (float sgn in stackalloc[] { -1f, 1f })
+            {
+                // one wraparound visor, the frame across its top (on a suit: a pane over each eye, round its head)
+                int panes = suit ? 2 : 1;
+                for (int i = 0; i < panes; i++)
                 {
-                    var at = eyes + f.Side * sgn * apart;
-                    s.Tube(at - f.Fwd * 0.003f, at + f.Fwd * 0.003f, 0.032f, c.A, 5);
-                    s.Tube(at + f.Fwd * 0.002f, at + f.Fwd * 0.005f, 0.022f, c.B, 5);
+                    var lf = face[i];
+                    var at = suit ? lens[i] : (lens[0] + lens[1]) * 0.5f;
+                    float wide = suit ? 0.058f * k : 0.150f, tall = suit ? 0.034f * k : 0.034f;
+                    s.Box(at, new Vector3(wide, tall, 0.010f), c.B, lf.Basis);
+                    s.Box(at + lf.Up * (tall * 0.5f + 0.001f) + lf.Fwd * 0.002f, new Vector3(wide + 0.006f, 0.008f, 0.012f), c.A, lf.Basis);
                 }
+                if (suit) s.Tube(Inner(1, lens, face, 0.030f * k), Inner(0, lens, face, 0.030f * k), 0.0053f, c.A, 4);
+                break;
+            }
+            case GarmentShape.StarGlasses:
+                for (int i = 0; i < 2; i++)
+                {
+                    var (at, lf) = (lens[i], face[i]);
+                    s.Tube(at - lf.Fwd * 0.003f, at + lf.Fwd * 0.003f, 0.032f * k, c.A, 5);
+                    s.Tube(at + lf.Fwd * 0.002f, at + lf.Fwd * 0.005f, 0.022f * k, c.B, 5);
+                }
+                if (suit) s.Tube(Inner(1, lens, face, 0.030f * k), Inner(0, lens, face, 0.030f * k), 0.0053f, c.A, 4);
                 break;
         }
     }

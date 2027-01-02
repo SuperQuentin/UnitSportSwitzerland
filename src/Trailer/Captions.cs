@@ -246,12 +246,14 @@ public partial class Captions : CanvasLayer
     public void Show(Shot shot, double t, Texture2D? photo)
     {
         float h = GetViewport().GetVisibleRect().Size.Y, w = GetViewport().GetVisibleRect().Size.X;
-        _text.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.062f);
-        _sub.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.026f);
-        _title.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.105f);
-        _titleSub.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.03f);
+        TallCaptions? tall = CaptionLayout.Tall(w, h) ? CaptionLayout.For(w, h) : null;
+        if (tall is { } frame && _text.AutowrapMode == TextServer.AutowrapMode.Off) FitTall(frame);
+        _text.LabelSettings.FontSize = tall?.Text ?? Mathf.RoundToInt(h * 0.062f);
+        _sub.LabelSettings.FontSize = tall?.Sub ?? Mathf.RoundToInt(h * 0.026f);
+        _title.LabelSettings.FontSize = tall?.Title ?? Mathf.RoundToInt(h * 0.105f);
+        _titleSub.LabelSettings.FontSize = tall?.TitleSub ?? Mathf.RoundToInt(h * 0.03f);
         _low.OffsetTop = 0;
-        _low.OffsetBottom = -h * 0.09f;
+        _low.OffsetBottom = -(tall?.Bottom ?? h * 0.09f);
         _low.Alignment = BoxContainer.AlignmentMode.End;
 
         Caption? low = null, mid = null;
@@ -262,6 +264,7 @@ public partial class Captions : CanvasLayer
                 else low = c;
             }
         Put(low, _text, _sub, t);
+        if (tall is { } narrow && low != null) Wrap(_text, narrow, w);
         Put(mid, _title, _titleSub, t);
 
         ShowSuper(shot, t, w, h);
@@ -273,6 +276,40 @@ public partial class Captions : CanvasLayer
         if (shot.FadeIn > 0 && t < shot.FadeIn) black = 1f - (float)(t / shot.FadeIn);
         if (shot.FadeOut > 0 && t > length - shot.FadeOut) black = Mathf.Max(black, (float)((t - (length - shot.FadeOut)) / shot.FadeOut));
         _veil.Color = new Color(0, 0, 0, Mathf.Clamp(black, 0f, 1f));
+    }
+
+    /// <summary>The captions of a tall frame as <see cref="CaptionLayout.Balance"/> breaks them, set once each.</summary>
+    private readonly Dictionary<string, string> _wrapped = new();
+
+    private void Wrap(Label label, TallCaptions tall, float frameWidth)
+    {
+        if (!label.Visible) return;
+        string text = label.Text;
+        // Put has set the plain line again: the broken one is looked up, built at its first frame
+        if (!_wrapped.TryGetValue(text, out var set))
+        {
+            var settings = label.LabelSettings;
+            _wrapped[text] = set = CaptionLayout.Balance(text, frameWidth - 2 * tall.Side - settings.OutlineSize,
+                s => settings.Font.GetStringSize(s, HorizontalAlignment.Left, -1, settings.FontSize).X);
+        }
+        label.Text = set;
+    }
+
+    /// <summary>
+    /// What a tall frame (<see cref="CaptionLayout"/>) sets once: the captions wrapped inside its side margins, a title
+    /// below its top one, and a heavier edge for a phone over bright things.
+    /// </summary>
+    private void FitTall(TallCaptions tall)
+    {
+        foreach (var label in new[] { _text, _sub, _title, _titleSub })
+        {
+            label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            label.LabelSettings.OutlineSize = 14;
+            label.LabelSettings.OutlineColor = new Color(0, 0, 0, 0.75f);
+        }
+        _low.OffsetLeft = _middle.OffsetLeft = tall.Side;
+        _low.OffsetRight = _middle.OffsetRight = -tall.Side;
+        _middle.OffsetTop = tall.Top;
     }
 
     /// <summary>The place and time card: top left, a short amber bar beside it, in and out in a quarter second.</summary>
@@ -322,7 +359,12 @@ public partial class Captions : CanvasLayer
         float flash = taken ? Mathf.Clamp(1f - (float)((t - shot.Photo!.Value) / 0.5), 0f, 1f) : 0f;
         _flash.Color = new Color(1, 1, 1, flash);
         _photo.Visible = taken && photo != null;
-        if (!_photo.Visible) { _middle.Alignment = BoxContainer.AlignmentMode.Center; _middle.OffsetBottom = 0; return; }
+        if (!_photo.Visible)
+        {
+            _middle.Alignment = CaptionLayout.Tall(w, h) ? BoxContainer.AlignmentMode.Begin : BoxContainer.AlignmentMode.Center;
+            _middle.OffsetBottom = 0;
+            return;
+        }
 
         // the polaroid settles in over the first second: from a little larger and straighter
         float settle = Mathf.SmoothStep(0f, 1f, Mathf.Clamp((float)((t - shot.Photo!.Value) / 1.0), 0f, 1f));

@@ -183,10 +183,11 @@ public static class Fursuits
                 L(FursuitRegion.Head, FursuitPattern.Solid, cream), L(FursuitRegion.EyePatch, FursuitPattern.Mask, C(54, 42, 34), 3),
                 L(FursuitRegion.HeadTop, FursuitPattern.Solid, C(176, 130, 80)), L(FursuitRegion.Back, FursuitPattern.Gradient, C(100, 70, 46), 5, 3),
                 L(FursuitRegion.Legs, FursuitPattern.Tips, C(70, 52, 38), 4))),
-            ("Alpine marmot", Species(FursuitHead.Toonie, FursuitLegs.Plantigrade, FursuitBuild.Chubby, FursuitEars.Round, FursuitMuzzle.Short, FursuitTail.Bunny,
-                FursuitTufts.Cheeks, FursuitPaws.Round, C(150, 120, 86), C(224, 198, 152), C(224, 198, 152), C(60, 44, 40), 1,
-                L(FursuitRegion.Belly, FursuitPattern.Solid, C(224, 198, 152)), L(FursuitRegion.Back, FursuitPattern.Gradient, C(100, 78, 56), 5, 3),
-                L(FursuitRegion.Muzzle, FursuitPattern.Solid, C(224, 198, 152)), L(FursuitRegion.HeadTop, FursuitPattern.Solid, C(100, 78, 56)))),
+            ("Alpine marmot", Species(FursuitHead.Toonie, FursuitLegs.Plantigrade, FursuitBuild.Round, FursuitEars.Marmot, FursuitMuzzle.Marmot, FursuitTail.Marmot,
+                FursuitTufts.None, FursuitPaws.Round, C(166, 114, 70), C(250, 218, 164), C(166, 114, 70), C(66, 46, 40), 1,
+                L(FursuitRegion.Belly, FursuitPattern.Solid, C(250, 218, 164)), L(FursuitRegion.Back, FursuitPattern.Gradient, C(104, 72, 48), 5, 3),
+                L(FursuitRegion.Muzzle, FursuitPattern.Solid, C(250, 218, 164)), L(FursuitRegion.HeadTop, FursuitPattern.Solid, C(108, 74, 50)),
+                L(FursuitRegion.EarTips, FursuitPattern.Solid, C(84, 58, 42)), L(FursuitRegion.TailTip, FursuitPattern.Solid, C(66, 46, 36)), L(FursuitRegion.Chin, FursuitPattern.Solid, C(250, 218, 164)))),
             ("Lynx", Species(FursuitHead.Kemono, FursuitLegs.Digitigrade, FursuitBuild.Padded, FursuitEars.Fox, FursuitMuzzle.Cat, FursuitTail.Bunny,
                 FursuitTufts.Cheeks, FursuitPaws.Round, C(210, 170, 118), cream, C(230, 170, 168), C(70, 50, 46), 3,
                 L(FursuitRegion.Back, FursuitPattern.Spots, C(110, 78, 52), 3), L(FursuitRegion.Legs, FursuitPattern.Spots, C(110, 78, 52), 3),
@@ -203,6 +204,13 @@ public static class Fursuits
                 L(FursuitRegion.Belly, FursuitPattern.Solid, C(150, 100, 64)), L(FursuitRegion.HandsPaws, FursuitPattern.Solid, C(92, 58, 38)))),
         ];
     }
+
+    /// <summary>Murmel the marmot, the recurring host of the explainer videos (#3123): the marmot preset, with a larger head.</summary>
+    public static Fursuit Murmel { get; } = Presets.First(p => p.Name == "Alpine marmot").Suit
+        .WithTune(Fursuit.Tune.HeadSize, 110).WithTune(Fursuit.Tune.PawSize, 235).WithTune(Fursuit.Tune.EyeSize, 140);
+
+    /// <summary>What Murmel wears (#3123): round glasses and the glacier scarf.</summary>
+    public static Outfit MurmelOutfit => Outfit.Of([Items.ItemId.RoundGlasses, Items.ItemId.GletscherScarf]);
 
     /// <summary>
     /// A suit from a name or a code (<c>--fursuit</c>): a preset by its full name or its last word ("fox", "Toonie dragon"), else a

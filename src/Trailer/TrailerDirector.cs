@@ -70,6 +70,8 @@ public partial class TrailerDirector : Node
     private readonly List<Node3D> _props = new();
     /// <summary>The shot's film set (<see cref="Shot.Set"/>), freed with the props.</summary>
     private Node3D? _set;
+    /// <summary>What moves in the set on the film clock, if it has any.</summary>
+    private SetDriver? _driver;
     /// <summary>
     /// How high a set is put, above the sea, m: under every Swiss ground (the lowest, Lake Maggiore,
     /// is at 193 m) and far above the interiors' floor (<c>InteriorBaseY</c>, −3000).
@@ -96,6 +98,8 @@ public partial class TrailerDirector : Node
     private int _framesWanted;
     private readonly Queue<(double T, string Path)> _stills = new();
     private int _failures;
+    /// <summary>The film's recorded voice (#3123), with <c>--trailer-voice DIR</c>.</summary>
+    private VoiceTrack? _voice;
     private readonly int _defaultTraffic = GameSettings.Current.TrafficCars;
     private List<CanvasLayer>? _hud;
 
@@ -170,6 +174,8 @@ public partial class TrailerDirector : Node
         "fondue" => FondueScript.Shots,
         "tourist" => TouristScript.Shots,
         "london" => LondonScript.Shots,
+        "workshop" => WorkshopScript.Shots,
+        "solar" => SolarScript.Shots,
         _ => StoryScript.Shots,
     };
 
@@ -227,8 +233,54 @@ public partial class TrailerDirector : Node
             GD.PrintErr($"[trailer] cut: {problem}");
             _failures++;
         }
+        if (CmdArgs.Value("--trailer-voice") is { } voice && !LoadVoice(voice))
+        {
+            _phase = Phase.Finished;
+            GD.Print("[trailer] RESULT: FAILED (the recorded voice, above)");
+            GetTree().Quit(1);
+            return;
+        }
         GD.Print($"[trailer] {_shots.Count} shot(s): {string.Join(" ", _shots.Select(s => s.Number))}; "
             + (_recordDir != null ? $"recording to {_recordDir} at {_fps} fps, {_size.X}x{_size.Y}" : _stillsDir != null ? $"stills to {_stillsDir}" : "preview"));
+    }
+
+    /// <summary>Every spoken line of the run's shots has its recording, or the run stops: a reworded line is never filmed silent.</summary>
+    private bool LoadVoice(string dir)
+    {
+        _voice = VoiceTrack.Load(dir);
+        bool ok = true;
+        foreach (var shot in _shots)
+            foreach (var line in shot.Cast.SelectMany(c => c.Lines ?? []))
+            {
+                if (_voice.Find(line.Text) is not { } clip)
+                {
+                    GD.PrintErr($"[trailer] shot {shot.Number}: no recording of \"{line.Text}\" in {dir}: run tools/trailer.sh voice");
+                    ok = false;
+                    continue;
+                }
+                bool anchored = new Avatar.Face.LipLine(line.Text, clip.Seconds, clip.Speech).Anchored;
+                GD.Print(string.Create(CultureInfo.InvariantCulture,
+                    $"[trailer] shot {shot.Number}: voice {line.T:F2}-{line.T + clip.Seconds:F2} s of {shot.Length:F2} s, {clip.Speech.Count} span(s), {(anchored ? "lips on its pauses" : "lips spread over it")}"));
+                if (line.T + clip.Seconds > shot.Length)
+                    GD.PrintErr($"[trailer] shot {shot.Number}: \"{line.Text}\" is longer than its shot");
+            }
+        return ok;
+    }
+
+    /// <summary>
+    /// Each line's clip beside the filmed shot (<c>shotNN.voice&lt;k&gt;_&lt;ms into the shot&gt;.wav</c>), for
+    /// <c>tools/trailer.sh</c> to lay under the cut; a version keeps the voice its lips were drawn from.
+    /// </summary>
+    private void WriteVoice(Shot shot)
+    {
+        foreach (var old in Directory.GetFiles(_recordDir!, $"{shot.FileStem}.voice*.wav")) File.Delete(old);
+        if (_voice == null) return;
+        int k = 0;
+        foreach (var line in shot.Cast.SelectMany(c => c.Lines ?? []))
+            if (_voice.Find(line.Text) is { } clip)
+                File.Copy(clip.Path, Path.Combine(_recordDir!, $"{shot.FileStem}.voice{k++}_{(int)System.Math.Round(line.T * 1000)}.wav"));
+        foreach (var (t, name) in shot.Sounds)
+            File.Copy(Path.Combine(_voice.Dir, $"sfx_{name}.wav"), Path.Combine(_recordDir!, $"{shot.FileStem}.voice{k++}_{(int)System.Math.Round(t * 1000)}.wav"));
     }
 
     public override void _ExitTree()
@@ -343,10 +395,14 @@ public partial class TrailerDirector : Node
         OriginShifter.Instance?.ShiftTo(focus.E, focus.N);
         _camera.GlobalPosition = _origin.ToWorld(focus.E, focus.N, 0) with { Y = 3000f };
         _set = null;
+        _driver = null;
         if (shot.Set != null)
         {
             _set = shot.Set();
             AddChild(_set);
+            // as at its first frame from now on: the board is drawn before the roll
+            _driver = _set.GetNodeOrNull<SetDriver>(SetDriver.NodeName);
+            _driver?.Drive(0);
             _set.GlobalPosition = _origin.ToWorld(shot.SetAt.E, shot.SetAt.N, SetAltitude);
             _props.Add(_set);
         }
@@ -686,6 +742,7 @@ public partial class TrailerDirector : Node
             {
                 SetPoint = SetPoint,
                 RampTop = RampTop,
+                Voice = _voice,
             });
         foreach (var craft in shot.Craft) BuildCraft(craft);
         foreach (var prop in shot.Props.Where(p => p.Actor < 0 && p.Route == null)) Build(prop);
@@ -784,6 +841,7 @@ public partial class TrailerDirector : Node
                 // its English lines and the frames they show on, for the cut's subtitle tracks (#862)
                 File.WriteAllText(Path.ChangeExtension(path, ".cues.json"), System.Text.Json.JsonSerializer.Serialize(
                     new CueFile(shot.Number, _fps, _framesWanted, ShotCues.Of(shot, _fps)), SubtitleTrack.Json));
+                WriteVoice(shot);
             }
         }
         WritePins(shot);
@@ -867,6 +925,8 @@ public partial class TrailerDirector : Node
         _captions.Show(shot, _t, _photo);
         _captions.ShowBubbles(_t, shot.Length, _headOnScreen ??= HeadOnScreen);
         PlayCues(shot);
+        foreach (var a in _actors) a.Speak(_t);
+        _driver?.Drive(_t);
         int screen = -1;
         for (int i = 0; i < shot.Screens.Count; i++)
             if (_t >= shot.Screens[i].T && _t < shot.Screens[i].T + shot.Screens[i].Seconds) screen = i;
@@ -964,6 +1024,9 @@ public partial class TrailerDirector : Node
     private readonly bool _scouting = CmdArgs.Has("--trailer-scout");
     private static readonly bool AllowGenerated = CmdArgs.Has("--trailer-allow-generated");
 
+    /// <summary>A run of film sets alone shows no ground: it films without real terrain (#3123).</summary>
+    private bool OnlySets => _shots.All(s => s.Set != null);
+
     /// <summary>
     /// Before the first shot, once the terrain's manifest is in: how many real tiles this run has
     /// (none: the terrain drive is not there, and every shot would be the generated fill: the run
@@ -984,7 +1047,7 @@ public partial class TrailerDirector : Node
         int real = _chunks.AvailableTileCount;
         GD.Print($"[trailer] real tiles: {real} (chunks {CmdArgs.Value("--chunks") ?? TerrainPaths.FindChunkDir()})");
         if (_scouting) return true;
-        if (real == 0 && !AllowGenerated)
+        if (real == 0 && !AllowGenerated && !OnlySets)
         {
             GD.PrintErr("[trailer] no real tiles: the terrain is not there (is its drive mounted? terrain_location.json, CHUNKS); "
                 + "every shot would be the generated fill. --trailer-allow-generated to film it anyway");
@@ -1056,7 +1119,7 @@ public partial class TrailerDirector : Node
         _terrainChecked = true;
         GD.Print($"[trailer] real leaves: {leaves.Count} (leaves {CmdArgs.Value("--leaves") ?? "the chunk folder's _cube"})");
         if (_scouting) return true;
-        if (leaves.Count == 0 && !AllowGenerated)
+        if (leaves.Count == 0 && !AllowGenerated && !OnlySets)
         {
             GD.PrintErr("[trailer] no real leaves: every shot would be the generated fill (--leaves?). --trailer-allow-generated to film it anyway");
             Enter(Phase.Finished);
