@@ -11,9 +11,11 @@ public sealed class ModelClient : IDisposable
 {
     readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
     readonly string _url, _model;
+    readonly double _temperature;
 
-    public ModelClient(string baseUrl, string model)
+    public ModelClient(string baseUrl, string model, double temperature = 0.1)
     {
+        _temperature = temperature;
         _url = baseUrl.TrimEnd('/') + "/chat/completions";
         _model = model;
     }
@@ -27,7 +29,7 @@ public sealed class ModelClient : IDisposable
         {
             model = _model,
             messages = new[] { new { role = "system", content = system }, new { role = "user", content = user } },
-            temperature = 0.1,
+            temperature = _temperature,
             presence_penalty = 1.5,
             max_tokens = 120,
             chat_template_kwargs = new { enable_thinking = false },
@@ -47,7 +49,8 @@ public sealed class ModelClient : IDisposable
 /// <summary>The lines already written, by what the fact says, so only a new fact is ever asked of the model.</summary>
 public sealed class LineStore(string path)
 {
-    public sealed record Line(string Text, NewsWriter.By By);
+    /// <summary>The report, and the remarks (null in a file from before #2412: asked once, for the fact's existing report).</summary>
+    public sealed record Line(string Text, NewsWriter.By By, string[]? Remarks = null);
     static readonly JsonSerializerOptions Opts = new() { Converters = { new JsonStringEnumConverter() } };
     Dictionary<string, Line> _lines = new();
 
@@ -73,31 +76,38 @@ public sealed class LineStore(string path)
     }
 
     /// <summary>
-    /// Asks the model about every fact it has not been asked about, newest first, for at most <paramref name="budget"/>, and stops at
-    /// once when <paramref name="stop"/> says something else is due. Returns how many it asked.
+    /// Asks the model about every fact it has not been asked about (its report, then its remarks), newest first, for at most <paramref name="budget"/>,
+    /// and stops at once when <paramref name="stop"/> says something else is due. Remarks are asked of <paramref name="remarkModel"/>
+    /// (a warmer one, or the sentences come out alike). Returns how many facts it asked.
     /// </summary>
-    public async Task<int> Ask(IEnumerable<NewsFact> facts, ModelClient model, TimeSpan budget, Func<bool> stop, Action<string> log, CancellationToken ct)
+    public async Task<int> Ask(IEnumerable<NewsFact> facts, ModelClient model, ModelClient remarkModel, TimeSpan budget, Func<bool> stop, Action<string> log, CancellationToken ct)
     {
         var clock = Stopwatch.StartNew();
-        int asked = 0, kept = 0;
-        foreach (var f in facts.Where(f => Get(f) is null).OrderByDescending(f => f.Published))
+        int asked = 0, kept = 0, replies = 0, rejected = 0, templates = 0;
+        foreach (var f in facts.Where(f => Get(f)?.Remarks is null).OrderByDescending(f => f.Published))
         {
             if (clock.Elapsed >= budget || stop() || ct.IsCancellationRequested) break;
             bool silent = false;
-            var (line, by) = await NewsWriter.WriteAsync(f, async (s, u, c) =>
+            NewsWriter.Ask Tell(ModelClient m) => async (s, u, c) =>
             {
-                var reply = await model.Ask(s, u, c).ConfigureAwait(false);
+                var reply = await m.Ask(s, u, c).ConfigureAwait(false);
                 silent |= reply is null;
                 return reply;
-            }, ct).ConfigureAwait(false);
+            };
+            var old = Get(f);
+            var (line, by) = old is null ? await NewsWriter.WriteAsync(f, Tell(model), ct).ConfigureAwait(false) : (old.Text, old.By);
+            var remarks = await NewsWriter.RemarksAsync(f, Tell(remarkModel), ct, m => log("remark " + m)).ConfigureAwait(false);
             if (ct.IsCancellationRequested) break;
             // no answer is not a bad answer: the fact keeps its written line for now and is asked again next round
-            if (silent) { log("model did not answer; trying again next round"); break; }
-            Set(f, line, by);
+            if (silent || remarks is null) { log("model did not answer; trying again next round"); break; }
+            _lines[Key(f)] = new Line(line, by, remarks.Lines);
             asked++;
+            replies += remarks.Replies; rejected += remarks.Rejected; templates += remarks.Templates;
             if (by != NewsWriter.By.Written) kept++;
         }
-        if (asked > 0) log($"model asked {asked.ToString(Fmt.Inv)}, kept {kept.ToString(Fmt.Inv)} in {clock.Elapsed.TotalSeconds.ToString("F0", Fmt.Inv)} s");
+        if (asked > 0)
+            log($"model asked {asked.ToString(Fmt.Inv)}, report kept {kept.ToString(Fmt.Inv)}; remarks: {replies.ToString(Fmt.Inv)} replies, {rejected.ToString(Fmt.Inv)} rejected, "
+                + $"{templates.ToString(Fmt.Inv)} of {(asked * NewsWriter.RemarkCount).ToString(Fmt.Inv)} written, in {clock.Elapsed.TotalSeconds.ToString("F0", Fmt.Inv)} s");
         return asked;
     }
 }

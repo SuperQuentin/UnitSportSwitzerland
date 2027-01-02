@@ -560,10 +560,10 @@ public class NewsServiceTests
             var facts = Enumerable.Range(0, 4).Select(i => Fact("t:" + i, ["VS"], "there was a fire" + new string('x', i))).ToList();
             store.Set(facts[0], "Kept already.", NewsWriter.By.Model);
             using var model = new ModelClient("http://127.0.0.1:1/v1", "none");
-            Assert.Equal(0, await store.Ask(facts, model, TimeSpan.Zero, () => false, _ => { }, default));                // no budget
-            Assert.Equal(0, await store.Ask(facts, model, TimeSpan.FromMinutes(1), () => true, _ => { }, default));       // something else is due
+            Assert.Equal(0, await store.Ask(facts, model, model, TimeSpan.Zero, () => false, _ => { }, default));                // no budget
+            Assert.Equal(0, await store.Ask(facts, model, model, TimeSpan.FromMinutes(1), () => true, _ => { }, default));       // something else is due
             // a dead server answers nothing: no line is stored as the model's last word, so the fact is asked about again next round
-            Assert.Equal(0, await store.Ask(facts, model, TimeSpan.FromMinutes(1), () => false, _ => { }, default));
+            Assert.Equal(0, await store.Ask(facts, model, model, TimeSpan.FromMinutes(1), () => false, _ => { }, default));
             Assert.Null(store.Get(facts[1]));
             Assert.Equal("Kept already.", store.Get(facts[0])!.Text);
             store.Set(facts[3], "Gone soon.", NewsWriter.By.Written);
