@@ -85,7 +85,9 @@ public sealed class PaintNav
             }
 
         var edges = new List<Edge>[all.Count];
-        for (int r = 0; r < _rows; r++)
+        // the costly part, and each node's list is its own: half the cores (the layout is only read), the rest stay the game's
+        Parallel.For(0, _rows, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, System.Environment.ProcessorCount / 2) }, r =>
+        {
             for (int c = 0; c < _cols; c++)
                 foreach (int from in columns[r * _cols + c])
                 {
@@ -98,6 +100,7 @@ public sealed class PaintNav
                                 if (Connect(layout, all[from], all[to], dr == 0 || dc == 0) is { } e) list.Add(e with { To = to });
                         }
                 }
+        });
 
         // only what a player standing at a spawn can get to
         var seen = new bool[all.Count];

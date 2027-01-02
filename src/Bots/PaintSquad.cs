@@ -43,7 +43,7 @@ public partial class PaintSquad : Node
     private Rid _space;
     private System.Threading.Tasks.Task<PaintNav> _nav = null!;
     private PaintBoard? _board;   // null until the waypoints are built
-    private double _feedAt, _exceptAt;
+    private double _feedAt, _exceptAt, _waited;
     private int _seed;
 
     public PaintMatch Match { get; private set; } = null!;
@@ -118,8 +118,9 @@ public partial class PaintSquad : Node
     {
         if (_board == null)
         {
-            if (!_nav.IsCompletedSuccessfully) return;
+            if (!_nav.IsCompletedSuccessfully) { _waited += delta; return; }
             _board = new PaintBoard(_nav.Result);
+            if (_waited > 0) GD.Print($"[paint] match {Match.State.Id}: the bots stood {_waited:F1} s for their waypoints");
         }
         // what each team-mate knows of the paint, a few nodes a tick: the whole arena about twice a second
         _board.Refresh(Match.Grid, 48);

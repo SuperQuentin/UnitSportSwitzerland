@@ -164,13 +164,12 @@ public partial class PaintManager
         GD.Print($"[paint] match {g.Id}: arena slot {slot} at {anchor} (layout {(o1 - o0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, match {(o2 - o1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms)");
     }
 
-    private bool _botsPrepared;
+    private readonly HashSet<string> _botsPrepared = new();
 
     /// <summary>The bots' waypoints, started once on a worker as soon as a server or a lobby has bots on; never waited for (#2590).</summary>
     private void PrepareBots(string layoutId)
     {
-        if (_botsPrepared) return;
-        _botsPrepared = true;
+        if (!_botsPrepared.Add(layoutId)) return;
         System.Threading.Tasks.Task.Run(() =>
         {
             if (ArenaLayout.ById(layoutId) is not { } layout) return;

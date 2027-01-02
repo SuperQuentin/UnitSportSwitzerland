@@ -28,6 +28,10 @@ Code: `src/Bots/PaintSquad.cs` (bodies), `PaintBrain.cs` + `PaintTactics.cs` (de
 ## Brain
 
 - `PaintNav`: a 1 m grid on every standable surface with walk, drop and climb (paint the wall first) edges, A*, 180 degrees symmetric.
+- **Never waited for** on the server: building the graph takes seconds on a busy PC and once froze the countdown for 5 s. `PaintNav.Begin` builds it once per
+  layout on a worker (half the cores), started at server start or when a lobby has bots on, never in a match without bots. Bots stand until it is ready (said in the log).
+  `PaintNav.Of` waits: tests and the simulation only.
+- `--paintcheck`'s camera jump check drives the camera itself at 1/60 s a tick: a slow run draws one frame in 6 to 8 ticks and its eased move read as a jump.
 - Think 10 Hz (`BotDirector.Clock`), keys every physics tick. Modes: paint (most valuable ground, team-mates spread apart), fight, retreat
   (hurt or low tank: dive in own paint until 75 health and 70 tank).
 - Honest senses: 150 degree sight cone, line of sight, memory; never a hidden swimmer (`PaintMatch.TryBody` hidden / `ExposedMask`).
