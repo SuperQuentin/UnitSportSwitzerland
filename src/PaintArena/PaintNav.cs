@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Godot;
 
 namespace UnitSport.PaintArena;
@@ -38,13 +39,19 @@ public sealed class PaintNav
     public bool Platform(int i) => _platform[i];
     public ReadOnlySpan<Edge> EdgesOf(int i) => _edges.AsSpan(_first[i], _first[i + 1] - _first[i]);
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ArenaLayout, PaintNav> Built = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ArenaLayout, Task<PaintNav>> Built = new();
 
-    /// <summary>The layout's graph, built on first use.</summary>
-    public static PaintNav Of(ArenaLayout layout)
+    /// <summary>
+    /// The layout's graph, built once on a worker thread (seconds on a busy PC): the server's main thread never waits for it, it asks
+    /// <c>IsCompletedSuccessfully</c> and the bots stand until then.
+    /// </summary>
+    public static Task<PaintNav> Begin(ArenaLayout layout)
     {
-        lock (Built) return Built.GetValue(layout, l => new PaintNav(l));
+        lock (Built) return Built.GetValue(layout, static l => Task.Run(() => new PaintNav(l)));
     }
+
+    /// <summary>The graph, waited for: only where a wait freezes nobody (tests, the simulation's start).</summary>
+    public static PaintNav Of(ArenaLayout layout) => Begin(layout).Result;
 
     private PaintNav(ArenaLayout layout)
     {

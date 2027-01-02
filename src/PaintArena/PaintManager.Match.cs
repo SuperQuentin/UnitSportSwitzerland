@@ -149,19 +149,34 @@ public partial class PaintManager
         long o1 = System.Diagnostics.Stopwatch.GetTimestamp();
         var anchor = GlobalPos.FromLv95(SpawnPoint.DefaultLv95E, SpawnPoint.DefaultLv95N, PaintSite.AltitudeM).Moved(PaintSite.EastOf(slot), 0);
         var live = new Live { Match = new PaintMatch(g, layout), Slot = slot, Anchor = anchor, Axes = FrameAxes.Enu(anchor.Ecef), OpenedAt = now };
-        if (Bots.BotDirector.Instance is { } director && _players != null)
+        if (g.Bots && Bots.BotDirector.Instance is { } director && _players != null)
         {
             live.Squad = Bots.PaintSquad.Create(live.Match, director, _players, anchor, () => Now, (int)(Now * 1000) + g.Id);
             AddChild(live.Squad);
             long b = System.Diagnostics.Stopwatch.GetTimestamp();
             FillSeats(live);
-            GD.Print($"[paint] match {g.Id}: bots ready (waypoints {(b - o1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, bodies {System.Diagnostics.Stopwatch.GetElapsedTime(b).TotalMilliseconds:F0} ms)");
+            GD.Print($"[paint] match {g.Id}: bots in (squad {(b - o1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, bodies {System.Diagnostics.Stopwatch.GetElapsedTime(b).TotalMilliseconds:F0} ms, waypoints {(PaintNav.Begin(layout).IsCompleted ? "ready" : "still building")})");
         }
         live.Match.Observe(now);
         _sites[slot] = true;
         _live[g.Id] = live;
         long o2 = System.Diagnostics.Stopwatch.GetTimestamp();
         GD.Print($"[paint] match {g.Id}: arena slot {slot} at {anchor} (layout {(o1 - o0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms, match {(o2 - o1) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms)");
+    }
+
+    private bool _botsPrepared;
+
+    /// <summary>The bots' waypoints, started once on a worker as soon as a server or a lobby has bots on; never waited for (#2590).</summary>
+    private void PrepareBots(string layoutId)
+    {
+        if (_botsPrepared) return;
+        _botsPrepared = true;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            if (ArenaLayout.ById(layoutId) is not { } layout) return;
+            long t = System.Diagnostics.Stopwatch.GetTimestamp();
+            PaintNav.Begin(layout).ContinueWith(n => GD.Print($"[paint] bots' waypoints {(n.IsCompletedSuccessfully ? "built" : "FAILED: " + n.Exception)} in {System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds:F0} ms, off the main thread"));
+        });
     }
 
     /// <summary>Bodies for the roster's bot seats; a seat that took its bot's id and name is told to everyone.</summary>

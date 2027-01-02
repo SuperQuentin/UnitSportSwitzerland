@@ -20,7 +20,7 @@ public partial class PaintSquad : Node
     {
         public Bot Bot = null!;
         public PaintPlay? Play;
-        public PaintBrain Brain = null!;
+        public PaintBrain? Brain;
         public PaintBotSource Source = null!;
         public BotProfile Profile = null!;
         /// <summary>For the reports: times it went under, and shots its source fired.</summary>
@@ -41,7 +41,8 @@ public partial class PaintSquad : Node
     private ArenaNode? _arena;
     private Core.WorldOrigin? _origin;
     private Rid _space;
-    private PaintBoard _board = null!;
+    private System.Threading.Tasks.Task<PaintNav> _nav = null!;
+    private PaintBoard? _board;   // null until the waypoints are built
     private double _feedAt, _exceptAt;
     private int _seed;
 
@@ -51,7 +52,7 @@ public partial class PaintSquad : Node
     public Member? this[int slot] => _members[slot];
 
     public static PaintSquad Create(PaintMatch match, BotDirector director, Node3D players, GlobalPos anchor, Func<double> now, int seed) =>
-        new() { Name = $"Squad{match.State.Id}", Match = match, _director = director, _players = players, _anchor = anchor, _now = now, _seed = seed, _board = new PaintBoard(PaintNav.Of(match.Layout)) };
+        new() { Name = $"Squad{match.State.Id}", Match = match, _director = director, _players = players, _anchor = anchor, _now = now, _seed = seed, _nav = PaintNav.Begin(match.Layout) };
 
     /// <summary>Whether <paramref name="peer"/> is one of these bots.</summary>
     public bool Has(long peer)
@@ -115,6 +116,11 @@ public partial class PaintSquad : Node
 
     public override void _PhysicsProcess(double delta)
     {
+        if (_board == null)
+        {
+            if (!_nav.IsCompletedSuccessfully) return;
+            _board = new PaintBoard(_nav.Result);
+        }
         // what each team-mate knows of the paint, a few nodes a tick: the whole arena about twice a second
         _board.Refresh(Match.Grid, 48);
     }
@@ -142,7 +148,6 @@ public partial class PaintSquad : Node
         var spawn = Match.SpawnOf(slot);
         m.Source = new PaintBotSource(this, slot);
         m.Play = PaintPlay.Attach(body, _arena!, hud: false, m.Source, spawn);
-        var brain = m.Brain = new PaintBrain(Match, _board, slot, PaintSkill.From(m.Profile), (uint)(_seed * 31 + slot), spawn.Yaw);
         m.Play.Controls = () => Control(slot);
         m.Bot.Brain = new Mind(this, slot);
         m.Bot.FullRate = true;
@@ -155,6 +160,13 @@ public partial class PaintSquad : Node
     {
         var m = _members[slot]!;
         var body = m.Bot.Body;
+        if (m.Brain == null)
+        {
+            var yaw = Match.SpawnOf(slot).Yaw;
+            // no waypoints yet: it stands at its spawn, looking in
+            if (_board == null) return new PaintIntent(Vector2.Zero, yaw, 0f, false, false, false, false);
+            m.Brain = new PaintBrain(Match, _board, slot, PaintSkill.From(m.Profile), (uint)(_seed * 31 + slot), yaw);
+        }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         var intent = m.Brain.Control(SelfOf(body), m.Play!.Vitals.Tank, BotDirector.Clock, (float)body.GetPhysicsProcessDeltaTime());
         ControlTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
@@ -166,6 +178,7 @@ public partial class PaintSquad : Node
         public double Think(Bot bot, double now)
         {
             if (squad._members[slot] is not { Play: { } play } m || m.Bot != bot) return 0.5;
+            if (m.Brain == null) return 0.1;
             if (play.Source.CanControl && play.Vitals.Alive && squad.Match.VitalsOf(slot) is { } v)
             {
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -206,7 +219,7 @@ public partial class PaintSquad : Node
                 case PaintEventKind.Up:
                     var spawn = Match.SpawnOf(e.Slot);
                     play.NetUp(spawn);
-                    m.Brain.Reset(spawn.Yaw);
+                    m.Brain?.Reset(spawn.Yaw);
                     break;
                 case PaintEventKind.HitTold:
                     play.NetHit(false);
