@@ -144,13 +144,25 @@ public partial class EmoteWheel : CanvasLayer
             if (emote < 0) return;
             p.DanceId = FootPlayer.EmoteDanceBase + emote;
             _lastEmote = emote;
+            Gesture(p, emote);
         }
         else if (GameClock.Now - _openedAt < TapSeconds && !_latched)
         {
             // a tap: stop whatever dance is on, else the last emote again
             if (p.DanceId != 0) p.DanceId = 0;
-            else if (_lastEmote >= 0) p.DanceId = FootPlayer.EmoteDanceBase + _lastEmote;
+            else if (_lastEmote >= 0)
+            {
+                p.DanceId = FootPlayer.EmoteDanceBase + _lastEmote;
+                Gesture(p, _lastEmote);
+            }
         }
+    }
+
+    /// <summary>A thumbs-up at somebody's gadget gives it a like (#3291).</summary>
+    private static void Gesture(FootPlayer p, int emote)
+    {
+        if (emote == Avatar.HumanMeshBuilder.EmoteIndex(Avatar.HumanMeshBuilder.ThumbsUpEmote))
+            Items.PlacedObjects.Instance?.ThumbsUp(p);
     }
 
     public override void _Process(double delta)

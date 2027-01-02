@@ -1766,6 +1766,8 @@ public static partial class HumanMeshBuilder
         BodyRoll, Charleston, Skank, AirDrums, Shuffle, Wop,
         // #2501: singing along, and the special moves of a new best (HumanMeshBuilder.Sing.cs)
         Sing, SpinJump, KneeSlide, StarJump,
+        // #3291
+        ThumbsUp,
         // #2597: a performer's stage moves (HumanMeshBuilder.StageMoves.cs), in StageMove's order
         StageStrut, StageNod, StagePointOut, StageReachUp, StageArmSweep, StageHandToHeart, StageOverheadWave, StageOverheadClap,
         StageMicToCrowd, StageConduct, StageLookToBand, StageStepTouch, StageGrapevine, StageLean, StageCrouch, StageKneel, StageSpin,
@@ -1977,7 +1979,7 @@ public static partial class HumanMeshBuilder
         ch.ArmBlend = 1f;
         Planted(ref ch, 0.098f, 0f);
         EvalMove(move, t, mv, ref ch);
-        if (move is not (DanceMove.Pogo or DanceMove.JumpTogether or DanceMove.Salute) && move < DanceMove.FightStand) Groove(ref ch, t, mv, bpm);
+        if (move is not (DanceMove.Pogo or DanceMove.JumpTogether or DanceMove.Salute or DanceMove.ThumbsUp) && move < DanceMove.FightStand) Groove(ref ch, t, mv, bpm);
         return ch;
     }
 
@@ -2503,6 +2505,7 @@ public static partial class HumanMeshBuilder
             case DanceMove.SpinJump: SpinJump(ref ch, t, mv); break;
             case DanceMove.KneeSlide: KneeSlide(ref ch, t, mv); break;
             case DanceMove.StarJump: StarJump(ref ch, t, mv); break;
+            case DanceMove.ThumbsUp: ThumbsUp(ref ch, t, mv); break;
             case >= DanceMove.StageStrut and <= DanceMove.StageBow: EvalStage(move, t, mv, ref ch); break;
             // a floor move's channels (only asked for when walking, or mixing): its toprock
             case DanceMove.Toprock or DanceMove.BreakDown or DanceMove.BreakWindmill or DanceMove.BreakHeadspin:

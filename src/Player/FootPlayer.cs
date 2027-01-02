@@ -88,7 +88,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// in the way as a wall (Godot stops a grounded body dead at one) or popped the body into the
     /// air. Whether the ground can be stood on is <see cref="PlayerWalk.StandMaxDeg"/>'s, over a few metres.
     /// </summary>
-    private const float FacetFloorDeg = 66f;
+    private const float FacetFloorDeg = WalkRules.FacetFloorDeg;
 
     // --- body dimensions ---
     internal const float StandHeight = 1.78f;
@@ -1315,6 +1315,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     public Vector3 EyePosition => GlobalPosition + Vector3.Up * EyeLevel;
     /// <summary>The view's pitch (radians, + up), clamped as the mouse would; for probes that aim.</summary>
     public float LookYaw { get => _viewYaw; set => _viewYaw = value; }
+
+    /// <summary>Turns a body on foot to where the view looks: a gesture goes to what is looked at (#3291).</summary>
+    public void FaceTheView()
+    {
+        if (Ride == RideKind.OnFoot && !XR.XrSession.Active) Rotation = new Vector3(0, _viewYaw, 0);
+    }
     public float LookPitch { get => _pitch; set => _pitch = ClampPitch(value); }
     private bool _placed;
     private double _sinceSnapWarning = 99;
@@ -2584,6 +2590,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
             _poseWait = 0f;
             // a new look (clothes, hat, style, a finger out to point) is the only thing that builds a mesh
             _walker.Show(new Avatar.FigureLook(_walkPalette, Hat: Hat, Point: point != null, Grip: HeldGrip));
+            ShowThumbSign(ThumbsUpShown);
             switch (pose)
             {
                 case PoseTucked: Avatar.HumanMeshBuilder.PosePosed(_walker, Avatar.HumanPose.Tucked, arm, blend, wind); break;

@@ -102,6 +102,8 @@ public partial class ItemController : Node
 
     /// <summary>A short line over the hotbar.</summary>
     public void Toast(string text) => _ui.Toast(text);
+    /// <summary>A line kept up longer: something to read, not a refusal.</summary>
+    public void Toast(string text, float seconds) => _ui.Toast(text, seconds);
 
     /// <summary>The hammer's ghost and builder (#274).</summary>
     public Build.BuildTool BuildTool => _build;
@@ -370,6 +372,7 @@ public partial class ItemController : Node
         // the smart binoculars read out the building at hand while held (#165): no aiming
         _smart.Held = usable && _inventory.HeldId == ItemId.SmartBinoculars;
         _smart.Player = UsablePlayer;
+        _smart.ScanWait = ScanWait;
         // in first person the readout is on the device's own screen; the HUD panel is for third person
         _ui.Readout = usable && _inventory.HeldId == ItemId.Gps && !player.IsFirstPerson ? GpsReadout(player) : null;
     }
@@ -642,6 +645,25 @@ public partial class ItemController : Node
         return 0;
     }
 
+    private double _scanReady;
+
+    /// <summary>Seconds until the smart binoculars can scan again, 0 when ready.</summary>
+    public double ScanWait => Math.Max(0, _scanReady - Core.GameClock.Now);
+
+    /// <summary>The smart binoculars' terrain scan (#3292): outdoors, on a recharge; everyone near sees it.</summary>
+    private void Scan(FootPlayer player)
+    {
+        if (player.Indoors || player.Terrain?.InTunnel(player.GlobalPosition) == true)
+        {
+            _ui.Toast("The scan needs open sky.");
+            return;
+        }
+        if (ScanWait > 0 || ItemEvents.Instance is not { } events) return;   // the panel shows the recharge
+        _scanReady = Core.GameClock.Now + TerrainScan.Recharge;
+        var (_, aim) = AimFrom(player, 2f);
+        events.Send(ItemEventKind.ScanPulse, player.GlobalPosition + Vector3.Up * 1.4f, aim);
+    }
+
     /// <summary>Uses whatever is in <paramref name="slot"/>; the inventory panel calls this for "Use" on any slot.</summary>
     public void UseSlot(FootPlayer? player, int slot)
     {
@@ -747,6 +769,8 @@ public partial class ItemController : Node
                 break;
 
             case ItemUse.Readout:
+                // the smart binoculars send out a terrain scan (#3292); the other held readouts do nothing
+                if (def.Id == ItemId.SmartBinoculars) Scan(player);
                 break;
 
             case ItemUse.Round:

@@ -194,6 +194,8 @@ public partial class Handshake : Node
     /// 138 (#3383): closed stations have a hall to walk into and small cable cars are smaller: an older build would see people in walls and beside their cabin.
     /// 139 (#3383): World/Ropeways.Runs tells who joins every recent run of a lift, the oldest first, not only the last: who rides it follows from them.
     /// 140 (#3126): World/ConcertService.Tracks (the tracking jobs of CDs, for everyone at a desk).
+    /// 141 (#3291): likes on gadgets: World/Placed AskUse, AskThumb, LikesAt, LikeTold, and likes in its Snapshot.
+    /// 142 (#3292): ItemEventKind.ScanPulse (the smart binoculars' terrain scan), which an older build would not draw.
     /// 143 (#3293): sky balloons. World/Balloons (Ask, Order, Took, Answer), bodies publish BalloonState and BalloonConsent, ItemEventKind 14.
     public const int Protocol = 143;
 
@@ -201,7 +203,7 @@ public partial class Handshake : Node
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "143:6a39eebfab2cab03";
+    public const string RpcFingerprint = "143:e9b504f05b69b3a5";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
