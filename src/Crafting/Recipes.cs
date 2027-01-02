@@ -103,6 +103,9 @@ public static class Recipes
         Bench(ItemId.Backpack, 1, 4f, I(ItemId.Cloth, 8), I(ItemId.Rope, 2), I(ItemId.DuctTape)),
         Bench(ItemId.Hammer, 1, 3f, I(ItemId.ScrapMetal, 2), I(ItemId.WoodPlanks)),
 
+        // the sky balloon (#3293): a rubber skin, its line, tape for the neck
+        Bench(ItemId.SkyBalloon, 1, 4f, I(ItemId.Rubber, 3), I(ItemId.Rope, 2), I(ItemId.DuctTape)),
+
         // gadgets (#275): getting up high, and hiding
         Bench(ItemId.Zipline, 1, 4f, I(ItemId.Rope, 3), I(ItemId.ScrapMetal, 2)),
         Bench(ItemId.RopeLadder, 1, 3f, I(ItemId.Rope, 2), I(ItemId.WoodPlanks, 2)),

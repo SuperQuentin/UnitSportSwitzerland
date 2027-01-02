@@ -317,6 +317,10 @@ public enum ItemId
     /// <summary>A cardboard box to hide under (<see cref="ItemUse.Box"/>).</summary>
     CardboardBox = 680,
 
+    // ---- the sky balloon (#3293, docs/notes/items/sky-balloon.md) ----
+    /// <summary>Use ties it to the player in front, else to yourself (<see cref="Balloons"/>).</summary>
+    SkyBalloon = 681,
+
     // ---- the Zibelemärit (#1373, docs/notes/occasions/festival-zibelemaerit.md; 525-529 are its block) ----
     /// <summary>A braid of onions, bought at the Zwiebelzopf stall: worth nothing but the look in the hand.</summary>
     Zwiebelzopf = 525,
@@ -449,4 +453,6 @@ public enum ItemUse
     Open,
     /// <summary>Use gets under it, Use again (or Jump) comes out (<see cref="ItemId.CardboardBox"/>, #3294); it is not used up.</summary>
     Box,
+    /// <summary>Use ties the sky balloon to the player in front, else to yourself (#3293, <see cref="Balloons"/>).</summary>
+    Balloon,
 }

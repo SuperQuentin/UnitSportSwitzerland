@@ -71,9 +71,11 @@ Phases are those of #837: 2 = `BrBrain` on foot, 3 = vehicles, 4 = squads.
 | armour vest | — | `BotHands.Use` → `FootPlayer.AddArmor` | its own armour | `BrBrain` vest | ok |
 | sword (#1371): combo, dodge | `BotIntent.SwordAt` / `DodgeFrom` (`BotHands.Swing` / `Dodge`, a `SwordMachine` per bot) | `SwordService.ServerAct` / `ServerHit` / `ServerTrace`: the same `SwordGuard` as a player's | the target in reach (`BrBrain.Engage`) | `Engage` swings at arm's length when carrying a sword and no gun | ok; gap: no brain dodges, charges or plunges |
 | telescope (#1440): set up, look through | none | `Telescopes.ServeLook(peer, id)` / `ServeLeave` (the `AskLook` / `AskLeave` RPCs call them); setting up is `PlacedObjects`' | — | none | n/a: looking changes nothing in the game; a bot walks through a set-up telescope (placed objects have no server collision, the old gap) |
+| sky balloon (#3293): lifted, or lifting | none (no brain uses one) | `Balloons.Server.ServeTie(requester, target)`, `FootPlayer.CutBalloon` | `BalloonState` | none | ok as a target (server roof ray, flight on the server); gap: no bot uses one |
 | training dummy (#1371) | none | `SwordService.Command` (`/dummy`); a bot's blows hit it through `ServerTrace` | `/bot swing` aims at it | none | n/a: a target, not a bot's business |
 | flare gun, binoculars, horn, smoke | — | — | — | — | gap: later, as a mode needs them |
 | hammer, structure pieces, gadgets | — | `Build/` (client RPCs) | — | `Build` | gap: phase 2+ (building is a follow-up issue) |
+| likes on gadgets (#3291): use one, thumbs-up | `GadgetTool` / the thumbs-up emote (`DanceId`) | `PlacedObjects.ServeLike(peer, id, thumb)` | `PlacedObjects.All`, `LikesOn` | — | n/a: bots may use gadgets and give no likes (the rules refuse a `bot:` id) |
 | corner stairs (#3109): walking up them | `WalkControls`, as plain stairs (ramps and a flat platform) | the structure's collision round a bot, as every piece | `Structures.All` | — | ok to walk (`--buildnet` walks a second client); building them: gap, as the hammer above |
 | thrown items (bonk) | — | `ItemEvents.RelayBonk` (client sender) | — | — | gap: later |
 | radio, camera, GPS, fishing, farm tools | — | — | — | — | n/a for a fighting bot (an ambient brain may want them) |
@@ -103,6 +105,7 @@ Phases are those of #837: 2 = `BrBrain` on foot, 3 = vehicles, 4 = squads.
 | sit at a pot, add, stir, dip, forfeit (#1266) | — | `ServeStart` (a hut, a fire), `ServeStartAt` (a dining venue's table, #1384), `ServeSit`, `ServeAdd`, `ServeStir`, `ServeDip`, `ServeForfeit` | `TogetherService.Pots` | — | gap: a social brain; a bot cannot pick a table yet (the server knows no venue's tables: they are the client's plan and terrace) |
 | two-handle gate, leg-up (#1266) | — | `ServeHandle` (body within 1.5 m) | — | — | gap: co-op brain |
 | hidden crevasse: fall, rope catch, climb out, haul (#1372) | n/a: the slot is made on the owner's client only (`CrevasseNode`, the terrain layer out of that body's mask); the haul is `ServeHaul` above | none: nothing is sent, the server only sees `PoseCrevasse` (a body 10 m under the ground) | — | — | n/a: a server-run bot on a glacier never falls (the server builds no crevasse), harmless; a bot as the rope partner would hold and haul through `ServeHaul` |
+| terrain scan (smart binoculars, #3292) | n/a: a bot reads the terrain directly (`IWorldGround`, `TerrainScan.Classify` if one should judge ground as the marks do) | none needed: `ScanPulse` is relayed like any item event, `ItemEvents.ServerSend` would let a bot show one | — | — | n/a: seeing the ground needs no item for a bot |
 | group yield, mentors, the punch card (#1266) | — | — | — | — | n/a: bots are never in parties, nothing gathered, session keys never count |
 | a venue terrace's tables, planters and menu board (#1243) | none (scenery) | none: built and solid on clients only, as trees (`VenueTerraces`) | none (no server collision: a bot walks through them, as through trees) | — | gap: server collision for terraces and trees together, if bots are ever to weave between tables |
 
@@ -188,6 +191,7 @@ Phases are those of #837: 2 = `BrBrain` on foot, 3 = vehicles, 4 = squads.
 | hold a face (#2168): the emote wheel's Faces pages, effects over the head | — (a face is no intent: the server path is called directly) | `FootPlayer.SetHeldFace(face)` on the bot's server body (its authority, as the wheel calls it on a player's); `HeldFace` replicates from the server | other bodies' `HeldExpression` / `FaceMood` (replicated) | — | gap: the server path works for a bot; no brain picks a face yet (e.g. `BotBirthday` happy, `BrBrain` furious when hit) |
 | board a landed sighting saucer and fly it (#863) | — | the parked UFO's `RequestClaim`, like any parked vehicle | the plans | — | gap: bots cannot fly a UFO yet (#861) |
 | hidden FTP test (#902) | — | none: client-side, the local rider's own numbers (`Trainer/FtpWatch`) | — | — | n/a (a bot has no measured watts and no FTP) |
+| music on arrival (#3295) | — | — | — | — | n/a: a client's own music and title, nothing a bot meets or uses; no action |
 
 ## Battle Royale
 

@@ -32,10 +32,10 @@ public static class GadgetMeshes
         foreach (var (shape, at) in Colliders(o.Kind)) body.AddChild(new CollisionShape3D { Shape = shape, Transform = at });
         if (o.Kind == PlacedKind.LaunchPad)
             body.AddChild(new OmniLight3D { LightColor = new Color(0.3f, 0.9f, 1f), LightEnergy = 1.2f, OmniRange = 4f, Position = new Vector3(0, 0.6f, 0) });
-        if (o.Kind == PlacedKind.Zipline && PlacedObjects.Instance is { } placed && Gadgets.ZipStart(o.Payload) is { } s)
+        if (o.Kind == PlacedKind.Zipline && PlacedObjects.Instance is { } placed && Gadgets.ZipTop(o.Payload) is { } top)
         {
             // the high post is part of the same object: solid as well
-            var high = o.WorldTransform(placed.Origin).AffineInverse() * placed.Origin.ToWorld(s.E, s.N, s.Alt);
+            var high = o.WorldTransform(placed.Origin).AffineInverse() * placed.Origin.ToWorld(top);
             body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.2f, Gadgets.PostHeight, 0.2f) }, Position = high + Vector3.Up * Gadgets.PostHeight / 2 });
         }
         return body;
@@ -96,9 +96,9 @@ public static class GadgetMeshes
     /// <summary>The mesh of a placed gadget: a zipline is drawn per object (its cable runs to the other post).</summary>
     public static ArrayMesh MeshFor(PlacedObject o)
     {
-        if (o.Kind == PlacedKind.Zipline && PlacedObjects.Instance is { } placed && Gadgets.ZipStart(o.Payload) is { } s)
+        if (o.Kind == PlacedKind.Zipline && PlacedObjects.Instance is { } placed && Gadgets.ZipTop(o.Payload) is { } top)
         {
-            var high = o.WorldTransform(placed.Origin).AffineInverse() * placed.Origin.ToWorld(s.E, s.N, s.Alt);
+            var high = o.WorldTransform(placed.Origin).AffineInverse() * placed.Origin.ToWorld(top);
             return Zipline(high);
         }
         if (o.Kind == PlacedKind.RopeLadder) return Ladder(Gadgets.LadderLength(o.Payload) ?? Gadgets.LadderMax);
