@@ -885,6 +885,8 @@
     <Compile Include="..\..\src\Trailer\SpeechTiming.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- film scripts (#3571): the parser and validator of a short described as data -->
     <Compile Include="..\..\src\Trailer\Script\FilmScript.cs" Link="Game\%(Filename)%(Extension)" />
+    <!-- the film studio's pure parts (#3571): approval, paths, jobs, the MCP tools; the Godot node and panel stay out -->
+    <Compile Include="..\..\src\Trailer\Studio\StudioRules.cs;..\..\src\Trailer\Studio\StudioJobs.cs;..\..\src\Trailer\Studio\StudioTools.cs" Link="Game\Studio\%(Filename)%(Extension)" />
     <!-- speech bubbles and subtitle tracks (#862): bubble geometry and placement, cues to SRT -->
     <Compile Include="..\..\src\Ui\Bubbles\BubbleGeometry.cs;..\..\src\Ui\Bubbles\BubbleLayout.cs;..\..\src\Trailer\SubtitleTrack.cs" Link="Game\%(Filename)%(Extension)" />
     <!-- lyric mood (#2552): transcript, config, projection, smoothing, events and whisper JSON -->

@@ -164,5 +164,13 @@
   <ItemGroup Condition=" '$(UnitSportTrailer)' != 'true' ">
     <Compile Remove="src/Trailer/**" />
   </ItemGroup>
+  <!-- The film studio's MCP server (src/Trailer/Studio, #3571): a local control port, so, as the playtest suite's
+       (whose transport it uses), only in the Debug configuration of a build that has the trailer studio. -->
+  <PropertyGroup Condition=" '$(UnitSportTrailer)' == 'true' and '$(Configuration)' == 'Debug' ">
+    <DefineConstants>$(DefineConstants);STUDIO</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition=" '$(UnitSportTrailer)' != 'true' or '$(Configuration)' != 'Debug' ">
+    <Compile Remove="src/Trailer/Studio/**" />
+  </ItemGroup>
 
 </Project>
