@@ -229,7 +229,7 @@ public static class AircraftWire
     {
         var sb = new System.Text.StringBuilder();
         foreach (var c in cards)
-            sb.Append(FormattableString.Invariant($"{c.Number}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\t{(c.Bridge is { } b ? $"{(b.Out ? '+' : '-')}{b.At:R}" : "")}\t{Plain(c.Body)}\n"));
+            sb.Append(FormattableString.Invariant($"{c.Number}\t{Plain(c.Type)}\t{Plain(c.Airline)}\t{Plain(c.Callsign)}\t{(c.Bridge is { } b ? FormattableString.Invariant($"{(b.Out ? '+' : '-')}{b.At:R}") : "")}\t{Plain(c.Body)}\n"));
         return sb.ToString();
         static string Plain(string s) => s.Replace('\t', ' ').Replace('\n', ' ');
     }
