@@ -582,7 +582,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     public const int PoseStride = 0, PoseAir = 1, PoseTucked = 2;
     /// <summary>Hanging from a zipline; climbing a ladder, <c>Anim.X</c> = which half of the step (#359).</summary>
-    public const int PoseHang = 4, PoseClimb = 5;
+    public const int PoseHang = 13, PoseClimb = 5;   // 13, not 4: that is PoseSwim, and a hanger was drawn swimming (#3293)
     /// <summary>Falling from height (#1154): the arms windmill, each peer on its own clock.</summary>
     public const int PoseFall = 7;
 
@@ -831,7 +831,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// The replicated properties sent only when they change (ride, seat, items, clothes, …). The movie
     /// recorder (#638) keeps the same set as events: <c>--moviecheck</c> fails if the two drift apart.
     /// </summary>
-    public static readonly string[] OnChangeProperties = { ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:LiftSeat", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
+    public static readonly string[] OnChangeProperties = { ".:BalloonState", ".:BalloonConsent", ".:RideKindId", ".:CarSetupId", ".:TuningBits", ".:DoorsOpen", ".:TrailerCode", ".:RidingWith", ".:SeatIndex", ".:DeckOn", ".:DeckSection", ".:HeldItemId", ".:ItemAction", ".:PoseKind", ".:HeadwearId", ".:OutfitBits", ".:AppearanceBits", ".:FursuitCode", ".:DeviceKind", ".:DanceId", ".:FightPose", ".:AuraPose", ".:SchwingPose", ".:HeldRadio", ".:BackItemId", ".:CarRadio", ".:CarCd", ".:Down", ".:RadioVolume", ".:PhoneState", ".:LiftLine", ".:LiftCarrier", ".:LiftSeat", ".:CoasterSeat", ".:TrackLegs", ".:HeldFace" };
 
     // --- figure animation ---
     private Avatar.SkinnedFigure? _walker;
@@ -1486,6 +1486,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         replication.AddProperty(".:RadioMix");
         replication.AddProperty(".:PhoneState");
         replication.AddProperty(".:HeldFace");   // #2168: the face picked on the wheel
+        replication.AddProperty(".:BalloonState");   // #3293
+        replication.AddProperty(".:BalloonConsent");
         if (Npc)
         {
             // spawn-only: a peer spawning this NPC after a handoff must learn who simulates it now
@@ -2533,6 +2535,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         float blend = _itemArmBlend;
         // dancing, the hands are the dance's, unless the item is actually being aimed or used
         if (dance != null && ItemAction == 0) { arm = Avatar.ItemArmPose.None; blend = 0f; }
+        // hanging or on a ladder, both hands hold on: an item's arm would let go of the bar (#3293)
+        if (pose is PoseHang or PoseClimb) { arm = Avatar.ItemArmPose.None; blend = 0f; }
         bool armed = arm != Avatar.ItemArmPose.None && blend > 0.001f;
         if (!armed) { arm = Avatar.ItemArmPose.None; blend = 0f; }   // what the builder does with them anyway
         // Posed only when what it shows changes (#221), by its bones (#1202): a figure standing still
@@ -4248,6 +4252,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     private void PhysicsStep(double delta)
     {
         if (Net.NetLink.Dropped(this)) return;   // freed with the link a frame later
+        if (IsMultiplayerAuthority()) TickBalloon();
         // held by the Battle Royale cargo plane (#207): it moves the body, nothing else does
         if (Carried())
         {
@@ -4676,6 +4681,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 Announced?.Invoke("WINGSUIT", true);
                 return;
             case FlightEvent.Landed:
+                SoftLanding = false;
                 ApplyRide(RideKind.OnFoot, _flight.Velocity with { Y = 0 } * 0.3f);
                 Landed?.Invoke(2f);
                 return;
@@ -4714,7 +4720,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // a pigeon goes up in feathers and the player walks out of them unhurt, dazed (#519)
         if (flyer is Pigeon) Birds.BirdLife.Instance?.PlayerSplat(GlobalPosition, _flight.Velocity);
         // a wingsuit into the ground is the pilot hitting it, not a machine
-        else TakeDamage((speed - 8f) * 3.5f, 0, DamageCause.Crash);
+        else if (!SoftLanding) TakeDamage((speed - 8f) * 3.5f, 0, DamageCause.Crash);
+        SoftLanding = false;
         Impacted?.Invoke(Mathf.Max(speed, 8f));
         Announced?.Invoke(flyer is Wingsuit or Pigeon ? "SPLAT!" : "CRASH!", false);
         if (!Npc) PlayerInput.Rumble(1f, 1f, 0.5f);

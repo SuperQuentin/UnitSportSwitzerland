@@ -306,7 +306,7 @@ public sealed class PlayerSwim(FootPlayer body)
 
         // a plunge into shallow water ends on the bed: as hard as the water has not braked it
         bool floor = _body.IsOnFloor();
-        if (floor && !_wasSwimFloor && -vyBefore > HardBed)
+        if (floor && !_wasSwimFloor && -vyBefore > HardBed && !_body.SoftLanding)   // #3293: nor after a balloon
         {
             _body.SayLanded(-vyBefore);
             _body.TakeDamage((-vyBefore - HardBed) * 9f, 0, DamageCause.Fall);

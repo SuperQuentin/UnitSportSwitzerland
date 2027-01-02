@@ -2980,3 +2980,9 @@ With two players on one server, one leaves a zipline and a trampoline, the other
 - [ ] Ride, bounce, then give a thumbs-up from the emote wheel ("Show" page) facing the gadget, with mouse/keyboard and with a pad -> the toast reads well, the name over the gadget is readable against snow and at night, and the thumbs-up looks like one from the front and the side
 - [ ] In VR: open the wheel (hold R stick up), pick "Thumbs up" turned to the gadget -> it counts, the hand looks right seen from the eye, the label is comfortable to read
 - [ ] Sit under a friend's camo net and by their campfire for a few seconds -> one like each, once a day
+
+## Sky balloon ([#3293](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3293))
+
+- [ ] Tie one to yourself and to a friend in the real world, in town and in the mountains: is the ride up smooth, the balloon and the sounds (filling, yank, pop) good?
+- [ ] On a pad: RB ties it, A cuts the line, A again opens the parachute. In VR: trigger and jump, and is the view on the way up comfortable?
+- [ ] With a friend over the internet: their body and balloon look right from the ground at several hundred metres

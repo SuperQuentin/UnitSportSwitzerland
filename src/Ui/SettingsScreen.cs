@@ -171,6 +171,8 @@ public partial class SettingsScreen : Screen
                 v => v <= 0 ? "off" : $"{v:F0} min", "The last minutes of everyone in view, for the movie studio (F5 or Pause > Save clip)");
             UiKit.ToggleRow(rows, "Find servers on your network", s.LanDiscovery, on => GameSettings.Current.LanDiscovery = on,
                 "Lists LAN servers on the Multiplayer screen");
+            UiKit.ToggleRow(rows, "Others may tie a balloon to me", s.BalloonOk, on => GameSettings.Current.BalloonOk = on,
+                "A sky balloon takes you a kilometre up. You can always tie one to yourself, and jump cuts the line");
             // the adventure's navigation (#1226)
             rows.AddChild(UiKit.Spacer(6));
             rows.AddChild(UiKit.Section("Adventure"));

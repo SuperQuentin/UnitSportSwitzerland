@@ -207,6 +207,50 @@ public static class SfxSynth
         return s;
     });
 
+    private static AudioStreamWav? _balloonInflate, _balloonYank, _balloonPop;
+
+    /// <summary>A sky balloon filling (#3293): gas hissing in, the skin creaking as it rounds.</summary>
+    public static AudioStreamWav BalloonInflate => _balloonInflate ??= Dsp.OneShot(2.0f, 3293, (rng, n) =>
+    {
+        var hiss = HighPass(Noise(rng, n), 0.45f);
+        var s = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Rate, x = (float)i / n;
+            float creak = Mathf.Sin(Mathf.Tau * (90f + 130f * x) * t) * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.Tau * 3.5f * t)), 8f);
+            s[i] = (0.8f * hiss[i] + 0.35f * x * creak) * Mathf.Min(1f, t * 12f) * Mathf.Min(1f, (1f - x) * 6f);
+        }
+        return s;
+    });
+
+    /// <summary>The line snapping taut and the air rushing past as it goes (#3293).</summary>
+    public static AudioStreamWav BalloonYank => _balloonYank ??= Dsp.OneShot(0.8f, 3294, (rng, n) =>
+    {
+        var air = LowPass(Noise(rng, n), 0.12f);
+        var s = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Rate, x = (float)i / n;
+            s[i] = 0.7f * Mathf.Sin(Mathf.Tau * (170f - 60f * x) * t) * Mathf.Exp(-t * 11f) + 1.6f * air[i] * Mathf.Sin(Mathf.Pi * x);
+        }
+        return s;
+    });
+
+    /// <summary>The burst (#3293): a sharp bang, the rubber's flap after it.</summary>
+    public static AudioStreamWav BalloonPop => _balloonPop ??= Dsp.OneShot(0.7f, 3295, (rng, n) =>
+    {
+        var bang = Noise(rng, n);
+        var flap = LowPass(Noise(rng, n), 0.2f);
+        var s = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = (float)i / Rate;
+            s[i] = 1.3f * bang[i] * Mathf.Exp(-t * 55f) + 0.8f * Mathf.Sin(Mathf.Tau * 120f * t) * Mathf.Exp(-t * 18f)
+                 + 0.9f * flap[i] * Mathf.Exp(-t * 6f) * Mathf.Max(0f, Mathf.Sin(Mathf.Tau * 17f * t));
+        }
+        return s;
+    });
+
     /// <summary>One click of a freewheel pawl. Repeated at a rate set by wheel speed.</summary>
     public static AudioStreamWav Tick => TickBank.Variants[0];
 

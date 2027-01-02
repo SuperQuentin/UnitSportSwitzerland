@@ -313,6 +313,10 @@ public enum ItemId
     // ---- the punk stage look (#2555, Avatar.Garments): double hoops (ears), the rose sweatshirt (top), PVC trousers (bottom) ----
     DoubleHoops = 670, RoseSweatshirt = 671, PvcTrousers = 672,
 
+    // ---- the sky balloon (#3293, docs/notes/items/sky-balloon.md) ----
+    /// <summary>Use ties it to the player in front, else to yourself (<see cref="Balloons"/>).</summary>
+    SkyBalloon = 681,
+
     // ---- the Zibelemärit (#1373, docs/notes/occasions/festival-zibelemaerit.md; 525-529 are its block) ----
     /// <summary>A braid of onions, bought at the Zwiebelzopf stall: worth nothing but the look in the hand.</summary>
     Zwiebelzopf = 525,
@@ -443,4 +447,6 @@ public enum ItemUse
     Read,
     /// <summary>Use opens it: a gift that turns into what it holds (<see cref="ItemId.BirthdayGift"/>, #1423).</summary>
     Open,
+    /// <summary>Use ties the sky balloon to the player in front, else to yourself (#3293, <see cref="Balloons"/>).</summary>
+    Balloon,
 }

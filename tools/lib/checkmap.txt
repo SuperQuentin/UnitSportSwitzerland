@@ -1842,3 +1842,9 @@ tools/scannetcheck.sh net tools/scannetcheck.sh
 # #3295: music on arrival (walk up to a crest; renders the pieces to test_output/arrivalmusic)
 src/Audio/Arrival/        quick  --arrivalmusiccheck --world fixture --chunks fixture:summit --systems ui,physics,audio
 src/Audio/Arrival/        quick  --sounds,check
+src/Items/Balloon                        quick  --ballooncheck --chunks fixture:flat --world fixture --systems ui,physics
+src/Items/Balloon                        net    tools/balloonnetcheck.sh
+src/Player/FootPlayer.Balloon            quick  --ballooncheck --chunks fixture:flat --world fixture --systems ui,physics
+src/Player/FootPlayer.Balloon            net    tools/balloonnetcheck.sh
+src/Items/Balloon                        quick  --ballooncheck lake --chunks fixture:lake --world fixture --systems ui,physics
+src/Player/FootPlayer.Balloon            quick  --ballooncheck lake --chunks fixture:lake --world fixture --systems ui,physics

@@ -959,6 +959,10 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // as the server's, which relays the first and owns the second; offline this client does both
         Items.ItemEvents.Create(this, origin, server: false).Ground = Ground;
         Items.TerrainScanner.Warm();   // the terrain scan reads it (#3292)
+        // sky balloons (#3293), same path as the server's; offline this client decides
+        var balloons = Items.Balloons.Create(this, server: false, networked: Launch.Networked);
+        balloons.BodyOf = peer => peer == (Launch.Networked ? Multiplayer.GetUniqueId() : 1) ? LocalPlayer
+            : _players?.GetNodeOrNull<FootPlayer>(Net.PlayerReplication.NodeName(peer));
         Combat.SwordService.Create(this, origin, server: false);   // the sword's moves, hits and training dummies (#1371)
         ShootingRange.RangeService.Create(this, server: false);   // the shooting ranges' lanes (#2407), same path as the server's
         AddChild(new ShootingRange.RangeSession(() => _onFoot ? LocalPlayer : null, origin, Ground!));
