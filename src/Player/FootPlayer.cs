@@ -2009,7 +2009,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 ApplyFootPose();
                 SeeBodyFromEye(_borrowedThird && _throwBlend <= 0.3f || _pLensInBody);
                 PaintFaceFrame();   // the arena's body turns with the view at the render rate, not the physics tick (#2408)
-                UpdateThirdPersonCamera(dt);
+                if (!CameraByCheck) UpdateThirdPersonCamera(dt);
             }
             BlendOutCrashCamera(dt);
             PhoneCamera(dt);
@@ -2808,6 +2808,10 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         var hit = _camRay.Cast(space, from, to, CameraMask, exclude);
         return hit.Count > 0 ? (hit["position"].AsVector3() - from).Length() : null;
     }
+
+    /// <summary>A check measures the camera tick by tick: it drives it itself (<see cref="CheckCameraStep"/>), not the drawn frames.</summary>
+    internal bool CameraByCheck;
+    internal void CheckCameraStep(float dt) => UpdateThirdPersonCamera(dt);
 
     private void UpdateThirdPersonCamera(float dt)
     {
