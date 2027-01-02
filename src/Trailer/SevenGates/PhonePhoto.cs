@@ -61,7 +61,8 @@ public sealed partial class PhonePhoto : Node3D, IFilmPiece
         // heads at the same height: the little one is lifted into the frame
         FilmFigure Laughing(string who, float x, float heading, float lift, float roll)
         {
-            var figure = new FilmFigure(who) { Beats = [new Beat(0, Vector2.Zero, heading, Move.Stand, FaceExpression.Laughing, 0f, lift)] };
+            // taken before he paid anything: no white in his hair
+            var figure = new FilmFigure(who, 0) { Beats = [new Beat(0, Vector2.Zero, heading, Move.Stand, FaceExpression.Laughing, 0f, lift)] };
             var tilt = new Node3D { Position = new Vector3(x, 1.4f, 0f), Rotation = new Vector3(0f, 0f, roll) };
             var back = new Node3D { Position = new Vector3(0f, -1.4f, 0f) };
             view.AddChild(tilt);

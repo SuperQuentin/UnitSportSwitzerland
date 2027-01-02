@@ -18,6 +18,12 @@
   figure, 38 a face. A chain or a road seen along its length packs solid: put the camera so that it crosses the picture.
 - **`Together(pieces)`** shows its pieces in order in one frame, so a later one reads an earlier one (`RedChain.Path` from `FilmFigure.HandAt`
   and `ChestTransform`). `Slowed(piece, pace)` gives a giant its weight. A smoothed path wants evenly spaced points.
+- **Hands that hold hands**: close up, `HandClasp` is the one grip (`SlippingHands`, `HeldHands`): the grown hand from above round the child's,
+  one fitted path in and out (`At(..., apart)`), so nothing crosses. Figures: `TakeHand` with the near RIGHT hand, `HandHeld` with the near left one,
+  `HandSpacing` apart; `HelpUp`/`HelpedUp` start together, 0.74 m apart. On real ground give `Together` a `LevelAt`: each figure stands on its own
+  floor, and a slope of 8 cm between them parted hands that met in the model viewer. Look at the hands in the filmed shot, full size.
+- **Noise cells are counted in `int`** (`film_common.gdshaderinc`, `jag` in `film_rift`): in floats the compiler folds the `+1` into the sine
+  hash's own sum, neighbours then disagree on their shared corner and the picture breaks (the Gate's flat cut). `round()` does not stop it.
 - **`FILM=sevengates2`** (#3150) plays on leaves of its own (`LEAVES`, see `docs/trailer/sept-portes-2.md`).
 - **`FilmStage`** (parts 3 to 7): one origin and bearing for a whole part, `On(x, y, z, make)` in its own metres, y above the ground *at that
   spot*; `Deck` (an altitude) gives a flat floor instead, for a bridge or a stage over water. `Cut(...)` makes a shot from bars.

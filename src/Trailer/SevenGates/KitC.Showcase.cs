@@ -62,7 +62,8 @@ public static class KitCShowcase
         yield return ("Kit C chocolate broken", () => At(new ChocolateShare(1), 1.9));
         yield return ("Kit C chocolate half", () => new HalfChocolate());
         yield return ("Kit C reaching hands", () => At(new ReachingHands(), 0));
-        yield return ("Kit C held hands coming", () => At(new HeldHands(1), 0.8));
+        yield return ("Kit C held hands coming", () => At(new HeldHands(0), 0.25));
+        yield return ("Kit C held hands closing", () => At(new HeldHands(0), 0.5));
         yield return ("Kit C held hands", () => At(new HeldHands(0), 2));
         yield return ("Kit C notebook list", () => At(new NotebookPage(["Mila : sa sœur", "Maman : la", "boulangère", "Nora : son amie"], -20), 0));
     }

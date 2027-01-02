@@ -37,8 +37,12 @@ public static class PropsShowcase
         yield return ("Arm clenching", () => At(new InkedArm { ClenchAt = 0 }, 0.2));
         yield return ("Arm fist", () => At(new InkedArm { ClenchAt = 0 }, 1));
         yield return ("Hands held", () => At(new SlippingHands(1), 0));
-        yield return ("Hands slipping", () => At(new SlippingHands(1), 1.3));
-        yield return ("Hands apart", () => At(new SlippingHands(1), 1.8));
+        yield return ("Hands slipping 0.05", () => At(new SlippingHands(1), 1.05));
+        yield return ("Hands slipping 0.15", () => At(new SlippingHands(1), 1.15));
+        yield return ("Hands slipping 0.25", () => At(new SlippingHands(1), 1.25));
+        yield return ("Hands slipping 0.35", () => At(new SlippingHands(1), 1.35));
+        yield return ("Hands apart", () => At(new SlippingHands(1), 1.6));
+        yield return ("Hands gone", () => At(new SlippingHands(1), 1.9));
         yield return ("Phone", () => At(new PhonePhoto(), 1));
         yield return ("Phone off", () => At(new PhonePhoto { LightsAt = 2 }, 0));
         yield return ("Frozen", () => At(new Frozen(new SlippingHands(1), 1.25), 9));

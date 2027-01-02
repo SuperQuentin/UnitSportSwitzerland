@@ -142,8 +142,8 @@ public static class SevenGatesPart4
             [
                 Castle(), S.Ash(110, 0f),
                 S.On(0f, D, 0f, () => new Together(
-                    Person("Kai", 4, At(-2, -0.75f, End - 2.6f, 90f, Move.HelpUp, FaceExpression.Neutral)),
-                    new FilmFigure("Nora") { Beats = [At(0.2, 0.35f, End - 2.6f, 270f, Move.HelpedUp, FaceExpression.Happy)] })),
+                    Person("Kai", 4, At(0, -0.65f, End - 2.6f, 90f, Move.HelpUp, FaceExpression.Neutral)),
+                    new FilmFigure("Nora") { Beats = [At(0, 0.09f, End - 2.6f, 270f, Move.HelpedUp, FaceExpression.Happy)] })),
             ],
             new Key(0, W(-0.1f, 1.2f, End + 1.9f), W(-0.2f, D + 0.85f, End - 2.6f), 27), new Key(3, W(-0.1f, 1.45f, End + 1.1f), W(-0.2f, D + 1.2f, End - 2.6f), 28))
             with { Captions = [new(0.5, 2.3, "« Kai… Tu nous as tous sauvés. »")] },

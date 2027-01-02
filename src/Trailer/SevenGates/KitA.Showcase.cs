@@ -100,7 +100,7 @@ public sealed partial class FilmFigure
         yield return V("Nora", Move.HelpedUp, 0.45, gap: 1.5f);
         yield return ("Kit A HelpedUp strip", () => Times("Nora", Move.HelpedUp, [0.2, 0.5, 0.75, 1.0, 1.35], 75f));
         foreach (var t in new[] { 0.45, 0.9, 1.3 })
-            yield return ($"Kit A help pair {t}", () => Pair(90f, t, ("Kai", Move.HelpUp, Vector2.Zero, 0f), ("Nora", Move.HelpedUp, new Vector2(0f, -0.8f), 180f)));
+            yield return ($"Kit A help pair {t}", () => Pair(90f, t, ("Kai", Move.HelpUp, Vector2.Zero, 0f), ("Nora", Move.HelpedUp, new Vector2(0f, -HelpApart), 180f)));
         yield return V("Kai", Move.PunchGround, 0.8, FaceExpression.Furious, 1.5f);
         yield return ("Kit A PunchGround strip", () => Times("Kai", Move.PunchGround, [0.0, 0.2, 0.34, 0.4, 0.45], 50f));
         yield return V("Kai", Move.RubArm, 1.0, FaceExpression.Thinking);
@@ -110,6 +110,10 @@ public sealed partial class FilmFigure
         yield return ("Kit A TakeHand pair", () => Pair(0f, 1.0, ("Nora", Move.TakeHand, Vector2.Zero, 0f), ("Girl", Move.HandHeld, new Vector2(HandSpacing, 0f), 0f)));
         yield return ("Kit A TakeHand pair 40", () => Pair(40f, 1.0, ("Kai", Move.TakeHand, Vector2.Zero, 0f), ("Girl", Move.HandHeld, new Vector2(HandSpacing, 0f), 0f)));
         yield return ("Kit A TakeHand walking", () => Pair(15f, 1.2, ("Kai", Move.TakeHand, Vector2.Zero, 0f), ("Mila", Move.HandHeld, new Vector2(HandSpacing, 0f), 0f), 0.9f));
+        // the two hand-holding shots, as cast and placed (part 6 "Mila", part 4 "Debout")
+        yield return ("Kit A shot Mila", () => Pair(0f, 1.0, ("Kai", Move.TakeHand, new Vector2(0.31f, 0f), 180f), ("Mila", Move.HandHeld, new Vector2(-0.31f, 0f), 180f)));
+        foreach (var t in new[] { 0.2, 0.45, 0.8, 1.3, 2.0, 3.0 })
+            yield return ($"Kit A shot Debout {t}", () => Pair(0f, t, ("Kai", Move.HelpUp, new Vector2(-0.65f, 0f), 90f), ("Nora", Move.HelpedUp, new Vector2(-0.65f + HelpApart, 0f), 270f)));
         yield return V("Noe", Move.HoldBook, 1.0, FaceExpression.Happy);
         yield return V("Collector", Move.ClawSlam, 1.3, gap: 2.4f);
         yield return ("Kit A ClawSlam strip", () => Times("Collector", Move.ClawSlam, [0.3, 0.7, 0.88, 1.0, 1.4], 80f, gap: 2.4f));

@@ -18,21 +18,26 @@ namespace UnitSport.Trailer;
 //   ShieldHold    left forearm and shield up by 0.25
 //   HitFall       struck at 0, staggers to 0.35, falls to 1.2 on its right side, up on the elbow by 1.6
 //   WallHold      both palms out at the shoulders by 0.3, braced, trembling
-//   HelpUp        bends and offers the right hand at 0.45, pulls until 1.3 (the other 0.8 rig m ahead, facing back)
-//   HelpedUp      half lying, hand up at 0.45, standing at 1.3
+//   HelpUp        bends and offers the right hand at 0.45, pulls until 1.3, keeps hold (the other HelpApart ahead, facing back)
+//   HelpedUp      half lying, hand up into the helper's fist at 0.45, standing at 1.3, still held; both beats start together
 //   PunchGround   right fist up 0 to 0.35, into the ground at 0.45 with a knee down, holds
 //   RubArm        left forearm up by 0.4, the right hand strokes it, 1.6 strokes a second
 //   Greet         hand to the brim at 0.3, hat lifted by 0.7, bow by 0.9, holds
 //   Point         right arm straight ahead by 0.3
-//   TakeHand      right hand holds the smaller one's, who stands HandSpacing metres to the right; HandHeld is that one
+//   TakeHand      right fist closed round the smaller one's hand, who stands HandSpacing metres to the right; HandHeld is that one
 //   HoldBook      an open exercise book in both hands at the chest, its pages to the front
 //   ClawSlam      arm raised to 0.7, hand down on the ground ahead at 1.0, holds, shaking
 public sealed partial class FilmFigure
 {
     /// <summary>How far to the right of a <see cref="Move.TakeHand"/> figure the <see cref="Move.HandHeld"/> one stands (metres).</summary>
-    public const float HandSpacing = 0.55f;
+    public const float HandSpacing = 0.62f;
 
-    private const float HeldHeight = 0.90f;   // the two hands' height over the floor, metres
+    // where the two hands meet, in the holder's own terms (metres)
+    private static readonly Vector3 HeldAt = new(0.28f, 0.86f, 0.10f);
+    private const float HelpApart = 0.74f;   // HelpUp to HelpedUp, metres
+    // a fist's closed fingers ring this point of its hand (HandGrip.Sword.Centre): along it, and into the palm
+    private const float FistAlong = 0.082f, FistIn = 0.0285f;
+    private const float PalmAlong = 0.042f;   // the middle of an open palm from its wrist
 
     private Vector3 _aimR, _aimL;             // the drawn hands' bend, author space
     private FigureSkin? _oneRight;
@@ -73,7 +78,8 @@ public sealed partial class FilmFigure
 
     private void PreparePart3(Move move)
     {
-        if (move is Move.GrabScarf or Move.HelpUp or Move.PunchGround && _oneRight == null)
+        if (move == Move.TakeHand) _fist ??= HumanMeshBuilder.FilmSkin(_look with { Grip = GripId.Sword }, _role, _white);
+        if (move is Move.GrabScarf or Move.HelpUp or Move.PunchGround or Move.TakeHand && _oneRight == null)
             _oneRight = HumanMeshBuilder.FilmOneFist(_open, _fist!, figureRight: true);
         if (move == Move.HoldBook && _book == null) _body.AddChild(_book = BookNode());
     }
@@ -83,7 +89,7 @@ public sealed partial class FilmFigure
     {
         Move.GrabScarf when s >= 0.33f => _oneRight,
         Move.HelpUp when s >= 0.45f => _oneRight,
-        Move.PunchGround => _oneRight,
+        Move.PunchGround or Move.TakeHand => _oneRight,
         Move.TearPage => _bothFists,
         _ => null,
     };
@@ -367,9 +373,9 @@ public sealed partial class FilmFigure
         sat.KneeR = new(0.2f, 1f, 0.2f); sat.KneeL = new(0.35f, 1f, 0.2f);
         sat.HandL = new(0.16f, -0.42f, -0.20f); sat.ElbowL = new(0.6f, 0f, -1f);
         var over = Body.Stand();
-        over.Hip = new(0f, 0.55f, 0.22f);
-        over.Lean = 0.50f; over.Nod = -0.2f;
-        over.FootR = new(0.14f, Ankle, 0.46f); over.FootL = new(0.17f, Ankle, 0.22f);
+        over.Hip = new(0f, 0.55f, 0.06f);
+        over.Lean = 0.30f; over.Nod = -0.2f;
+        over.FootR = new(0.14f, Ankle, 0.34f); over.FootL = new(0.17f, Ankle, 0.10f);
         over.KneeR = new(0.25f, 0.2f, 1f); over.KneeL = new(0.3f, 0.2f, 1f);
         over.HandL = new(0.30f, -0.36f, -0.10f);
         var stand = Body.Stand();
@@ -534,18 +540,22 @@ public sealed partial class FilmFigure
             case Move.HelpUp:
             {
                 float bend = Smooth(0f, 0.45f, s), pull = Smooth(0.5f, 1.3f, s);
-                var held = HelpHand(pull);
-                Put(j, R, new Vector3(0.23f, 0.87f, 0.04f).Lerp(held, bend), down);
-                extra = extra with { PalmPhone = Palm(-1f, 0f, 0f) };
+                // down to her reaching up, then level as in a handshake, the palm inward
+                var along = new Vector3(0f, -0.94f, 0.34f).Lerp(new(0f, -0.64f, 0.77f), pull).Normalized();
+                var wrist = HelpHand(pull) / _scale - along * FistAlong - new Vector3(-FistIn, 0f, 0f);
+                Reach(j, R, new Vector3(0.23f, 0.87f, 0.04f).Lerp(wrist, bend), down);
+                extra = extra with { AimR = along * bend, PalmPhone = Palm(-1f, 0f, 0f) };
                 break;
             }
             case Move.HelpedUp:
             {
-                float up = Smooth(0.05f, 0.45f, s), pull = Smooth(0.5f, 1.3f, s), let_ = Smooth(1.3f, 1.6f, s);
+                float up = Smooth(0.05f, 0.45f, s), pull = Smooth(0.5f, 1.3f, s);
                 var held = HelpHand(pull);
-                held.Z = 0.80f - held.Z;
-                Put(j, R, new Vector3(0.30f, 0.20f, 0.05f).Lerp(held, up).Lerp(new(0.14f, 0.90f, 0.20f), let_), down);
-                extra = extra with { PalmPhone = Palm(-1f, 0f, 0f), Lift = 0.15f * (1f - pull) };
+                // her palm lies in the fist: fingers towards the helper, the same point seen from the other side
+                var grip = new Vector3(-held.X, held.Y, HelpApart - held.Z) / _scale;
+                var aim = new Vector3(0f, 0.5f, 0.87f).Lerp(new(0f, 0f, 1f), pull).Normalized();
+                Reach(j, R, new Vector3(0.30f, 0.20f, 0.05f).Lerp(grip - aim * PalmAlong, up), down);
+                extra = extra with { AimR = aim * up, PalmPhone = Palm(-1f, 0f, 0f), Lift = 0.15f * (1f - pull) };
                 break;
             }
             case Move.PunchGround:
@@ -591,14 +601,21 @@ public sealed partial class FilmFigure
                 break;
             }
             case Move.TakeHand:
-                // HandHeld's side mirrored: both write the one point between them
-                Put(j, R, new Vector3(HandSpacing * 0.5f, HeldHeight, 0.04f) / _scale, new(1f, 0f, -1f));
-                extra = extra with { PalmPhone = Palm(1f, 0f, 0f) };
+            {
+                // the fist reaches out and down, its palm forward, round the other's hand
+                var along = new Vector3(0.64f, -0.77f, 0f).Normalized();
+                Reach(j, R, HeldAt / _scale - along * FistAlong - new Vector3(0f, 0f, FistIn), new(1f, 0f, -1f));
+                extra = extra with { AimR = along, PalmPhone = Palm(0f, 0f, 1f), Gaze = -0.7f, Lift = -0.42f };
                 break;
+            }
             case Move.HandHeld:
-                Put(j, L, new Vector3(-HandSpacing * 0.5f, HeldHeight, 0.04f) / _scale, new(-1f, 0f, -1f));
-                extra = extra with { PalmSword = Palm(-1f, 0f, 0f), Gaze = 0.45f, Lift = 0.28f };
+            {
+                // level into that fist, the palm against it: the one point between them, HandSpacing off
+                var aim = new Vector3(-1f, 0f, 0f);
+                Reach(j, L, (HeldAt - new Vector3(HandSpacing, 0f, 0f)) / _scale - aim * PalmAlong, new(-0.3f, -0.6f, -1f));
+                extra = extra with { AimL = aim, PalmSword = Palm(0f, 0f, -1f), Gaze = 0.6f, Lift = 0.4f };
                 break;
+            }
             case Move.HoldBook:
             {
                 float up = Smooth(0f, 0.4f, s);
@@ -643,8 +660,8 @@ public sealed partial class FilmFigure
         extra = extra with { AimR = extra.AimR * e, AimL = extra.AimL * e, Roll = extra.Roll * e };
     }
 
-    // the helper's hand (its own terms); the one helped writes the same point from the other side, 0.8 ahead
-    private static Vector3 HelpHand(float pull) => new Vector3(0.03f, 0.68f, 0.46f).Lerp(new(0.03f, 1.10f, 0.41f), pull);
+    // where the hands are clasped, in the helper's own terms (metres)
+    private static Vector3 HelpHand(float pull) => new Vector3(0.03f, 0.68f, 0.40f).Lerp(new(-0.02f, 1.08f, 0.36f), pull);
 
     private static void ShieldArm(Span<Vector3> j, float up, Vector3 chest)
     {

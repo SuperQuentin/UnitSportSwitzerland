@@ -171,10 +171,10 @@ public static partial class SevenGatesPart6
             [
                 Dawn.Ash(60, -2f),
                 Dawn.All(() => new Together(
-                    Person("Kai", 6, At(-2, 0.275f, 0f, 180f, Move.HandHeld, FaceExpression.Crying)),
-                    Person("Mila", 0, At(0.1, -0.275f, 0f, 180f, Move.TakeHand, FaceExpression.Happy)))),
+                    Person("Kai", 6, At(-2, 0.31f, 0f, 180f, Move.TakeHand, FaceExpression.Crying)),
+                    Person("Mila", 0, At(0.1, -0.31f, 0f, 180f, Move.HandHeld, FaceExpression.Happy))) { LevelAt = new(-0.31f, 0f, 0f) }),
             ],
-            new Key(0, W(0.1f, 1.25f, 3.0f), W(0f, 1.15f, 0f), 28), new Key(3, W(0.05f, 1.3f, 2.4f), W(0f, 1.25f, 0f), 30))
+            new Key(0, W(0.1f, 1.2f, 4.2f), W(0f, 1.05f, 0f), 28), new Key(3, W(0.05f, 1.2f, 3.8f), W(0f, 1.07f, 0f), 28))
             with { Captions = [new(0.2, 1.1, "« Mila ? »"), new(1.45, 1.5, "« C’est moi, Kai. »")] },
 
         Dawn.Cut(14, "Dans la marge", 31, 1,

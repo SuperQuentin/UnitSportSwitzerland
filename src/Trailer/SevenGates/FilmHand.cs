@@ -115,6 +115,20 @@ internal sealed partial class FilmHand : Node3D
         Thumb(thumb);
     }
 
+    /// <summary>Every joint its own angle, for <see cref="HandClasp"/>: per finger (x its spread, y z w the three joints toward the
+    /// palm), per thumb joint (x toward the palm, y out from the hand), in radians.</summary>
+    internal void PoseJoints(ReadOnlySpan<Vector4> fingers, ReadOnlySpan<Vector2> thumb)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            var f = fingers[i];
+            _fingers[i][0].Rotation = new Vector3(f.Y, _side * f.X, 0f);
+            _fingers[i][1].Rotation = new Vector3(f.Z, 0f, 0f);
+            _fingers[i][2].Rotation = new Vector3(f.W, 0f, 0f);
+        }
+        for (int i = 0; i < 3; i++) _thumb[i].Rotation = new Vector3(thumb[i].X, -_side * thumb[i].Y, 0f);
+    }
+
     private void Finger(int i, float c, float splay)
     {
         _fingers[i][0].Rotation = new Vector3(c * 1.40f, splay, 0f);

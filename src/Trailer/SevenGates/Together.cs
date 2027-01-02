@@ -9,13 +9,17 @@ public sealed partial class Together : Node3D, IFilmPiece
     private readonly IFilmPiece[] _pieces;
     private Func<Vector3, float>? _floor;
 
+    /// <summary>Everybody stands as high as the floor there: on a slope two who hold hands would otherwise miss each other.</summary>
+    public Vector3? LevelAt { private get; init; }
+
     public Func<Vector3, float>? Floor
     {
         get => _floor;
         set
         {
             _floor = value;
-            foreach (var p in _pieces) p.Floor = value;
+            var each = value != null && LevelAt is { } at ? _ => value(at) : value;
+            foreach (var p in _pieces) p.Floor = each;
         }
     }
 

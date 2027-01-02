@@ -1447,9 +1447,14 @@
 2621	Seven Gates moves / Kit A VoidWalk strip
 1605.8	Seven Gates moves / Kit A WallHold
 1156.6	Seven Gates moves / Kit A help pair 0,45
-997.9	Seven Gates moves / Kit A help pair 0,9
+1179.9	Seven Gates moves / Kit A help pair 0,9
 1186.2	Seven Gates moves / Kit A help pair 1,3
 1181.4	Seven Gates moves / Kit A share pair
+1165.2	Seven Gates moves / Kit A shot Debout 0,2
+1175.6	Seven Gates moves / Kit A shot Debout 0,8
+1194	Seven Gates moves / Kit A shot Debout 1,3
+1194	Seven Gates moves / Kit A shot Debout 2
+728.3	Seven Gates moves / Kit A shot Mila
 733.6	Seven Gates moves / Knead
 514.4	Seven Gates moves / Kneel
 539	Seven Gates moves / KneelLookUp
@@ -1516,12 +1521,14 @@
 273	Seven Gates props / Devil hand Point
 449	Seven Gates props / Devil hand Write
 702.6	Seven Gates props / Drawbridge
-2.3	Seven Gates props / Frozen
+109.1	Seven Gates props / Frozen
 35.9	Seven Gates props / Goat
 35.9	Seven Gates props / Goat eating
-2.3	Seven Gates props / Hands apart
-1.3	Seven Gates props / Hands held
-2.3	Seven Gates props / Hands slipping
+109.1	Seven Gates props / Hands apart
+111.4	Seven Gates props / Hands held
+111.4	Seven Gates props / Hands slipping 0.05
+109.1	Seven Gates props / Hands slipping 0.25
+129.1	Seven Gates props / Hands slipping 0.35
 3054.5	Seven Gates props / Kit A CreditorHat
 754.7	Seven Gates props / Kit A Girl
 2004.1	Seven Gates props / Kit A Nora
