@@ -137,7 +137,73 @@ public partial class FootPlayer
     private Vector3 _micAim = HumanMeshBuilder.MicAtMouth;
 
     /// <summary>The grip the figure's hands are built closed on: a sword's, the microphone's, or none.</summary>
-    internal GripId HeldGrip => Sword.Drawn ? GripId.Sword : MicDrawn ? GripId.Microphone : GripId.None;
+    internal GripId HeldGrip => Sword.Drawn ? GripId.Sword : MicDrawn ? GripId.Microphone : ThumbDrawn ? GripId.ThumbsUp : GripId.None;
+
+    private static int _thumbEmote = -2;
+    /// <summary>The thumbs-up emote shows with an empty hand: its fist and thumb (#3291).</summary>
+    private bool ThumbDrawn => ThumbsUpShown && HeldItemId == 0;
+    /// <summary>The thumbs-up emote is on, whatever the hand holds: the sign over the head says it then.</summary>
+    private bool ThumbsUpShown => Emote >= 0
+        && Emote == (_thumbEmote >= -1 ? _thumbEmote : _thumbEmote = HumanMeshBuilder.EmoteIndex(HumanMeshBuilder.ThumbsUpEmote));
+
+    private Sprite3D? _thumbSign;
+    private static ImageTexture? _thumbPicture;
+    /// <summary>The sign is seen from this far to that far (m): nearer, the hand itself is seen.</summary>
+    private const float ThumbSignNear = 6f, ThumbSignFar = 60f;
+
+    /// <summary>
+    /// A hand's thumb is a few pixels from 10 m away: a pixel thumbs-up over the head says it from where one would decide to
+    /// walk over (#3291). Built once per figure and only shown or hidden after that; the engine hides it up close.
+    /// </summary>
+    private void ShowThumbSign(bool on)
+    {
+        if (_thumbSign == null || !IsInstanceValid(_thumbSign))
+        {
+            if (!on) return;
+            _walker!.AddChild(_thumbSign = new Sprite3D
+            {
+                Name = "ThumbSign", Texture = _thumbPicture ??= ThumbPicture(), Position = new Vector3(0, 2.05f, 0),
+                // the same size on screen near or far, like the name under it (NameTag), and drawn above that name
+                FixedSize = true, PixelSize = 0.0036f, Offset = new Vector2(0, 26),
+                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Shaded = false, TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
+                VisibilityRangeBegin = ThumbSignNear, VisibilityRangeEnd = ThumbSignFar,
+            });
+            Styles.ZoomRanges.Track(_thumbSign);
+        }
+        _thumbSign.Visible = on;
+    }
+
+    private static ImageTexture ThumbPicture()
+    {
+        // #: outline, o: hand, c: cuff
+        string[] rows =
+        [
+            "................",
+            ".......##.......",
+            "......#oo#......",
+            "......#oo#......",
+            ".....#oo#.......",
+            ".....#oo#.......",
+            ".###.#oo#####...",
+            "#cc##oooooooo#..",
+            "#cc#ooooo####...",
+            "#cc#ooooooooo#..",
+            "#cc#oooo#####...",
+            "#cc#oooooooo#...",
+            "#cc#oooo####....",
+            "#cc##oooooo#....",
+            ".###.######.....",
+            "................",
+        ];
+        var img = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++)
+                img.SetPixel(x, y, rows[y][x] switch
+                {
+                    '#' => new Color("1c1a22"), 'o' => Ui.UiTheme.Amber, 'c' => new Color("3870c8"), _ => new Color(0, 0, 0, 0),
+                });
+        return ImageTexture.CreateFromImage(img);
+    }
 
     /// <summary>
     /// The extra layer the figure is drawn on while the face mirror shows it from third person (#2501), so the mirror's camera

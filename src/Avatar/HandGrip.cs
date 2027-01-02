@@ -32,6 +32,8 @@ public enum GripId : byte
     StemLeft,
     /// <summary>A pair of ski poles (#3383), both fists.</summary>
     SkiPoles,
+    /// <summary>A thumbs-up (#3291): the item hand's fist round nothing, the thumb out. No object.</summary>
+    ThumbsUp,
 }
 
 /// <summary>The kinds of grip built so far (docs/notes/avatar/hand-object-rules.md, "Which grip"): add a kind to the table there, then here.</summary>
@@ -120,6 +122,8 @@ public readonly struct HandGrip
     /// <summary>A ski pole's grip (#3383): upright beside the hip in a hand whose forearm slopes a little down, palms facing each other, the thumb
     /// over the fingers. The origin at the fingers' middle, +Y up the pole.</summary>
     public static readonly HandGrip SkiPole = new(GripKind.Wrap, 0.014f, -16f, 0f);
+    /// <summary>A thumbs-up (#3291): a closed fist (a thin handle that is not there) with the thumb straight out on its thumb side.</summary>
+    public static readonly HandGrip ThumbsUp = new(GripKind.WrapThumbAlong, 0.003f, 0f, 0f);
 
     /// <summary>The grip a look's <see cref="GripId"/> stands for.</summary>
     public static HandGrip Of(GripId id) => id switch
@@ -134,6 +138,7 @@ public readonly struct HandGrip
         GripId.StemRight => StemLow,
         GripId.StemLeft => StemHigh,
         GripId.SkiPoles => SkiPole,
+        GripId.ThumbsUp => ThumbsUp,
         _ => Sword,
     };
 
@@ -142,7 +147,7 @@ public readonly struct HandGrip
     public static bool Closes(GripId id, bool left) => id switch
     {
         GripId.Sword or GripId.Cart or GripId.LapBar or GripId.Stick or GripId.Wand or GripId.SkiPoles => true,
-        GripId.Microphone or GripId.Case or GripId.StemRight => left,
+        GripId.Microphone or GripId.Case or GripId.StemRight or GripId.ThumbsUp => left,
         GripId.Guitar or GripId.MicrophoneOther or GripId.StemLeft => !left,
         _ => false,
     };

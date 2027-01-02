@@ -98,6 +98,7 @@ public sealed class FixtureChunkSource : IChunkSource
                 Add(_roads, tile, new RoadSegment
                 {
                     Class = cls, Surface = RoadSurface.Paved, Width = width, Points = xyz,
+                    Flags = course.Bridges.Contains(road) ? RoadFlags.Bridge : RoadFlags.None,
                 });
             }
         }

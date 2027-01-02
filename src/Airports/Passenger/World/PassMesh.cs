@@ -18,14 +18,16 @@ public static class PassMesh
     private const float FromWrist = 0.062f, FromPalm = 0.0169f, TowardsThumb = 0.02f, Lean = 0.2134f;
 
     /// <summary>The card in the item hand's bone frame (<c>GaitMounts.BoneBasisItem</c> at <c>HandL</c>).</summary>
-    public static readonly Transform3D InHand = Held();
+    public static readonly Transform3D InHand = Pinched(Width);
 
-    private static Transform3D Held()
+    /// <summary>A flat thing <paramref name="length"/> long, built about the card's middle, pinched by its near end as the pass is
+    /// (also the folded cardboard box, #3294).</summary>
+    public static Transform3D Pinched(float length)
     {
         var ahead = new Vector3(0, Mathf.Cos(Lean), Mathf.Sin(Lean));
         // read from the wearer's side: up is the thumb's side, the far end is where the lines begin
         var basis = new Basis(-ahead, Vector3.Right, -ahead.Cross(Vector3.Right));
-        return new Transform3D(basis, new Vector3(TowardsThumb, FromWrist, FromPalm) + ahead * (Width / 2) - basis * new Vector3(0, Up, -Ahead));
+        return new Transform3D(basis, new Vector3(TowardsThumb, FromWrist, FromPalm) + ahead * (length / 2) - basis * new Vector3(0, Up, -Ahead));
     }
 
     public static void Append(MeshScratch s)

@@ -20,6 +20,6 @@ public static class PlacesBodies
         else if (me.DeckOn.Length > 0 || me.LiftLine != 0 || me.CoasterSeat != 0) ride = PlacesRules.Aboard;
         var lv = at.Lv95;   // the discovery rules work on the LV95 grid: lake outlines, tiles
         float agl = groundAt(lv.E, lv.N) is { } ground ? (float)(at.Alt - ground) : float.NaN;
-        return new PlacesBody(lv.E, lv.N, at.Alt, agl, ride, me.Down != 0);
+        return new PlacesBody(lv.E, lv.N, at.Alt, agl, ride, me.Down != 0, me.InBox);
     }
 }

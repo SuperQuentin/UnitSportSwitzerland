@@ -957,7 +957,12 @@ public partial class ClientWorld : Node3D, IOriginContainer
         // which decides who gets what; offline this client does both.
         // held-item events (shots, flashes) and placed objects (flags, photos): same node paths
         // as the server's, which relays the first and owns the second; offline this client does both
-        Items.ItemEvents.Create(this, origin, server: false);
+        Items.ItemEvents.Create(this, origin, server: false).Ground = Ground;
+        Items.TerrainScanner.Warm();   // the terrain scan reads it (#3292)
+        // sky balloons (#3293), same path as the server's; offline this client decides
+        var balloons = Items.Balloons.Create(this, server: false, networked: Launch.Networked);
+        balloons.BodyOf = peer => peer == (Launch.Networked ? Multiplayer.GetUniqueId() : 1) ? LocalPlayer
+            : _players?.GetNodeOrNull<FootPlayer>(Net.PlayerReplication.NodeName(peer));
         Combat.SwordService.Create(this, origin, server: false);   // the sword's moves, hits and training dummies (#1371)
         ShootingRange.RangeService.Create(this, server: false);   // the shooting ranges' lanes (#2407), same path as the server's
         AddChild(new ShootingRange.RangeSession(() => _onFoot ? LocalPlayer : null, origin, Ground!));
@@ -973,6 +978,8 @@ public partial class ClientWorld : Node3D, IOriginContainer
         Net.Sleepers.Create(this, origin, server: false).Teleporter = _teleporter;
         // the Adventure layer (#1223): progress and quests, places, rewards, festivals, navigation, errands, the story
         if (Systems.On(Systems.Adventure)) Adventure.AdventureClient.Start(probes);
+        // music on arrival (#3295): a piece where the view opens after a real effort
+        if (Systems.On(Systems.Audio)) Audio.Arrival.ArrivalClient.Start(probes, _teleporter);
         Adventure.Versteckis.VersteckisClient.Start(probes);   // #1268
         // online the server says where we start (#799): the loading screen holds until it has
         if (Launch.Networked)

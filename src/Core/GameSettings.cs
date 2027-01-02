@@ -428,6 +428,8 @@ public sealed class GameSettings : RealSettings
     public float AmbienceVolume { get; set; } = 0.7f;
     /// <summary>Music volume, 0..1 — the Music bus: radios, car stereos, live stations (#261).</summary>
     public float MusicVolume { get; set; } = 0.7f;
+    /// <summary>A piece of music where the view opens after a real effort (#3295).</summary>
+    public bool ArrivalMusic { get; set; } = true;
     /// <summary>My concert volume, 0..1 — the Concert bus (the PA, under Music), this player's own (#2127, the desk's music bar).</summary>
     public float ConcertVolume { get; set; } = 1f;
 
@@ -527,6 +529,9 @@ public sealed class GameSettings : RealSettings
     // --- network ---
     /// <summary>List the dedicated servers found on the LAN over mDNS in the main menu (<see cref="Net.LanDiscovery"/>).</summary>
     public bool LanDiscovery { get; set; } = true;
+
+    /// <summary>Others may tie a sky balloon to me (#3293): published by the body, held and checked by the server.</summary>
+    public bool BalloonOk { get; set; } = true;
 
     /// <summary>
     /// Minutes of everyone's movement the replay buffer keeps for the movie studio (#638), 0 = off.

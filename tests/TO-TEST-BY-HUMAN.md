@@ -7,6 +7,20 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Music on arrival ([#3295](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3295))
+
+- [ ] Listen to the three pieces (`--sounds`, category "Arrival music", or `test_output/arrivalmusic/*.wav` after `--arrivalmusiccheck`): warm, slow, no click, harsh note or muddy bass; do they sound like music you want to arrive to?
+- [ ] On real terrain walk or ride up to a real pass or summit: it starts near the top, not halfway and not at a bump on the flat; try a long walk in the valley too
+- [ ] The level beside the game's sounds, and the title's place, size and time (also on a phone and in the headset)
+
+## Cardboard box ([#3294](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3294))
+
+- [ ] With two people: hide and creep past each other; is 15 m / 4 s for the "!" fun, and is the sting right by ear?
+- [ ] From inside (first person): can you see enough through the slot, also looking up and down?
+- [ ] Pad and VR: use (pad button, VR trigger) gets in and out, jump comes out; in VR the box does not clip the head
+- [ ] Parcel post on a real region: the board at a station while boxed shows half fares and you arrive still boxed
+- [ ] Two under one box: E beside a standing box, walk around, leave with E or Jump
+
 ## Swiss restaurants, cafés and bars on the new map ([#3236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3236))
 
 On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) and at Carouge (`--at 2499830,1115690`):
@@ -2887,6 +2901,15 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
 
+## Terrain scan with the smart binoculars ([#3292](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3292))
+
+- [ ] On foot in the mountains, smart binoculars in hand, Use (mouse, then a real pad) → a ring runs out and marks appear; can each shape be told apart while walking, also without the colours?
+- [ ] Walk to a red mark and a yellow one: does the ground behave as the mark said (slides you, slows you)?
+- [ ] The sound: pleasant after ten pulses, not too loud next to a friend who scans?
+- [ ] In a VR headset: scan, look around → the marks are comfortable, the ring is in both eyes, no frame drop on the Quest
+- [ ] On a phone (mobile renderer): the ring shows and the frame rate holds
+- [ ] On a real glacier with crevasses on: the violet strips are where the bridge then breaks
+
 ## Passport control, information desk, prayer room ([#3296](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3296), PR [#3297](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3297))
 
 - [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?
@@ -2976,3 +2999,17 @@ Needs airport data made after this change (`--airport-sites` over the region):
 On London's leaves built with this PR (`--frame earth`), with a car, at speed:
 - [ ] Drive through Dundas at 43.002662,-81.182953 and the junction at 42.999312,-81.239938, both ways → no step, bump or seam where two junctions' surfaces meet; paint and crosswalks lie on the road
 - [ ] The motorway junction at 42.942601,-81.133112 at full speed → no hump or tilt you feel through the wheel
+
+## Likes on gadgets ([#3291](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3291))
+- [ ] #3291: the thumbs-up sign over another player in VR, through binoculars and in the Realistic style.
+
+With two players on one server, one leaves a zipline and a trampoline, the other uses them:
+- [ ] Ride, bounce, then give a thumbs-up from the emote wheel ("Show" page) facing the gadget, with mouse/keyboard and with a pad -> the toast reads well, the name over the gadget is readable against snow and at night, and the thumbs-up looks like one from the front and the side
+- [ ] In VR: open the wheel (hold R stick up), pick "Thumbs up" turned to the gadget -> it counts, the hand looks right seen from the eye, the label is comfortable to read
+- [ ] Sit under a friend's camo net and by their campfire for a few seconds -> one like each, once a day
+
+## Sky balloon ([#3293](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3293))
+
+- [ ] Tie one to yourself and to a friend in the real world, in town and in the mountains: is the ride up smooth, the balloon and the sounds (filling, yank, pop) good?
+- [ ] On a pad: RB ties it, A cuts the line, A again opens the parachute. In VR: trigger and jump, and is the view on the way up comfortable?
+- [ ] With a friend over the internet: their body and balloon look right from the ground at several hundred metres

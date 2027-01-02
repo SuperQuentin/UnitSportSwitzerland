@@ -26,13 +26,11 @@ public sealed class PlayerWalk(FootPlayer body)
     /// <summary>The jump and crouch keys as the last step saw them, whichever way of moving read them: a press is one step's.</summary>
     internal bool JumpHeld, CrouchHeld;
 
-    /// <summary>Ground speed is scaled down on steep ground — this is alpine terrain.</summary>
-    private const float MaxClimbSlowdown = 0.45f;
-
     // --- steep ground (#883) ---
+    // the numbers are WalkRules' (#3292: the terrain scanner reads the same ones)
     /// <summary>Ground steeper than this, averaged over ±<see cref="SteepReachM"/>, cannot be stood on: it carries you down.</summary>
-    internal const float StandMaxDeg = 52f;
-    private const float SteepReachM = 2f;
+    internal const float StandMaxDeg = WalkRules.StandMaxDeg;
+    private const float SteepReachM = WalkRules.SteepReachM;
     /// <summary>The fastest steep ground carries you down: a scramble down scree, slow enough for floor snapping to keep you on bumpy ground (at 9 m/s every crest launched you).</summary>
     private const float SteepSlideMax = 4.5f;
     private static readonly float SteepNormalY = Mathf.Cos(Mathf.DegToRad(StandMaxDeg));
@@ -73,6 +71,7 @@ public sealed class PlayerWalk(FootPlayer body)
     private const float DeployClearance = 12f;
 
     private float _slideTime;
+    private bool _jumpSpent;
     private float _slideCooldown;
 
     /// <summary>
@@ -128,7 +127,11 @@ public sealed class PlayerWalk(FootPlayer body)
         // a sword in hand: the pad's B is the dodge (#1371), so the pad's crouch and slide wait until it is put away
         if (keys && _body.Sword.Drawn && PlayerInput.LastDevice == InputDevice.Gamepad) crouchHeld = false;
         // a prop (#1268): walks at its cap, never runs, jumps or slides (the Sprint key is its burst, PropWalk's answer)
-        float? propWalk = FootPlayer.PropWalk?.Invoke(_body);
+        // under a box (#3294): Jump takes it off, and that press does nothing else
+        bool jumpKey = keys ? PlayerInput.Held(PlayerInput.Jump) : acts.Jump;
+        if (_body.Boxed && jumpKey && !JumpHeld) { _body.LeaveBox(); _jumpSpent = true; }
+        _jumpSpent &= jumpKey;
+        float? propWalk = FootPlayer.PropWalk?.Invoke(_body) ?? (_body.InBox ? Items.CardboardBoxRules.WalkSpeed : null);
         if (propWalk != null) running = _sprintLatch = crouchHeld = false;
 
         // Wall jumps and slide entries need the *edge*, not the state: the ground jump below
@@ -139,11 +142,11 @@ public sealed class PlayerWalk(FootPlayer body)
         // ends at ~2 m/s, the walk accelerates you back over the entry threshold in about a
         // second, and a held key starts the next one — so holding Ctrl became a permanent
         // 7 m/s crouch-run. A slide is one move; you re-press to take another.
-        bool spaceDown = (keys ? PlayerInput.Held(PlayerInput.Jump) : acts.Jump) && propWalk == null;
+        bool spaceDown = jumpKey && propWalk == null && !_jumpSpent;
         // the pad's A is the phone's while it is out (#1825): no jump (the keyboard's Space still jumps)
         if (keys && _body.PhoneState is FootPlayer.PhoneFoldedState or FootPlayer.PhoneOpenState && PlayerInput.LastDevice == InputDevice.Gamepad) spaceDown = false;
         bool jumpPressed = spaceDown && !JumpHeld;
-        JumpHeld = spaceDown;
+        JumpHeld = _body.InBox ? jumpKey : spaceDown;
         // downed (#475): a crawl, nothing more
         if (_body.Downed) running = crouchHeld = spaceDown = jumpPressed = _sprintLatch = false;
         // the concert pogo's beat (#1150): the press is the QTE's, the dance does the jumping
@@ -323,7 +326,7 @@ public sealed class PlayerWalk(FootPlayer body)
                 var floorNormal = _body.GetFloorNormal();
                 float climb = -direction.Dot(new Vector3(floorNormal.X, 0, floorNormal.Z));
                 if (climb > 0)
-                    speed *= Mathf.Lerp(1f, MaxClimbSlowdown, Mathf.Clamp(climb * 1.6f, 0f, 1f));
+                    speed *= WalkRules.ClimbPace(climb);
             }
 
             var flat = new Vector3(velocity.X, 0, velocity.Z);
@@ -636,16 +639,18 @@ public sealed class PlayerWalk(FootPlayer body)
 
     /// <summary>
     /// Tests whether a standing capsule fits where the crouched one is. The radius is shaved
-    /// slightly so resting against a wall mid-slide does not read as "blocked".
+    /// slightly so resting against a wall mid-slide does not read as "blocked", and the capsule
+    /// is lifted off the floor: a body rests a hair inside it, which read as "no room" and left
+    /// a player stuck under a box on flat ground (#3294).
     /// </summary>
-    private bool HasHeadroom()
+    internal bool HasHeadroom()
     {
         if (_body.BodyHeight >= FootPlayer.StandHeight - 0.01f) return true;
 
         var query = new PhysicsShapeQueryParameters3D
         {
             Shape = _body.StandProbe,
-            Transform = new Transform3D(Basis.Identity, _body.GlobalPosition + Vector3.Up * (FootPlayer.StandHeight * 0.5f)),
+            Transform = new Transform3D(Basis.Identity, _body.GlobalPosition + Vector3.Up * (FootPlayer.StandHeight * 0.5f + 0.06f)),
             CollisionMask = _body.CollisionMask,
             Exclude = new Godot.Collections.Array<Rid> { _body.GetRid() },
         };

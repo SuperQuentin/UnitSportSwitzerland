@@ -46,7 +46,7 @@ public static class ItemDefs
     {
         new(ItemId.Binoculars, "Binoculars", "Hold {aim_item} to look through them. 8x.",
             ItemUse.Optic, 1, new Color(0.30f, 0.38f, 0.26f), "BN", 0, ItemCategory.Gear, 60f),
-        new(ItemId.SmartBinoculars, "Smart binoculars", "Hold them at a building's door, or inside: they read out what its containers can hold and the chance of finding each item.",
+        new(ItemId.SmartBinoculars, "Smart binoculars", "Hold them at a building's door, or inside: they read out what its containers can hold and the chance of finding each item. Use them outdoors to scan the ground ahead: easy, steep, too steep, deep water, hidden crevasses.",
             ItemUse.Readout, 1, new Color(0.20f, 0.42f, 0.50f), "SB", 0, ItemCategory.Gear, 250f),
         new(ItemId.Camera, "Camera", "A Polaroid. Hold {aim_item} to frame, {use_item} to take a photo: it prints, develops, and goes in your pack.",
             ItemUse.Photo, 1, new Color(0.18f, 0.18f, 0.20f), "CM", 0, ItemCategory.Gear, 160f),
@@ -170,6 +170,8 @@ public static class ItemDefs
             ItemUse.Gust, 5, new Color(0.70f, 0.88f, 1.0f), "BG", 0, ItemCategory.Gear, 40f),
 
         // gadgets (#275): set down with Use, taken back with Aim + Use
+        new(ItemId.SkyBalloon, "Sky balloon", "{use_item} ties it to the player in front of you, or to yourself with nobody there: up to a kilometre high, then it pops. {jump} cuts the line on the way up and opens the parachute on the way down.",
+            ItemUse.Balloon, 3, new Color(0.90f, 0.36f, 0.14f), "BL", 0, ItemCategory.Gear, 40f),
         Gadget(ItemId.Zipline, "Zipline", "{use_item} at the top sets its start, {use_item} again at the bottom (downhill, 8 to 150 m) strings the cable. {interact_mount} at the top post rides it; {jump} lets go.", "#8a8e94", "ZL", 30),
         Gadget(ItemId.RopeLadder, "Rope ladder", "{use_item} on the top of a wall or a ledge hangs it down, up to 8 m. {interact_mount} at its foot climbs it: forward up, back down, {jump} lets go.", "#c8b078", "LD", 15),
         Gadget(ItemId.Trampoline, "Tyre trampoline", "{use_item} sets it on the ground. Land on it, or walk onto it: about 12 m up.", "#26282c", "TR", 70),
@@ -369,6 +371,9 @@ public static class ItemDefs
             ItemUse.Breath, 4, new Color("#c8d8c0"), "BT", 0, ItemCategory.Gear, 4f),
         new(ItemId.Gamelle, "Gamelle", "The army's three-part mess tin in olive aluminium: pot, dish and lid on a wire bail.",
             ItemUse.Material, 2, new Color("#707a58"), "GA", 0, ItemCategory.Gear, 14f),
+        // the cardboard box (#3294)
+        new(ItemId.CardboardBox, "Cardboard box", "{use_item} gets under it, {use_item} again or {jump} comes out. Slow, hands full of nothing, and only your shoes show. Stand still and nobody looks twice.",
+            ItemUse.Box, 1, new Color("#ad824f"), "CB", 0, ItemCategory.Gear, 6f),
         // the travel network (#1226): the travelcards; the server keeps who holds one (TravelBook), the card is its picture
         new(ItemId.GaCard, "GA travelcard", "The Generalabonnement: trains, buses and ships free, cable cars half price, and travel from anywhere: the map, the Journal, the phone.",
             ItemUse.Material, 1, new Color("#c8102e"), "GA", 0, ItemCategory.Gear, 0f),
@@ -569,6 +574,8 @@ public static class ItemDefs
         ItemId.CarKey => Airports.Rental.CarKeyMesh.InHand,
         ItemId.StaffKey => StaffItemMesh.KeyInHand,
         ItemId.StaffCard => StaffItemMesh.CardInHand,
+        ItemId.SkyBalloon => Airports.Rental.CarKeyMesh.InHand,   // a packet pinched like it (#3293)
+        ItemId.CardboardBox => CardboardBoxMesh.InHand,
         _ => null,
     };
 
@@ -908,6 +915,9 @@ public static class ItemDefs
             case ItemId.BirthdayRocket:
                 Occasions.Birthdays.BirthdayMeshes.AppendRocket(s);
                 break;
+            case ItemId.SkyBalloon:
+                BalloonRig.AppendHeld(s);
+                break;
             case ItemId.FireworkBox:
                 s.Box(new Vector3(0, 0, 0), new Vector3(0.22f, 0.12f, 0.14f), new Color(0.75f, 0.17f, 0.15f));
                 s.Box(new Vector3(0, 0.061f, 0), new Vector3(0.23f, 0.012f, 0.15f), new Color(0.95f, 0.9f, 0.8f));
@@ -923,6 +933,9 @@ public static class ItemDefs
                 break;
             case ItemId.BreathTestSingle:
                 Adventure.Alcohol.AlcoholMeshes.AppendTube(s, Adventure.Alcohol.TubeColour.Clear);
+                break;
+            case ItemId.CardboardBox:
+                CardboardBoxMesh.AppendHeld(s);
                 break;
             case ItemId.Gamelle:
                 BarracksMeshes.AppendGamelle(s);

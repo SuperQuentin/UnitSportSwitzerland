@@ -39,6 +39,8 @@ public partial class AdventureLog : Screen
     static AdventureLog()
     {
         RegisterTab(QuestsTab, "Quests", 10, () => new QuestsPage(), () => Adventuring);
+        // likes on gadgets (#3291): online only, offline alone there is nobody to like
+        RegisterTab("strand", "Likes", 45, () => new StrandPage(), () => Adventuring && Adventure.AdventureService.Instance!.Networked);
         RegisterTab(BirdsTab, "Birds", 50, () => Birds.BirdLife.Instance?.Journal is { } j ? j.BuildBirdsPage()
             : Empty("No birds in this world."));
         RegisterTab(FishTab, "Fish", 60, Birds.BirdJournal.BuildFishPage);

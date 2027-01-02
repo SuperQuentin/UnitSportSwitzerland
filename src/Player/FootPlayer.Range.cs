@@ -28,7 +28,7 @@ public partial class FootPlayer
     public string TagNote { get; set; } = "";
 
     /// <summary>The eye's height over the feet now.</summary>
-    private float EyeLevel => AtRange ? _rangeProne ? ProneEye : RangeStandEye : EyeHeight;
+    private float EyeLevel => AtRange ? _rangeProne ? ProneEye : RangeStandEye : InBox ? Items.CardboardBoxRules.EyeHeight : EyeHeight;
 
     /// <summary>Puts the body at a lane: its eye over <paramref name="feet"/>, facing <paramref name="yaw"/>, still until it leaves.</summary>
     public void TakeRangePose(Vector3 feet, float yaw, bool prone)
