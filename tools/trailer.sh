@@ -9,7 +9,8 @@
 # FILM=london (London, Ontario on its cube leaves, docs/trailer/london.md, LondonScript.cs, #2294: under
 # --frame earth on LEAVES, the region folder, with CHUNKS an empty folder beside a cube_global junction;
 # defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
-# and E:/UnitSportSwitzerland/ontario/terrain_chunks).
+# and E:/UnitSportSwitzerland/ontario/terrain_chunks) and
+# FILM=sevengates ("Sept Portes", vertical, in French, docs/trailer/sept-portes.md, SevenGatesScript.cs, #3121).
 #
 #   tools/trailer.sh preview [shots]   play in a window, each shot with its part of the song
 #   tools/trailer.sh stills  [shots]   first, middle and last frame of each shot as PNGs (at --fixed-fps 30, as render)
@@ -60,8 +61,10 @@ cd "$(dirname "$0")/.."
 mode=${1:-preview}
 shots=${2:-all}
 GODOT=${GODOT:-godot}
-SIZE=${SIZE:-1920x1080}
 FILM=${FILM:-story}
+# "Sept Portes" (#3121) is a vertical film, for phones
+[ "$FILM" = sevengates ] && SIZE=${SIZE:-1080x1920}
+SIZE=${SIZE:-1920x1080}
 main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 TRAILERS=${TRAILERS:-$main/test_output/trailer}
 films=$TRAILERS/$FILM
@@ -72,6 +75,7 @@ case $FILM in
   fondue) title="Hep Cats" ;;
   tourist) title="Mighty Like Us" ;;
   invasion) title="Space 1990" ;;
+  sevengates) title="Sept Portes" ;;
   *) title="Voxel Revolution" ;;
 esac
 song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
@@ -88,6 +92,8 @@ if [ "$FILM" = london ]; then
   # a long stage timeout: the first shot builds the region's traffic and trees before its ground is idle
   film=(--frame earth --leaves "$LEAVES" --sun real --weather clear --trailer-stage-timeout 600)
 fi
+# a cold start on a slow terrain drive takes minutes for the first shot (#3121)
+[ "$FILM" = sevengates ] && film=(--trailer-stage-timeout 600)
 if [ -z "${CHUNKS:-}" ]; then
   if [ -f terrain_chunks/manifest.json ]; then CHUNKS=terrain_chunks
   elif [ -n "$(located terrain_location.json)" ]; then CHUNKS=$(located terrain_location.json)
@@ -104,6 +110,8 @@ esac
 
 # the song only for what plays or cuts it
 if [ "$mode" != stills ] && [ "$mode" != lines ] && [ ! -f "$song" ]; then
+  # Sept Portes' song is not for download: it is cut by hand (docs/trailer/sept-portes.md)
+  [ "$FILM" = sevengates ] && { echo "no $song: put the film's music there" >&2; exit 1; }
   curl -fsSL -o "$song" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${title// /%20}.mp3"
 fi
 
@@ -236,6 +244,8 @@ subtitle_tracks() {
     echo "no subtitles for this cut" >&2
     return 0
   fi
+  # this film is written in French: its own lines are the French track
+  [ "$FILM" = sevengates ] && [ -f "$out/$FILM.en.srt" ] && mv "$out/$FILM.en.srt" "$out/$FILM.fr.srt"
   for lang in en fr de it rm; do
     [ -f "$out/$FILM.$lang.srt" ] || continue
     case $lang in
@@ -312,7 +322,7 @@ case $mode in
     cut_film "$films/v$version"
     ;;
   *)
-    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
+    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|london|sevengates] tools/trailer.sh preview|stills|render [shots] | cut | lines" >&2
     exit 2
     ;;
 esac

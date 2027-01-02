@@ -382,6 +382,12 @@ public sealed record Shot : ICameraMove
     /// <summary>UFO props (<see cref="Trailer.Craft"/>): a saucer landed, crashed or hovering, the mothership; their beams lift what is under them.</summary>
     public IReadOnlyList<Craft> Craft { get; init; } = Array.Empty<Craft>();
 
+    /// <summary>The camera's near plane, m (a close-up of a hand or a phone); null: the game's own.</summary>
+    public float? Near { get; init; }
+
+    /// <summary>Things made for this film and posed by the shot's time alone (#3121): <see cref="IFilmPiece"/>.</summary>
+    public IReadOnlyList<FilmPiece> Pieces { get; init; } = Array.Empty<FilmPiece>();
+
     /// <summary>Seconds of fade from black at the start and to black at the end.</summary>
     public double FadeIn { get; init; }
     public double FadeOut { get; init; }

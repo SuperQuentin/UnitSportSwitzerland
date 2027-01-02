@@ -187,7 +187,8 @@ public partial class Captions : CanvasLayer
     {
         foreach (var (_, view) in _bubbles) view.QueueFree();
         _bubbles.Clear();
-        float h = GetViewport().GetVisibleRect().Size.Y;
+        var size = GetViewport().GetVisibleRect().Size;
+        float h = Mathf.Min(size.Y, size.X * 1.25f);
         var ordered = new List<Bubble>(bubbles);
         ordered.Sort(static (a, b) => a.T.CompareTo(b.T));
         for (int i = 0; i < ordered.Count; i++)
@@ -246,12 +247,19 @@ public partial class Captions : CanvasLayer
     public void Show(Shot shot, double t, Texture2D? photo)
     {
         float h = GetViewport().GetVisibleRect().Size.Y, w = GetViewport().GetVisibleRect().Size.X;
-        _text.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.062f);
-        _sub.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.026f);
-        _title.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.105f);
-        _titleSub.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.03f);
+        // a vertical film (#3121): lettering from the width, wrapped, over the strip a phone app's own buttons cover
+        bool tall = h > w;
+        float em = tall ? w * 1.15f : h;
+        _text.LabelSettings.FontSize = Mathf.RoundToInt(em * 0.062f);
+        _sub.LabelSettings.FontSize = Mathf.RoundToInt(em * 0.026f);
+        _title.LabelSettings.FontSize = Mathf.RoundToInt(em * 0.105f);
+        _titleSub.LabelSettings.FontSize = Mathf.RoundToInt(em * 0.03f);
         _low.OffsetTop = 0;
-        _low.OffsetBottom = -h * 0.09f;
+        _low.OffsetBottom = -h * (tall ? 0.22f : 0.09f);
+        foreach (var box in new[] { _low, _middle })
+            (box.OffsetLeft, box.OffsetRight) = tall ? (w * 0.07f, -w * 0.07f) : (0f, 0f);
+        foreach (var label in new[] { _text, _sub, _title, _titleSub })
+            label.AutowrapMode = tall ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
         _low.Alignment = BoxContainer.AlignmentMode.End;
 
         Caption? low = null, mid = null;
@@ -284,6 +292,7 @@ public partial class Captions : CanvasLayer
         _super.Visible = _superBar.Visible = card != null;
         if (card == null) return;
         float alpha = Mathf.Clamp((float)Mathf.Min((t - card.T) / 0.25, (card.T + card.Seconds - t) / 0.25), 0f, 1f);
+        if (h > w) h = w * 1.15f + (h - w * 1.15f) * 0.25f;
         _super.LabelSettings.FontSize = Mathf.RoundToInt(h * 0.03f);
         _super.Text = card.Text;
         _super.Position = new Vector2(w * 0.045f + h * 0.016f, h * 0.06f);

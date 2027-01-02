@@ -42,6 +42,7 @@ global uniform mat4 phone_scr;
 global uniform vec4 phone_eye_head;
 global uniform vec4 phone_world_hide;
 // 0 freezes the blink and the glances (stills: the model viewer, the face probe)
+uniform float face_fine = 1.0;   // #3121: pixels drawn per grid pixel; above 1 the same shapes and line weights with fine edges (film close-ups)
 uniform float face_idle = 1.0;
 
 varying flat vec2 v_face;
@@ -581,8 +582,8 @@ vec4 face_px(vec2 uv, vec2 code, vec3 iris_col, float t) {
     if (uv.y >= 1.0 && mkind != 15 && mkind != 16) {
         return vec4(0.0);
     }
-    vec2 cell = floor(vec2(clamp(uv.x, 0.0, 0.9999), clamp(uv.y, 0.0, 1.19)) * res);
-    vec2 p = (cell + 0.5) / res * 16.0;
+    vec2 cell = floor(vec2(clamp(uv.x, 0.0, 0.9999), clamp(uv.y, 0.0, 1.19)) * res * face_fine);
+    vec2 p = (cell + 0.5) / (res * face_fine) * 16.0;
     float px = 16.0 / res;
     float half_px = px * 0.5 + 0.001;
     int fx = int(round(face_extra.y));
