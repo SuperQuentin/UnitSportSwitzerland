@@ -34,7 +34,7 @@ public sealed class FixtureCourse
     public List<(RoadClass Class, List<(double X, double Y, double Z)> Points)> Roads { get; } = new();
     public List<(double X, double Y, double Z, float Height)> Trees { get; } = new();
 
-    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town", "vineyard", "forest", "lifts", "summit" };
+    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town", "vineyard", "forest", "lifts", "scan", "summit" };
 
     /// <summary>The ground as a function, instead of following the roads; null: <see cref="Ground"/>'s roads.</summary>
     public Func<double, double, double>? Terrain { get; init; }
@@ -92,6 +92,9 @@ public sealed class FixtureCourse
 
     /// <summary>A road's own width (m), by its index in <see cref="Roads"/>; the others are their class's default.</summary>
     public Dictionary<int, float> RoadWidths { get; } = new();
+
+    /// <summary>The roads that are bridge decks (#3292), by their index in <see cref="Roads"/>.</summary>
+    public HashSet<int> Bridges { get; } = new();
 
     /// <summary>
     /// A venue standing in a block (#1396): its kind, a point inside the block, metres from the start. The source makes
@@ -209,6 +212,7 @@ public sealed class FixtureCourse
         "town" => Town(),
         "vineyard" => Vineyard(),
         "forest" => Forest(),
+        "scan" => Scan.Create(),
         "lifts" => FixtureLifts.Create(),
         "summit" => Summit(),
         _ => null,

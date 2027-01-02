@@ -2893,6 +2893,15 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
 
+## Terrain scan with the smart binoculars ([#3292](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3292))
+
+- [ ] On foot in the mountains, smart binoculars in hand, Use (mouse, then a real pad) → a ring runs out and marks appear; can each shape be told apart while walking, also without the colours?
+- [ ] Walk to a red mark and a yellow one: does the ground behave as the mark said (slides you, slows you)?
+- [ ] The sound: pleasant after ten pulses, not too loud next to a friend who scans?
+- [ ] In a VR headset: scan, look around → the marks are comfortable, the ring is in both eyes, no frame drop on the Quest
+- [ ] On a phone (mobile renderer): the ring shows and the frame rate holds
+- [ ] On a real glacier with crevasses on: the violet strips are where the bridge then breaks
+
 ## Passport control, information desk, prayer room ([#3296](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3296), PR [#3297](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3297))
 
 - [ ] At Zurich or Geneva with a ticket for a flight beyond the border, walk past a passport booth, then through an e-gate → the officer looks up and stamps, the gate beeps, both light green; does the stamp sound like one?

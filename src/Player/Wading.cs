@@ -12,10 +12,12 @@ namespace UnitSport.Player;
 /// <item>The spray thrown up: from the shins to the knees it splashes most, at the waist the legs
 /// push a bow of water instead (less spray), and only while moving.</item>
 /// </list>
-/// Deeper than <c>SwimEnter</c> (1.35 m) the body swims (<see cref="PlayerSwim"/>).
+/// Deeper than <see cref="SwimEnter"/> (1.35 m) the body swims (<see cref="PlayerSwim"/>).
 /// </summary>
 public static class Wading
 {
+    /// <summary>Feet this deep under the surface (m): off them, swimming (the chest is under).</summary>
+    public const float SwimEnter = 1.35f;
     /// <summary>Feet this far under the surface (m): the water is felt.</summary>
     public const float Feel = 0.2f;
     /// <summary>Knee deep (m), for checks and pictures.</summary>

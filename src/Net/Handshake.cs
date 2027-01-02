@@ -195,13 +195,14 @@ public partial class Handshake : Node
     /// 139 (#3383): World/Ropeways.Runs tells who joins every recent run of a lift, the oldest first, not only the last: who rides it follows from them.
     /// 140 (#3126): World/ConcertService.Tracks (the tracking jobs of CDs, for everyone at a desk).
     /// 141 (#3291): likes on gadgets: World/Placed AskUse, AskThumb, LikesAt, LikeTold, and likes in its Snapshot.
-    public const int Protocol = 141;
+    /// 142 (#3292): ItemEventKind.ScanPulse (the smart binoculars' terrain scan), which an older build would not draw.
+    public const int Protocol = 142;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "141:584066190081208f";
+    public const string RpcFingerprint = "142:584066190081208f";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
