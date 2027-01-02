@@ -12,6 +12,9 @@
     <!-- releases are built on Linux (#1170): without this, dotnet refuses a Windows TFM there (NETSDK1100) -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <DefineConstants>$(DefineConstants);TRAINER_BLE</DefineConstants>
+    <!-- System.Reactive's Windows build asks for Microsoft.WindowsDesktop.App (WPF, WinForms: 89 MB in a self-contained
+         export, #3299). Nothing here uses it; the WinRT projection Bluetooth needs is Microsoft.Windows.SDK.NET -->
+    <DisableTransitiveFrameworkReferences>true</DisableTransitiveFrameworkReferences>
   </PropertyGroup>
 
   <ItemGroup>

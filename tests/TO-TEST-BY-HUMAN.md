@@ -2901,6 +2901,17 @@ At Zurich, a flight at stand A04 or E51, whose gate has no bridge (all of Geneva
 - [ ] In the plough press N (pad: X) while driving → the blade goes down and up; it is seen from the seat
 - [ ] In VR: grip the stick right of the tender's seat and pull it back → it sprays where you look; poke the plough's dash button → the blade moves; both are within reach
 
+## Realistic textures as a one-time download ([#3299](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3299), PR [#3303](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3303))
+
+With an exported build, after the first release that has the `realistic-pack` release:
+- [ ] Pick Realistic- in Settings with mouse, keys and a pad: the question says the size, the progress moves, Cancel and Esc / B keep the old style, and after the download the ground, streets and houses have their textures
+- [ ] Offline: the failure message offers to try again, and the game stays playable
+- [ ] Start with a realistic style saved and no pack, on a version whose "What's new" notes show: both dialogs come, one after the other
+- [ ] In VR: the question and the progress are readable on the panel and answered with the pointer and the pad
+- [ ] On a Mac (Intel and Apple Silicon): after the download Realistic has its textures (the pack is S3TC)
+- [ ] On Linux: the download from GitHub works and mounts
+- [ ] Windows, with a home trainer: Bluetooth still finds and drives it (the export no longer ships `Microsoft.WindowsDesktop.App`)
+
 ## Terrain scan with the smart binoculars ([#3292](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3292))
 
 - [ ] On foot in the mountains, smart binoculars in hand, Use (mouse, then a real pad) → a ring runs out and marks appear; can each shape be told apart while walking, also without the colours?

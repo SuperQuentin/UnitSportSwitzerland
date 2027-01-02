@@ -26,6 +26,22 @@ public class UpdateInfoTests
           {"name":"UnitSportSwitzerland-v0.9.0-macos.tar.gz","browser_download_url":"https://e/m.tgz","size":789}]}]
         """;
 
+    // the realistic pack's release (#3299): no version tag, and a prerelease; neither may ever count as a game release
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public void The_pack_release_is_passed_by(string prerelease)
+    {
+        string json = Json.Replace("[{\"tag_name\":\"v0.9.0-draft\"", "[{\"tag_name\":\"realistic-pack\",\"prerelease\":" + prerelease
+            + ",\"body\":\"x\",\"assets\":[{\"name\":\"realistic-materials-s3tc-1.zip\",\"browser_download_url\":\"https://e/p\"}]},{\"tag_name\":\"v0.9.0-draft\"");
+        var releases = UpdateInfo.ParseList(json);
+        Assert.Contains(releases, r => r.Tag == "realistic-pack");
+        Assert.Equal("v0.9.0", UpdateInfo.Latest(releases)!.Tag);
+        Assert.Equal(["v0.9.0"], UpdateInfo.NotesBetween(releases, null, "0.9.0").Select(r => r.Tag));
+        Assert.Equal("https://e/l.tgz", UpdateInfo.ServerUpdate(releases, null, "Linux")?.Archive.Url);
+        Assert.Null(UpdateInfo.DeltaChain(releases, "0.9.0", "Windows"));
+    }
+
     [Theory]
     [InlineData("Windows", "https://e/w.zip")]
     [InlineData("Linux", "https://e/l.tgz")]

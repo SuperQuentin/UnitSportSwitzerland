@@ -73,12 +73,25 @@ public partial class SettingsScreen : Screen
             CinemaRow(rows, "Cinema video", s.CinemaVideo, q => GameSettings.Current.CinemaVideo = q);
             // Realistic+ needs Forward+ through a relaunch, which a phone cannot do (#63)
             var styles = Styles.StyleKit.MenuStyles.Where(v => Platform.CanSpawnProcesses || !Styles.StyleKit.NeedsForwardPlus(v)).ToArray();
-            UiKit.OptionRow(rows, "Visual style", styles.Select(Styles.StyleKit.Label).ToArray(),
-                Math.Max(0, Array.IndexOf(styles, s.VisualStyle)),
+            OptionButton? row = null;
+            void Pick(int i)
+            {
+                Styles.StyleKit.ChooseSetting(styles[i]);
+                if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active) AskForwardPlus(this, Shell);
+            }
+            // the style shown, not the saved one: a realistic one waiting for its textures shows Cartoon (#3299)
+            row = UiKit.OptionRow(rows, "Visual style", styles.Select(Styles.StyleKit.Label).ToArray(),
+                Math.Max(0, Array.IndexOf(styles, Styles.StyleKit.Style)),
                 i =>
                 {
-                    Styles.StyleKit.ChooseSetting(styles[i]);
-                    if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active) AskForwardPlus(this, Shell);
+                    int was = Math.Max(0, Array.IndexOf(styles, Styles.StyleKit.Style));
+                    if (RealisticPackPrompt.Ensure(styles[i], () =>
+                        {
+                            if (IsInstanceValid(this)) Pick(i); else Styles.StyleKit.ChooseSetting(styles[i]);
+                            GameSettings.Current.Commit();
+                            if (IsInstanceValid(row)) row!.Selected = i;
+                        })) Pick(i);
+                    else row!.Selected = was;   // the previous style stays until the textures are in
                 }, "How the world looks, never what it does. Realistic+ needs a strong graphics card");
             RealisticRow(rows);
             if (!Platform.IsStandaloneVr) // the headset paces the frames

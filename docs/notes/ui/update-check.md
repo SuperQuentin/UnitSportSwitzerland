@@ -7,3 +7,5 @@
 - Flags (whitelisted in `GameShell.UseTitle`): `--fakeversion 0.0.1` pretends to be an old build; `--updatefeed URL` reads another release list (a local `python -m http.server`); `--updateaccept` answers yes to the remaining modals (failure, "Download complete"). `--uishot test_output/update.png 8` captures the title with the entry.
 - Input: a title `MenuButton` and `Modal` buttons, so keyboard, pad and VR pointer work like every menu; no new action.
 - Tier 0: `UpdateInfoTests`, `DeltaUpdateTests`.
+- The `realistic-pack` release (`styles/realistic-pack`) is in the list too: a prerelease whose tag is no version, so every reader passes it by (`UpdateInfoTests`).
+- The download queue and its progress modal are `Ui/FileDownload`, shared with that pack.

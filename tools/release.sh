@@ -2,7 +2,8 @@
 # Local release: next semver from commits since the last tag, Windows + Linux + macOS exports + an Android APK,
 # GitHub release, then the delta files from the previous release (tools/deltas.sh).
 # Usage: tools/release.sh [--dry-run] [--no-upload] [--ci]   (Git Bash or WSL, on a main in sync with origin/main; GODOT=godot on WSL)
-# --dry-run: print the version and changelog only. --no-upload: build every export but publish nothing (no deltas either).
+# --dry-run: print the version and changelog only. --no-upload: build every export and the realistic texture pack but
+# publish nothing (no deltas either).
 # --ci: run from .github/workflows/release.yml, which already checked out the tip of main detached.
 # The build runs in a temporary worktree of the released commit, so your working files are never touched.
 # Needs: gh (logged in), dotnet, Godot mono + export templates (windows, linux, macos), export_presets.cfg in the repo root
@@ -134,11 +135,11 @@ cp "$REPO/export_presets.cfg" .
 sed -i 's|^include_filter=""$|include_filter="assets/music/*, assets/bodies/*"|; s|^include_filter="assets/music/\*"$|include_filter="assets/music/*, assets/bodies/*"|' export_presets.cfg
 # the shipped bases moved (#1849): assets/globe is assets/bodies/earth, beside every other body's in assets/bodies
 sed -i 's|assets/globe/\*|assets/bodies/*|g; s|assets/bodies/earth/\*|assets/bodies/*|g' export_presets.cfg
-# the realistic styles' material sets (436 MB of imported textures) stay out for as long as nothing loads them (#2880)
-if ! git grep -q 'assets/realistic/materials' -- src shaders '*.tscn' '*.tres' ':!*.md'; then
-  echo "Leaving assets/realistic/materials out of the exports: nothing in src/ or shaders/ refers to it"
-  sed -i 's|^exclude_filter="|&assets/realistic/materials/*, |' export_presets.cfg
-fi
+# the realistic styles' material sets (436 MB of imported textures) are never in a desktop export: they are a pack of
+# their own, downloaded once (#3299, docs/notes/styles/realistic-pack.md). Phones keep carrying them.
+awk '/^name=/ { desktop = /^name="(Windows Desktop|Linux|macOS)"\r?$/ }
+  desktop && /^exclude_filter="/ { sub(/^exclude_filter="/, "&assets/realistic/materials/*, ") } { print }' \
+  export_presets.cfg > export_presets.tmp && mv export_presets.tmp export_presets.cfg
 # Android installs an update only over a lower version code, so it follows the semver
 sed -i -E "s|^version/code=.*|version/code=$((MA*10000+MI*100+PA))|; s|^version/name=.*|version/name=\"$V\"|" export_presets.cfg
 # a preset made before #1029 still says no Gradle; only the Android preset has this key
@@ -227,19 +228,52 @@ dotnet build UnitSportSwitzerland.csproj -c Release
 rm -rf build; mkdir -p build/windows build/linux build/macos
 ASSETS=()
 
+# The pack is named by what goes into it (the sources' git hashes, LFS pointers and .import settings), so unchanged
+# materials keep their name: nobody downloads them again and they are not uploaded again. A published pack is never
+# rebuilt: this release expects the published file's own size and SHA-256. Bump "s3tc 1" if realistic_pack.gd changes
+# what it writes.
+PACK_TAG=realistic-pack
+PACK_NAME=realistic-materials-s3tc-$( { echo "s3tc 1"; git ls-files -s -- assets/realistic/materials; } | sha256sum | cut -c1-16).zip
+PACK="$REPO/$OUT/$PACK_NAME" PACK_NEW=0
+if [ $ANDROID_ONLY = 0 ]; then
+  published=$(gh release view $PACK_TAG --json assets --jq ".assets[] | select(.name == \"$PACK_NAME\") | \"\(.size) \(.digest)\"" 2>/dev/null || true)
+  if [[ $published == *sha256:* ]]; then
+    PACK_SIZE=${published%% *} PACK_SHA=${published##*sha256:}
+  else
+    if [ -n "$published" ]; then gh release download $PACK_TAG -p "$PACK_NAME" -D "$REPO/$OUT" --clobber
+    else
+      PACK_NEW=1; rm -f "$PACK"
+      "$GODOT" --headless --path . -s tools/realistic_pack.gd -- "$(cygpath -m "$PACK" 2>/dev/null || echo "$PACK")"
+      [ -s "$PACK" ] || { echo "The realistic pack was not built"; exit 1; }
+    fi
+    PACK_SIZE=$(($(wc -c < "$PACK"))) PACK_SHA=$(sha256sum "$PACK" | cut -d' ' -f1)
+  fi
+  echo "Realistic pack: $PACK_NAME, $((PACK_SIZE / 1000000)) MB"
+  sed -i "s|^config/version=.*|&\\nconfig/realistic_pack=\"$PACK_NAME\|$PACK_SIZE\|$PACK_SHA\"|" project.godot
+fi
+
+# the size gate of the desktop downloads, as the APK's (#3299): over it they still ship, with the log, the notes and
+# CI saying by how much. DESKTOP_BUDGET_MB overrides all three.
+SIZE_OVER=()
+budget() { # archive, platform, its budget in MB
+  local mb=$(($(wc -c < "$1") / 1000000)) max=${DESKTOP_BUDGET_MB:-$3}
+  echo "$2 archive: $mb MB (budget $max MB)"
+  [ "$mb" -le "$max" ] || { SIZE_OVER+=("the $2 download is $mb MB, $((mb - max)) MB over its $max MB budget"); echo "WARNING: ${SIZE_OVER[-1]}"; }
+}
+
 if [ $ANDROID_ONLY = 0 ] && export_preset "Windows Desktop" build/windows/UnitSportSwitzerland.exe; then
   fetch_tools windows build/windows/bin
   ZIP="$REPO/$OUT/UnitSportSwitzerland-v$V-windows.zip"; rm -f "$ZIP"
   if command -v zip >/dev/null; then (cd build/windows && zip -qr "$ZIP" .)
   else powershell -NoProfile -Command "Compress-Archive -Path 'build/windows/*' -DestinationPath '$(cygpath -w "$ZIP" 2>/dev/null || echo "$ZIP")'"; fi
-  ASSETS+=("$ZIP")
+  ASSETS+=("$ZIP"); budget "$ZIP" Windows 330
 fi
 
 if [ $ANDROID_ONLY = 0 ] && export_preset "Linux" build/linux/UnitSportSwitzerland.x86_64; then
   fetch_tools linux build/linux/bin
   TGZ="$REPO/$OUT/UnitSportSwitzerland-v$V-linux-x86_64.tar.gz"
   tarball "$TGZ" build/linux UnitSportSwitzerland.x86_64 $(cd build/linux && find bin -type f ! -name '*.py' 2>/dev/null)
-  ASSETS+=("$TGZ")
+  ASSETS+=("$TGZ"); budget "$TGZ" Linux 340
 fi
 
 # Godot can only write a macOS export as a .zip off a Mac; unpacked here so the tools go inside the bundle
@@ -250,7 +284,7 @@ if [ $ANDROID_ONLY = 0 ] && export_preset "macOS" build/macos.zip; then
   fetch_tools macos "build/macos/$APP/Contents/MacOS/bin"
   TGZ="$REPO/$OUT/UnitSportSwitzerland-v$V-macos.tar.gz"
   tarball "$TGZ" build/macos $(cd build/macos && find "$APP/Contents/MacOS" -type f)
-  ASSETS+=("$TGZ")
+  ASSETS+=("$TGZ"); budget "$TGZ" macOS 400
 fi
 
 # Sideloaded APK (#544): no bin/ tools and no deltas. Signed with the release keystore Godot reads from
@@ -279,7 +313,9 @@ if [ ${#SKIPPED[@]} -gt 0 ]; then
   printf '\n_Built on a host that could not export %s, so this release ships without it._\n' \
     "$(IFS=,; echo "${SKIPPED[*]}")" >> "$REPO/$OUT/notes.md"
 fi
-[ -n "${APK_OVER:-}" ] && printf '\n_Size: %s._\n' "$APK_OVER" >> "$REPO/$OUT/notes.md"
+for over in "${APK_OVER:-}" "${SIZE_OVER[@]}"; do
+  if [ -n "$over" ]; then printf '\n_Size: %s._\n' "$over" >> "$REPO/$OUT/notes.md"; fi
+done
 if [ ${#MISSING_TOOLS[@]} -gt 0 ]; then
   printf '\n_This release was built without %s: those builds use the copy on your PATH instead._\n' \
     "$(IFS=,; echo "${MISSING_TOOLS[*]}")" >> "$REPO/$OUT/notes.md"
@@ -289,6 +325,14 @@ if [ $NOUP = 1 ]; then
   echo "Built v$V without releasing${SKIPPED[0]+, skipping ${SKIPPED[*]}}:"
   for a in "${ASSETS[@]}"; do echo "  $(du -h "$a" | cut -f1)	${a#$REPO/}"; done
   exit 0
+fi
+
+# the pack first: no release is out before what it expects can be downloaded. Its release is a prerelease, never
+# "latest", with no v tag, so the updater, deltas.sh and the version numbers pass it by; old packs stay.
+if [ $PACK_NEW = 1 ]; then
+  gh release view $PACK_TAG >/dev/null 2>&1 || gh release create $PACK_TAG --target "$SHA" --prerelease --latest=false \
+    --title "Realistic textures" --notes "The realistic styles' textures, downloaded by the game when needed. Not a game version."
+  gh release upload $PACK_TAG "$PACK"
 fi
 
 gh release create "v$V" "${ASSETS[@]}" "${CLIPS[@]}" --target "$SHA" --title "v$V" --notes-file "$REPO/$OUT/notes.md"
@@ -304,6 +348,7 @@ if [ -n "$last" ]; then
 fi
 # On CI, a skipped platform is a run annotation, not only a log line: v0.28-v0.31.1 shipped no APK unnoticed
 [ $CI = 1 ] && [ -n "${APK_OVER:-}" ] && echo "::warning title=Android APK over budget::v$V: $APK_OVER"
+for over in "${SIZE_OVER[@]}"; do if [ $CI = 1 ]; then echo "::warning title=Download over budget::v$V: $over"; fi; done
 # ::error, not ::warning: GitHub keeps 10 warnings per step and the C# build's fill them (v0.214-v0.290 shipped
 # no APK under a dropped warning); the job summary says it on the run's page too
 if [ $CI = 1 ] && [ ${#SKIPPED[@]} -gt 0 ]; then
