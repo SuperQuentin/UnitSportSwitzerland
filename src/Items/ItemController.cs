@@ -113,6 +113,7 @@ public partial class ItemController : Node
     public Build.GadgetTool GadgetTool => _gadgets;
     private Build.GadgetTool _gadgets = null!;
     private TrafficTool _trafficTool = null!;
+    private BalloonHint _balloonHint = null!;
     public InventoryUi Ui => _ui;
 
     /// <summary>Every item, for the offline player or an admin (#262).</summary>
@@ -168,6 +169,8 @@ public partial class ItemController : Node
         AddChild(_build);
         _gadgets = new Build.GadgetTool(this) { Name = "GadgetTool" };
         AddChild(_gadgets);
+        _balloonHint = new BalloonHint { Name = "BalloonHint" };
+        AddChild(_balloonHint);
         _trafficTool = new TrafficTool(_origin) { Name = "TrafficTool" };
         AddChild(_trafficTool);
         Instance = this;
@@ -267,6 +270,8 @@ public partial class ItemController : Node
         }
 
         player.HeldItemId = player.PhoneState != 0 ? 0 : (int)_inventory.HeldId;
+        // under the box only while it is what one holds (#3294): another slot, holstered, dropped or the phone takes it off
+        if (player.Boxed && (_inventory.HeldId != ItemId.CardboardBox || _inventory.Holstered || player.PhoneState != 0)) player.LeaveBox();
         // a radio plays in the hand too, and on the back once put away: everyone near hears what
         // the stack's data says (#168, #261); one not in the hand is drawn on the back
         int radio = _inventory.RadioSlot();
@@ -335,6 +340,7 @@ public partial class ItemController : Node
             PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
         _gadgets.Step(usable && !UiFocus.TextEntryActive ? player : null, _inventory.HeldId, PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
         _gadgets.Tick(usable ? player : null);
+        _balloonHint.Step(player, usable && !_ui.IsOpen && !UiFocus.TextEntryActive, _inventory.HeldId);
         _trafficTool.Step(player, usable && !UiFocus.TextEntryActive && _inventory.HeldId == ItemId.TrafficTool);
         if (visual != null)
         {
@@ -368,6 +374,7 @@ public partial class ItemController : Node
         // the smart binoculars read out the building at hand while held (#165): no aiming
         _smart.Held = usable && _inventory.HeldId == ItemId.SmartBinoculars;
         _smart.Player = UsablePlayer;
+        _smart.ScanWait = ScanWait;
         // in first person the readout is on the device's own screen; the HUD panel is for third person
         _ui.Readout = usable && _inventory.HeldId == ItemId.Gps && !player.IsFirstPerson ? GpsReadout(player) : null;
     }
@@ -378,6 +385,7 @@ public partial class ItemController : Node
         ShowGhost(null);
         _build.Step(null, false, false);
         _gadgets.Step(null, ItemId.None, false);
+        _balloonHint.Step(null, false, ItemId.None);
         _trafficTool.Step(null, false);
         Highlight.Point(null);
         Vehicles.VehicleReach.Point(null);
@@ -543,7 +551,7 @@ public partial class ItemController : Node
         }
 
         // being used or aimed, a throw, a cast, a phone, a menu: the clock restarts (no item type is exempt)
-        bool busy = !usable || !GameSettings.Current.AutoHolster || _inventory.Holstered || _inventory.Held.IsEmpty
+        bool busy = !usable || player.Boxed || !GameSettings.Current.AutoHolster || _inventory.Holstered || _inventory.Held.IsEmpty
                     || _inventory.InMatch || _useBusy || _planting || _throw.Active || _aimingScope || _aimingPhoto
                     || _ui.IsOpen || _ui.WheelOpen || _photoUi.Blocking || UiFocus.TextEntryActive || player.PhoneState != 0
                     || _fishing.State != UnitSport.Items.Fishing.FishingRod.Phase.Idle
@@ -639,12 +647,32 @@ public partial class ItemController : Node
         return 0;
     }
 
+    private double _scanReady;
+
+    /// <summary>Seconds until the smart binoculars can scan again, 0 when ready.</summary>
+    public double ScanWait => Math.Max(0, _scanReady - Core.GameClock.Now);
+
+    /// <summary>The smart binoculars' terrain scan (#3292): outdoors, on a recharge; everyone near sees it.</summary>
+    private void Scan(FootPlayer player)
+    {
+        if (player.Indoors || player.Terrain?.InTunnel(player.GlobalPosition) == true)
+        {
+            _ui.Toast("The scan needs open sky.");
+            return;
+        }
+        if (ScanWait > 0 || ItemEvents.Instance is not { } events) return;   // the panel shows the recharge
+        _scanReady = Core.GameClock.Now + TerrainScan.Recharge;
+        var (_, aim) = AimFrom(player, 2f);
+        events.Send(ItemEventKind.ScanPulse, player.GlobalPosition + Vector3.Up * 1.4f, aim);
+    }
+
     /// <summary>Uses whatever is in <paramref name="slot"/>; the inventory panel calls this for "Use" on any slot.</summary>
     public void UseSlot(FootPlayer? player, int slot)
     {
         player ??= UsablePlayer;
         var stack = _inventory[slot];
         if (player == null || stack.IsEmpty || ItemDefs.Get(stack.Id) is not { } def) return;
+        if (player.Boxed && def.Use != ItemUse.Box) { _ui.Toast("Not from under the box."); return; }   // #3294
 
         switch (def.Use)
         {
@@ -727,6 +755,10 @@ public partial class ItemController : Node
                 _build.Use(player, PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
                 break;
 
+            case ItemUse.Balloon:
+                Balloons.Instance?.Use(player, this, slot);
+                break;
+
             case ItemUse.Gadget:
                 _gadgets.Use(player, slot, PlayerInput.Held(PlayerInput.AimItem) || _forceAim);
                 break;
@@ -740,6 +772,8 @@ public partial class ItemController : Node
                 break;
 
             case ItemUse.Readout:
+                // the smart binoculars send out a terrain scan (#3292); the other held readouts do nothing
+                if (def.Id == ItemId.SmartBinoculars) Scan(player);
                 break;
 
             case ItemUse.Round:
@@ -865,6 +899,15 @@ public partial class ItemController : Node
                 ItemEvents.Instance?.Send(ItemEventKind.Smoke, at, aim);
                 break;
             }
+
+            case ItemUse.Box:
+                if (slot != _inventory.Selected) _ui.Toast("Put the box in your hand to get under it.");
+                else
+                {
+                    DrawHeld(player);   // from a holstered slot too, else the frame after takes it off again
+                    if (player.ToggleBox() is { } noBox) _ui.Toast(noBox);
+                }
+                break;
 
             case ItemUse.Fish:
                 // only from the hand: the pack panel's Use has nothing to cast with (#493)

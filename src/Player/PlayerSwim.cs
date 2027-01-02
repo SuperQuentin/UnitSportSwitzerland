@@ -30,7 +30,7 @@ public sealed class PlayerSwim(FootPlayer body)
     /// <summary>Feet under the surface while floating: the eye 0.26 m clear of it, the back at the waterline when prone.</summary>
     private const float SwimFloat = 1.42f;
     /// <summary>Feet this deep under the surface: off them, swimming (the chest is under).</summary>
-    private const float SwimEnter = 1.35f;
+    private const float SwimEnter = Wading.SwimEnter;
     /// <summary>Standing on the bed with the water no deeper than this over the feet: wading again.</summary>
     private const float SwimLeave = 1.15f;
     /// <summary>The height above the feet the figure is laid down about: the chest, at the waterline.</summary>
@@ -306,7 +306,7 @@ public sealed class PlayerSwim(FootPlayer body)
 
         // a plunge into shallow water ends on the bed: as hard as the water has not braked it
         bool floor = _body.IsOnFloor();
-        if (floor && !_wasSwimFloor && -vyBefore > HardBed)
+        if (floor && !_wasSwimFloor && -vyBefore > HardBed && !_body.SoftLanding)   // #3293: nor after a balloon
         {
             _body.SayLanded(-vyBefore);
             _body.TakeDamage((-vyBefore - HardBed) * 9f, 0, DamageCause.Fall);

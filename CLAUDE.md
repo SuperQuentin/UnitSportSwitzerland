@@ -90,6 +90,8 @@ occasions, adventure, core, ui, xr, styles, farming, npc, general. New knowledge
   the working part stays free, the wrist stays human. Check with `--gripcheck` and close pictures from three sides.
 - **A generated texture, pattern or surface follows `styles/generated-surfaces`**: cheapest carrier first, sizes in metres, no two
   same-facing surfaces under 9.5 mm apart, what is covered is not drawn, and pictures beside `main` of every combination before it is done.
+- **Every feature that changes a building, its doors or its rooms follows `terrain/building-feature-rules`**:
+  who decides the building, pure plans, version and protocol numbers, doors, checks.
 - **Nothing that moves rebuilds its mesh**: a mesh is built when what it is changes, never per
   frame or per pose. A human figure is a `SkinnedFigure` posed by its bones, a moving rigid part is
   its own node (turned, scaled or sheared), cloth and patterns go in a shader

@@ -276,6 +276,10 @@ src/Crafting/Recipes     quick  --handfarmcheck --systems ui,physics,loot,farmin
 src/Build/               quick  --buildcheck --systems ui,physics,build
 src/Build/               net    tools/buildnetcheck.sh
 src/Build/Gadget         quick  --gadgetcheck --systems ui,physics,build
+src/Items/CardboardBox   quick  --boxcheck --systems ui,physics
+src/Items/CardboardBox   net    tools/boxnetcheck.sh
+src/Player/FootPlayer.CardboardBox quick --boxcheck --systems ui,physics
+src/Player/FootPlayer.CardboardBox net tools/boxnetcheck.sh
 src/Build/Gadget         net    tools/gadgetnetcheck.sh
 # #3291: likes on gadgets (use, thumbs-up, away summary, server restart) src/Items/Likes          net    tools/strandnetcheck.sh src/Items/PlacedObjects  net    tools/strandnetcheck.sh src/Items/StrandNetProbe net    tools/strandnetcheck.sh src/Adventure/StrandProgress net tools/strandnetcheck.sh src/Build/GadgetTool     net    tools/strandnetcheck.sh
 src/BattleRoyale/BrPrefab quick  --prefabcheck --systems ui,physics,build
@@ -374,6 +378,11 @@ src/Interiors/InteriorMeshBuilder.Dining quick --diningcheck --systems ui
 src/Interiors/DiningProbe   quick  --diningcheck --systems ui
 src/Interiors/InteriorGenerator.Apartments quick --diningcheck --systems ui
 src/Interiors/Venues        quick  --diningcheck --systems ui
+# #3301: the bank layouts and a layout per kind of shop: one counter per shop room, nothing in a doorway, a walker's way
+src/Interiors/InteriorGenerator.Bank  quick --commercecheck --systems ui
+src/Interiors/InteriorGenerator.Shops quick --commercecheck --systems ui
+src/Interiors/InteriorMeshBuilder.Commerce quick --commercecheck --systems ui
+src/Interiors/CommerceProbe quick  --commercecheck --systems ui
 # #1244: venue music on the radio relay
 src/Interiors/VenueMusic    quick  --venuecheck --systems ui
 src/Audio/Live/VenueMusicSource quick --venuecheck --systems ui
@@ -724,6 +733,9 @@ src/Interiors/InteriorManager.Lifts net tools/liftsynccheck.sh
 src/Interiors/InteriorManager.InnerDoors net tools/liftsynccheck.sh
 src/Interiors/InteriorNode.Inside net tools/liftsynccheck.sh
 src/Interiors/LiftSyncProbe net tools/liftsynccheck.sh
+src/Interiors/StaffDoor       net tools/staffdoorcheck.sh
+src/Interiors/InteriorManager.InnerDoors net tools/staffdoorcheck.sh
+src/Interiors/InteriorNode.StaffLocks net tools/staffdoorcheck.sh
 src/Interiors/FloorPicker net tools/liftsynccheck.sh
 src/Interiors/BuildingFootprint net tools/baycheck.sh
 src/Interiors/DoorBudget net    tools/baycheck.sh
@@ -1830,6 +1842,21 @@ src/Bots/BotJunctions          full  tools/botjunctioncheck.sh
 src/World/Traffic.Guests       full  tools/botjunctioncheck.sh
 # #2501 part C (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/ConcertStageProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --concertstagecheck <cds copy> --stagecd 39 --style cartoon|ps1
 # #2888 (windowed, needs a COPY of the cds folder, so run by hand): src/Concert/StageDuetProbe: tools/probe.sh -- --chunks <main>/terrain_chunks --at 2498751,1114890 --origin 2498751,1114890 --concert 5 --time 22 --stageduetcheck <cds copy> --stagecd 39
+# #3292: the smart binoculars' terrain scan (offline quick probe; net: the remote peer sees the pulse)
+src/Items/TerrainScan quick --scancheck --chunks fixture:scan --systems ui,terrain,physics,adventure
+src/Items/SmartBinocularsHud quick --scancheck --chunks fixture:scan --systems ui,terrain,physics,adventure
+src/Terrain/Fixture/FixtureScan quick --scancheck --chunks fixture:scan --systems ui,terrain,physics,adventure
+src/Player/WalkRules quick --scancheck --chunks fixture:scan --systems ui,terrain,physics,adventure
+shaders/scan_ quick --scancheck --chunks fixture:scan --systems ui,terrain,physics,adventure
+src/Items/TerrainScan net tools/scannetcheck.sh
+src/Items/ItemEvents net tools/scannetcheck.sh
+tools/scannetcheck.sh net tools/scannetcheck.sh
 # #3295: music on arrival (walk up to a crest; renders the pieces to test_output/arrivalmusic)
 src/Audio/Arrival/        quick  --arrivalmusiccheck --world fixture --chunks fixture:summit --systems ui,physics,audio
 src/Audio/Arrival/        quick  --sounds,check
+src/Items/Balloon                        quick  --ballooncheck --chunks fixture:flat --world fixture --systems ui,physics
+src/Items/Balloon                        net    tools/balloonnetcheck.sh
+src/Player/FootPlayer.Balloon            quick  --ballooncheck --chunks fixture:flat --world fixture --systems ui,physics
+src/Player/FootPlayer.Balloon            net    tools/balloonnetcheck.sh
+src/Items/Balloon                        quick  --ballooncheck lake --chunks fixture:lake --world fixture --systems ui,physics
+src/Player/FootPlayer.Balloon            quick  --ballooncheck lake --chunks fixture:lake --world fixture --systems ui,physics

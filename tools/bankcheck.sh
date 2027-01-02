@@ -3,12 +3,12 @@
 # sign, is refused a deposit in the street, deposits and withdraws at the teller desk; in the vault B's
 # wrong Simon sequence is refused, A cracks a safe through the dial and the Simon panel, B sees it open
 # with the same contents; A then stands in a house cellar's shelter and music room (src/Loot/BankProbe).
-#   CHUNKS=<terrain_chunks> GODOT=<exe> tools/bankcheck.sh [epoch] [E,N]   (default: a random restock period, Riddes)
+#   CHUNKS=<terrain_chunks> GODOT=<exe> tools/bankcheck.sh [epoch] [E,N]   (default: a random restock period, Leytron)
 # The server writes user://loot and user://bank/accounts.json (accounts BankA/BankB) in
 # test_output/userdata_bank (lib/twoclient.sh).
 . "$(dirname "$0")/lib/twoclient.sh" bank
 EP=${1:-$((800000 + RANDOM * 8 + RANDOM % 8))}
-AT=${2:-2582700,1113300}
+AT=${2:-2582120,1114890}
 PORT=7794
 tc_server 480 120 $OUT/bank_server.log --server --port $PORT --lootepoch "$EP" ${CH[@]+"${CH[@]}"}
 tc_client 400 $OUT/bank_a.log --windowed --connect 127.0.0.1:$PORT --name BankA --cache "$OUT/bank_cache_a" \

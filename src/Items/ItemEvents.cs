@@ -43,6 +43,14 @@ public enum ItemEventKind
     /// every peer near (<c>Occasions.Birthdays.BirthdayFx.OnWish</c>); a wish is the server's (<c>BirthdayService.ServeWish</c>), a gift the owner's.
     /// </summary>
     BirthdayWish = 13,
+    /// <summary>A sky balloon burst (#3293). Position = the balloon; no direction (<see cref="Balloons.OnPop"/>).</summary>
+    BalloonPop = 14,
+    // 16 is another branch's
+    /// <summary>
+    /// The smart binoculars' terrain scan (#3292). Position = the scanner, direction = where it looks. Each peer works
+    /// the marks out from its own terrain (<see cref="TerrainScanner.OnPulse"/>).
+    /// </summary>
+    ScanPulse = 15,
 }
 
 /// <summary>
@@ -100,6 +108,8 @@ public partial class ItemEvents : Node
         [ItemEventKind.Gust] = Adventure.Rewards.GustFx.OnGust,
         [ItemEventKind.Confetti] = Occasions.Festivals.Fasnacht.RaeppliFx.OnConfetti,
         [ItemEventKind.BirthdayWish] = Occasions.Birthdays.BirthdayFx.OnWish,
+        [ItemEventKind.BalloonPop] = Balloons.OnPop,
+        [ItemEventKind.ScanPulse] = TerrainScanner.OnPulse,
     };
 
     /// <summary>
@@ -110,6 +120,9 @@ public partial class ItemEvents : Node
 
     private bool _server;
     private readonly Random _rng = new();
+
+    /// <summary>This client's ground, for handlers that read the terrain (the terrain scan, #3292). Null on the server.</summary>
+    public Terrain.IWorldGround? Ground { get; set; }
 
     /// <summary>This peer's origin: events go to the server and back in LV95 (#185).</summary>
     private Core.WorldOrigin _origin = null!;

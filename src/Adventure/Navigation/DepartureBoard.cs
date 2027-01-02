@@ -119,6 +119,8 @@ public partial class DepartureBoard : VBoxContainer
         _summary.Text = $"{(_sign != null ? $"{TravelNetwork.LineName(TravelNetwork.KindOf(_sign.Kind))} · {_sign.Name} · " : "")}"
             + $"{book.Unlocked.Count} point{(book.Unlocked.Count == 1 ? "" : "s")} in {cantons} canton{(cantons == 1 ? "" : "s")} · {cards} · account CHF {balance}"
             + (travel.Mode == TravelMode.Free ? " · free travel on this server" : travel.Mode == TravelMode.Off ? " · travel is off on this server" : "");
+        if (_sign is { Kind: PoiKind.RailStation } && AdventureTravel.MyBox && travel.Mode == TravelMode.Network)
+            _summary.Text += "\nYou are in your box: to another station you go as parcel post, at half the fare.";   // #3294
         if (_sign == null && travel.Mode == TravelMode.Network && !book.HasGa)
             _summary.Text += "\nFrom here: walk to a station sign, or get the GA travelcard to travel from anywhere.";
         // the SBB ticket office, at a station

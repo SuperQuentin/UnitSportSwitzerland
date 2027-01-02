@@ -245,6 +245,7 @@ public static partial class InteriorMeshBuilder
             if (IsCarvedOut(l, p)) continue;
             // a dining piece takes its woods and cloths from the room it stands in (#1242)
             _room = IsDiningPiece(p.Type) ? RoomOf(l, p) : RoomType.Hall;
+            _shop = ShopKindOf(l, p);
             Furniture(s, p, l.FloorY(p.Floor) + p.Lift, figures);
         }
 
@@ -914,6 +915,7 @@ public static partial class InteriorMeshBuilder
         var p = l.Furniture[index];
         var s = new Scratch();
         _room = IsDiningPiece(p.Type) ? RoomOf(l, p) : RoomType.Hall;
+        _shop = ShopKindOf(l, p);
         // where it stands (its rolls are seeded by it) but unturned: a half is cut in the piece's own frame
         var unturned = new FurniturePlan { Type = p.Type, Floor = p.Floor, X = p.X, Z = p.Z, W = p.W, D = p.D, H = p.H, Lift = p.Lift };
         Furniture(s, unturned, l.FloorY(p.Floor) + p.Lift, new List<Figure>());
@@ -1127,7 +1129,8 @@ public static partial class InteriorMeshBuilder
             DecorPiece(s, p, at, basis);
             return;
         }
-        if (IsVenuePiece(p.Type))
+        // (a shop's ShoeRack is its shoe wall, a bowling alley's the pigeonholes)
+        if (IsVenuePiece(p.Type) && !IsCommercePiece(p))
         {
             VenuePiece(s, p, at, basis);
             return;
@@ -1145,6 +1148,11 @@ public static partial class InteriorMeshBuilder
         if (IsDiningPiece(p.Type))
         {
             DiningPiece(s, p, at, basis);
+            return;
+        }
+        if (IsCommercePiece(p))
+        {
+            CommercePiece(s, p, at, basis);
             return;
         }
         if (IsToiletPiece(p.Type))

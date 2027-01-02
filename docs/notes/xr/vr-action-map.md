@@ -54,6 +54,7 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | elevator call / floor list (#557) | E / Y at the call button or in the cabin | ok: Y, or grip the call button or the cabin's panel; the list is a pointable panel (`XrUi`) | keep |
 | flat door, its lock (#557) | E / Y at the door | ok: Y, or grip the door; the dial on the stick | keep |
 | public toilet doors: washrooms, stalls, WCs (#1285) | E / Y at the door (the flat door's action) | ok: Y, or grip the door | keep |
+| staff doors of shops and banks: key lock, card reader (#3301) | E / Y at the door, with the staff key or card carried, else the dial or the pads | ok: Y, or grip the door; dial and pads as elsewhere | keep |
 | ride_menu | R / Y with nothing near | ok: Y, wrist menu (#437) | keep |
 | request_stop (#2105 B2): ask a timetabled bus or tram for its next stop | seated aboard: G / X (`request_stop`, before `car_door`); standing: E / Y within 0.6 m of a pole (its button) | ok: seated, grip (the seat's button, `TryInteract(byHand)` → `TryRequestStop`); standing, grip at a pole | keep |
 | car_door / gather | G / X (tap / hold) | ok: X; doors by grip | gather = **grip and pull** the resource |
@@ -91,12 +92,14 @@ in VR, **new** planned VR-native way. The work is tracked in #440 (prompts #435,
 | spectator's target: next body (tap), turn to it (hold) (#1850) | ] / D-pad → | ok: the right stick down (`XrPad` sends D-pad → while spectating, the shoulders' layout); the cue is a HUD CanvasLayer, as the speed readout | keep |
 | climb ladder; free climbing (#1225) | W / S on a ladder; on a face: push W into it (in the air, or 0.25 s on the ground), then WASD / L stick | ok: stick as on a pad (seated play); rock faces and walls hand over hand (`XrClimb`, #439), drawing from the stamina meter (1 /s, 9 a metre) where it counts | keep |
 | climb-jump / kick off / let go (#1225, on a face) | Space, S + Space, Ctrl / A, stick back + A, B | ok: the pad's A, stick back + A, B; by hand: a fast pull is the hand climb, push off with both hands and let go, open both hands | a fast pull > 2 m/s as the climb-jump's boost (not yet) |
+| the smart binoculars' terrain scan (#3292): Use with them in hand, outdoors; 6 s recharge | use_item (left click / the pad's Use), the same Use as every held item; the control is named under the binoculars' panel (`InputHints`) | ok: the VR Use of a held item (no new binding); the ring and marks are world geometry, seen in the headset | keep |
 
 ## Items, building, inventory
 
 | Action | Kb / Pad | VR now | VR target |
 |---|---|---|---|
 | use_item / aim_item | LMB, RMB / RB, LB | ok: R / L trigger | camera and binoculars **raised to the eye** = aim |
+| sky balloon (#3293): tie, cut the line | Use (LMB / RB); Jump (Space / A) | ok: R trigger, the VR jump (no new binding) | a tug on the line to cut |
 | drop_item | Q / — | ok: fling an empty squeeze, or the wrist menu (#437) | a real throw by release velocity |
 | next / prev_item, slot_1-6 | Alt + wheel (the plain wheel zooms, #1369), 1-6 / D-pad → (tap) | ok: R stick ↓, a short grip at the right / left hip (#437) | slots shown at the hip |
 | holster_item (#1369) | `,`, the number of the slot in hand / hold D-pad → | ok: hold the grip at the right hip (0.35 s, a buzz): puts the item away, again draws it (`XrHands.AtHip`, `Gesture`) | keep |
@@ -361,3 +364,4 @@ work (#437, #438); 8 fixed by #435.
 | Shooting range: hold the breath, start the series | `sprint` Shift / L3, `jump` Space / A | new: L3, A | keep |
 | Shooting range (#2499): choose a Swiss programme; start it, the next string or stage | `range_programme` G / X, `jump` Space / A | new: the left X through `XrPad`, A; the commands, the clock and the result sheet are on the HUD panel | keep |
 | Shooting range (#2498): click the sights left / right / up / down (the hits move one ring) | `sight_left/right/up/down` the arrow keys / the D-pad | new: the right stick, all four ways, through `XrPad` while a lane is held (the snap turn is off there; `RangeSession.Held`) | read the monitor in the hand, turn the sight's drum by hand (`gap`) |
+| cardboard box (#3294): get under / out, share a friend's | Use item (LMB / RT), Jump comes out, E / X at a friend's box | Use, jump and interact through `XrPad` | the same; lowering the box over your head by hand later |

@@ -18,11 +18,11 @@ internal static class PlayerProbes
     public static bool WantScratchInventory =>
         WorldTools.Requested || Airports.Passenger.PassengerProbe.Role != null || Airports.Passenger.AirportStayProbe.Role != null || Airports.Passenger.ApronBusProbe.Role != null || Airports.Journey.AirportJourneyProbe.Requested || Items.InventoryUiProbe.Requested || Items.EconomyProbe.Password != null
             || Net.TransferProbe.Role != null || Items.SwissNetProbe.Role != null || Player.AuraNetProbe.Role != null || Items.BeatFieldProbe.Requested || Player.TractorCheck.Role != null
-            || Loot.LootSyncProbe.Role != null || Loot.LockSyncProbe.Role != null || Interiors.LiftSyncProbe.Role != null || Interiors.HallCarProbe.Role != null || Loot.BankProbe.Role != null || Net.IdsNetProbe.Role != null
+            || Loot.LootSyncProbe.Role != null || Loot.LockSyncProbe.Role != null || Interiors.LiftSyncProbe.Role != null || Interiors.StaffDoorProbe.Role != null || Interiors.HallCarProbe.Role != null || Loot.BankProbe.Role != null || Net.IdsNetProbe.Role != null
             || Player.AirfieldVehicleNetProbe.Role != null || World.StandAircraftNetProbe.Role != null || Airports.Ramp.ApronSecurityProbe.Role != null || Items.PlacedProbe.Role != null || Birds.BirdNetProbe.Role != null || Birds.PigeonNetProbe.Role != null || Player.UfoNetProbe.Role != null || Player.OrbitNetProbe.Role != null || World.Bodies.MoonNetProbe.Role != null || World.Moon.ColonyNetProbe.Role != null || Trainer.GroupRideNetProbe.Role != null || Player.ShuttleNetProbe.Role != null || Player.AirlinerNetProbe.Role != null || Player.StairsNetProbe.Role != null || Player.ExcavatorNetProbe.Role != null || Items.SitePalletNetProbe.Role != null || Loot.YardLootNetProbe.Role != null || Terrain.Construction.CraneNetProbe.Role != null || Items.BedNetProbe.Role != null || Player.HoldNetProbe.Role != null || Player.FreighterNetProbe.Role != null || Player.An124NetProbe.Role != null || Items.PhotoProbe.Requested || Items.UseAnimProbe.Role != null || Avatar.FursuitNetProbe.Role != null
-            || Items.ShotgunProbe.Role != null || Items.PlantProbe.Role != null || Items.DropCheck.Requested
+            || Items.ShotgunProbe.Role != null || Items.PlantProbe.Role != null || Items.DropCheck.Requested || Items.TerrainScanCheck.Requested || Items.TerrainScanNetProbe.Role != null
             || Items.PvpProbe.Role != null || Bots.BotProbe.Role != null || Bots.BotIndoorProbe.Role != null || BattleRoyale.BrBotProbe.Requested || Bots.BotFilmProbe.Requested || Bots.ShuttleBotNetProbe.Requested || BattleRoyale.BrProbe.Role != null || Items.InteractCheck.Requested || Items.RadioPanelProbe.Requested
-            || ShootingRange.RangeNetProbe.Role != null || ShootingRange.RangePlayShots.Role != null || Items.BonkCheck.Requested || Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null || Build.GadgetProbe.Requested || Build.GadgetNetProbe.Role != null || Items.StrandNetProbe.Role != null || BattleRoyale.PrefabProbe.Requested || Crafting.CampfireProbe.Requested || Items.TelescopeProbe.Requested || Items.TelescopeNetProbe.Role != null || Crafting.CampfireNetProbe.Role != null || Loot.ShopProbe.Role != null || Player.SwimCheck.Requested || SpectatorSwitchCheck.Requested || Items.Fishing.FishProbe.Requested || Items.Fishing.FishNetProbe.Role != null || Player.SwimNetProbe.Role != null || Player.ClimbNetProbe.Role != null || Player.BoatNetProbe.Role != null || Player.SteamerNetProbe.Role != null || Vehicles.ParkingNetProbe.Mode() != null
+            || ShootingRange.RangeNetProbe.Role != null || ShootingRange.RangePlayShots.Role != null || Items.BonkCheck.Requested || Items.CardboardBoxCheck.Requested || Items.CardboardBoxNetProbe.Role != null || Items.BalloonCheck.Requested || Items.BalloonNetProbe.Role != null || Build.BuildProbe.Requested || Build.BuildNetProbe.Role != null || Build.GadgetProbe.Requested || Build.GadgetNetProbe.Role != null || Items.StrandNetProbe.Role != null || BattleRoyale.PrefabProbe.Requested || Crafting.CampfireProbe.Requested || Items.TelescopeProbe.Requested || Items.TelescopeNetProbe.Role != null || Crafting.CampfireNetProbe.Role != null || Loot.ShopProbe.Role != null || Player.SwimCheck.Requested || SpectatorSwitchCheck.Requested || Items.Fishing.FishProbe.Requested || Items.Fishing.FishNetProbe.Role != null || Player.SwimNetProbe.Role != null || Player.ClimbNetProbe.Role != null || Player.BoatNetProbe.Role != null || Player.SteamerNetProbe.Role != null || Vehicles.ParkingNetProbe.Mode() != null
             || World.ContainerNetProbe.Role != null || Adventure.AdventureCheck.Requested || Adventure.AdventureNetProbe.Role != null
             || Adventure.Alcohol.AlcoholCheck.Requested || Adventure.Alcohol.AlcoholNetProbe.Role != null
             || Occasions.Birthdays.BirthdayCheck.Requested || Occasions.Birthdays.BirthdayNetProbe.Role != null
@@ -132,6 +132,8 @@ internal static class PlayerProbes
     /// <summary>The probes that use the items.</summary>
     public static void StartWithItems(ProbeContext w)
     {
+        if (Items.TerrainScanCheck.Requested) w.Add(new Items.TerrainScanCheck(w.Items, w.Player));
+        if (Items.TerrainScanNetProbe.Role != null) w.Add(new Items.TerrainScanNetProbe(w.Items));
         if (Items.InventoryUiProbe.Requested) w.Add(new Items.InventoryUiProbe(w.Items));
         if (Loot.LootSyncProbe.Role != null) w.Add(new Loot.LootSyncProbe(w.Items, w.Origin));
         if (Interiors.SiteOfficeNetProbe.Role != null) w.Add(new Interiors.SiteOfficeNetProbe(w.Items, w.Origin));
@@ -143,6 +145,7 @@ internal static class PlayerProbes
         if (Interiors.SiteUpperNetProbe.Role != null) w.Add(new Interiors.SiteUpperNetProbe(w.Items, w.Origin));
         if (Loot.LockSyncProbe.Role != null) w.Add(new Loot.LockSyncProbe(w.Items, w.Origin));
         if (Interiors.LiftSyncProbe.Role != null) w.Add(new Interiors.LiftSyncProbe(w.Items, w.Origin));
+        if (Interiors.StaffDoorProbe.Role != null) w.Add(new Interiors.StaffDoorProbe(w.Items, w.Origin));
         if (Interiors.HallCarProbe.Role != null) w.Add(new Interiors.HallCarProbe(w.Items, w.Origin));
         if (Loot.BankProbe.Role != null) w.Add(new Loot.BankProbe(w.Items, w.Origin));
         if (Net.IdsNetProbe.Role != null) w.Add(new Net.IdsNetProbe(w.Items));
@@ -188,7 +191,11 @@ internal static class PlayerProbes
         if (Build.BuildNetProbe.Role != null) w.Add(new Build.BuildNetProbe(w.Items));
         if (Build.GadgetProbe.Requested) { Build.GadgetProbe.Stock(w.Items.Inventory); w.Add(new Build.GadgetProbe(w.Items)); }
         if (Build.GadgetNetProbe.Role != null) w.Add(new Build.GadgetNetProbe(w.Items));
+        if (Items.BalloonCheck.Requested) w.Add(new Items.BalloonCheck(w.Items));
+        if (Items.BalloonNetProbe.Role != null) w.Add(new Items.BalloonNetProbe(w.Items));
         if (Items.StrandNetProbe.Role != null) w.Add(new Items.StrandNetProbe(w.Items));
+        if (Items.CardboardBoxCheck.Requested) { Items.CardboardBoxCheck.Stock(w.Items.Inventory); w.Add(new Items.CardboardBoxCheck(w.Items)); }
+        if (Items.CardboardBoxNetProbe.Role != null) w.Add(new Items.CardboardBoxNetProbe(w.Items));
         // waking a dormant car over the network (#499), checked on the remote peer
         if (Vehicles.ParkingNetProbe.Mode() is { } parkingNet && w.Chunks.Origin is { } parkingOrigin)
             w.Add(new Vehicles.ParkingNetProbe(parkingNet, w.Chunks, w.Ground!, parkingOrigin));
