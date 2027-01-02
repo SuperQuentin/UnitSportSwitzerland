@@ -31,6 +31,9 @@ Code: `src/Bots/PaintSquad.cs` (bodies), `PaintBrain.cs` + `PaintTactics.cs` (de
 - **Never waited for** on the server: building the graph takes seconds on a busy PC and once froze the countdown for 5 s. `PaintNav.Begin` builds it once per
   layout on a worker (half the cores), started at server start or when a lobby has bots on, never in a match without bots. Bots stand until it is ready (said in the log).
   `PaintNav.Of` waits: tests and the simulation only.
+- **Server cost** (CPU cycles of the main thread, 8 bots, Debug): about 8.8 ms a frame before, about half after `PaintGrid.Near` got an index of panels
+  (it scanned all 368 for every body, bot and the board refresh). Creating the bot bodies at a countdown still takes about 0.3 s in one frame.
+  A server's `[paint] long frame` line says `busy`/`starved`, the CPU time and the GC pause: on a loaded PC most long frames are starved, not ours.
 - `--paintcheck`'s camera jump check drives the camera itself at 1/60 s a tick: a slow run draws one frame in 6 to 8 ticks and its eased move read as a jump.
 - Think 10 Hz (`BotDirector.Clock`), keys every physics tick. Modes: paint (most valuable ground, team-mates spread apart), fight, retreat
   (hurt or low tank: dive in own paint until 75 health and 70 tank).

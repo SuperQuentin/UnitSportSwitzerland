@@ -72,9 +72,14 @@ public partial class PaintManager : Node
     public override void _Process(double delta)
     {
         WatchFrame();
+        bool probe = CpuProbe;
+        var cpu0 = probe ? Cpu() : default;
+        var gc0 = System.GC.GetTotalPauseDuration();
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_server) ServerTick();
         else ClientTick(delta);
+        _ownCpuMs = probe ? (Cpu() - cpu0).TotalMilliseconds : -1;
+        _ownGcMs = (System.GC.GetTotalPauseDuration() - gc0).TotalMilliseconds;
         _ownMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
     }
 
@@ -92,7 +97,14 @@ public partial class PaintManager : Node
     public int BusyHitches { get; private set; }
     public int BusyPlayingHitches { get; private set; }
     private long _frameAt;
-    private double _ownMs;
+    private double _ownMs, _ownCpuMs, _ownGcMs;
+
+    /// <summary>In a probe, and on a server with a game open: reading the process's CPU time costs a system call a frame.</summary>
+    private bool CpuProbe => _cpuProbe || _server && _lobbies.Games.Count > 0;
+    private System.TimeSpan Cpu()
+    {
+        return (_self ??= System.Diagnostics.Process.GetCurrentProcess()).TotalProcessorTime;
+    }
 
     private System.TimeSpan _cpuAt;
     private System.Diagnostics.Process? _self;
@@ -105,9 +117,10 @@ public partial class PaintManager : Node
         _frameAt = now;
         // the CPU the process used since the last frame, only in a probe (a read per frame is no cost to a check, and none to a game): what tells a frame the game froze from one the machine took away
         double cpuMs = double.MaxValue;
-        if (_cpuProbe)
+        bool probe = CpuProbe;
+        if (probe)
         {
-            var cpuNow = (_self ??= System.Diagnostics.Process.GetCurrentProcess()).TotalProcessorTime;
+            var cpuNow = Cpu();
             cpuMs = (cpuNow - _cpuAt).TotalMilliseconds;
             _cpuAt = cpuNow;
         }
@@ -123,7 +136,7 @@ public partial class PaintManager : Node
         if (phase == PaintPhase.Playing) { PlayingHitches++; if (busy) BusyPlayingHitches++; }
         // the engine's own split of the long frame: scripts and nodes' process, physics, navigation, and the objects/nodes it holds
         double proc = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000.0, phys = Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000.0;
-        GD.Print($"[paint] long frame: {ms:F0} ms ({(!_cpuProbe ? "" : busy ? "busy" : "starved")}, cpu {(_cpuProbe ? cpuMs : -1):F0} ms) in {phase} ({(_server ? "server" : InMatch ? "inside" : _entering ? "entering" : "outside")}); engine says process {proc:F0} ms, physics {phys:F0} ms, "
-            + $"our own part {_ownMs:F1} ms, {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount):F0} nodes");
+        GD.Print($"[paint] long frame: {ms:F0} ms ({(!probe ? "" : busy ? "busy" : "starved")}, cpu {(probe ? cpuMs : -1):F0} ms) in {phase} ({(_server ? "server" : InMatch ? "inside" : _entering ? "entering" : "outside")}); engine says process {proc:F0} ms, physics {phys:F0} ms, "
+            + $"our own part {_ownMs:F1} ms (cpu of all threads {_ownCpuMs:F0} ms, GC pause {_ownGcMs:F0} ms), {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount):F0} nodes");
     }
 }
