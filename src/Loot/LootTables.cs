@@ -750,16 +750,20 @@ public static class LootTables
     }
 
     /// <summary>
-    /// The staff key or card a front room's drawer holds (#3301), with the business's code in its data; null for almost
-    /// every piece. Two businesses in three have left one out, in the same piece every period.
+    /// The staff key or card a front room's drawer holds (#3301); null for almost every piece. Two businesses in three have
+    /// left one out, in the same piece every period. It has no data here: the server signs it as it hands it out (#3567).
     /// </summary>
-    public static ItemStack? StaffItem(InteriorLayout layout, int furnitureIndex)
+    public static ItemStack? StaffItem(InteriorLayout layout, int furnitureIndex) =>
+        StaffItemDoor(layout, furnitureIndex) is { } d ? new ItemStack(d.Lock == DoorLock.Card ? ItemId.StaffCard : ItemId.StaffKey, 1) : null;
+
+    /// <summary>A door of the business whose staff item <see cref="StaffItem"/> says is in this piece, or null.</summary>
+    public static InnerDoorPlan? StaffItemDoor(InteriorLayout layout, int furnitureIndex)
     {
         foreach (var d in layout.InnerDoors)
         {
             if (d.Lock == DoorLock.None || d.Floor != layout.Below) continue;
             if (Core.Fnv.Unit($"{layout.Key}|staffitem|{d.Unit}") >= 0.65 || KeyPlace(layout, d.Unit) != furnitureIndex) continue;
-            return new ItemStack(d.Lock == DoorLock.Card ? ItemId.StaffCard : ItemId.StaffKey, 1, StaffDoorLock.Code(layout.Key, d.Unit));
+            return d;
         }
         return null;
     }

@@ -629,16 +629,12 @@ public partial class LootService : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void Granted(string key, int furniture, int index, int id, int count)
+    private void Granted(string key, int furniture, int index, int id, int count, string data)
     {
         _waiting = false;
         if (Items != null)
         {
-            // a staff key or card carries its business's code (#3301): the client works it out from the same plan
-            string? data = (ItemId)id is ItemId.StaffKey or ItemId.StaffCard
-                && InteriorManager.Instance?.Current is { } plan && plan.Key == key && furniture >= 0 && furniture < plan.Furniture.Count
-                ? LootTables.StaffItem(plan, furniture)?.Data : null;
-            int left = Items.Inventory.Add(new ItemStack((ItemId)id, count, data));
+            int left = Items.Inventory.Add(new ItemStack((ItemId)id, count, data.Length == 0 ? null : data));
             var def = ItemDefs.Get((ItemId)id);
             Items.Ui.Toast(id == (int)ItemId.Francs
                 ? $"+{count} CHF cash: deposit it at a bank counter, or lose it if you are knocked out"
@@ -726,8 +722,20 @@ public partial class LootService : Node
                 stacks.Select(s => (int)s.Id).ToArray(), stacks.Select(s => s.Count).ToArray(), mask);
             return;
         }
+        // a staff key or card opens doors (#3567): only for somebody at the piece it is in, and signed by this server
+        string data = "";
+        if (stacks[index].Id is ItemId.StaffKey or ItemId.StaffCard)
+        {
+            if (!AtPiece(peer, layout, layout.Furniture[furniture]))
+            {
+                GD.Print($"[loot] take refused, not at it: peer {peer}, {key} #{furniture} ({stacks[index].Id})");
+                Reply(peer, MethodName.Contents, key, furniture, now, Array.Empty<int>(), Array.Empty<int>(), RefusedMask);
+                return;
+            }
+            if (LootTables.StaffItemDoor(layout, furniture) is { } door) data = InteriorManager.Instance!.MintStaffPass(layout, door);
+        }
         SetMask(key, furniture, now, mask | (1 << index));
-        Reply(peer, MethodName.Granted, key, furniture, index, (int)stacks[index].Id, stacks[index].Count);
+        Reply(peer, MethodName.Granted, key, furniture, index, (int)stacks[index].Id, stacks[index].Count, data);
 
         // anyone else in this building may have the same container open: tell them it is gone,
         // or their panel keeps offering it until they click it and are refused
@@ -736,6 +744,14 @@ public partial class LootService : Node
             if (other != peer && interiors.SpaceOf(other) == key)
                 RpcId(other, MethodName.Taken, key, furniture, now, mask | (1 << index));
     }
+
+    /// <summary>
+    /// Server: whether a peer's body is by a piece of furniture, as near as its open panel lets it go (<see cref="CloseReach"/>)
+    /// and a little for the body the server sees late. Offline there is no one to check.
+    /// </summary>
+    private bool AtPiece(long peer, InteriorLayout layout, FurniturePlan f) =>
+        !Online || InteriorManager.Instance?.PlayerLocal(peer, layout) is { } at && InteriorManager.FloorAt(layout, at.Y) == f.Floor
+        && new Vector2(at.X - f.X, at.Z - f.Z).Length() <= CloseReach + Mathf.Max(f.W, f.D) / 2 + InteriorManager.ServerLiftSlack;
 
     /// <summary>Client: another player took from a container; if it is the one open here, drop those stacks.</summary>
     [Rpc(MultiplayerApi.RpcMode.Authority, CallLocal = false, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -868,7 +884,7 @@ public partial class LootService : Node
             return;
         }
         SetMask(key, index, now, mask | (1 << stack));
-        Reply(peer, MethodName.Granted, key, index, stack, (int)stacks[stack].Id, stacks[stack].Count);
+        Reply(peer, MethodName.Granted, key, index, stack, (int)stacks[stack].Id, stacks[stack].Count, "");
         GD.Print($"[loot] {key} #{index} ({c.Kind}): stack {stack} ({stacks[stack].Id} x{stacks[stack].Count}) to peer {peer}");
 
         // anyone else outdoors near the site may have the same container open: tell them it is gone
@@ -889,6 +905,8 @@ public partial class LootService : Node
     public bool IsUnlocked(string key, int furniture) => key == _lockKey && _unlocked.Contains(furniture);
 
     public bool Picking => _picking != null || _pickingOther != null;
+    /// <summary>The dial or the pads are open on something that is no container (<see cref="PickOther"/>, <see cref="HackOther"/>).</summary>
+    public bool OtherOpen => _pickingOther != null || _hackingOther != null;
     public LockPickUi? LockUi => _lockUi;
 
     private void StartPicking(FootPlayer p, InteriorLayout layout, int furniture)

@@ -470,6 +470,8 @@
     <Compile Include="..\..\src\Movie\SessionSpool.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\InnerDoorLock.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\StaffDoorLock.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\StaffPass.cs" Link="Game\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Interiors\StaffPuzzles.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\ToiletSizing.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HarmonyGeometry.cs" Link="Game\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Interiors\HarmonyRules.cs" Link="Game\%(Filename)%(Extension)" />

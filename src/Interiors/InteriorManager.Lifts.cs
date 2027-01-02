@@ -26,7 +26,7 @@ public partial class InteriorManager
     /// <summary>A VR hand this near a button presses it, m.</summary>
     private const float HandButtonReach = 0.35f;
     /// <summary>Server: slack on the reach checks, for a body the server sees a little late.</summary>
-    private const float ServerLiftSlack = 1.5f;
+    internal const float ServerLiftSlack = 1.5f;
 
     /// <summary>Every elevator this peer knows the state of: (plan key, lift index).</summary>
     private readonly Dictionary<(string Key, int Lift), LiftRide> _lifts = new();

@@ -17,6 +17,9 @@ public partial class SimonUi : CanvasLayer
 {
     private const float Lit = 0.42f, Gap = 0.16f, RoundPause = 0.7f;
 
+    /// <summary>How long the panel plays by itself in all the rounds of a sequence, before any pad is pressed, s.</summary>
+    public static double ShowSeconds(int length) => length * (double)RoundPause + length * (length + 1) / 2 * (double)(Lit + Gap);
+
     private static readonly Color[] PadColors =
     {
         new(0.20f, 0.78f, 0.32f), new(0.88f, 0.22f, 0.20f), new(0.95f, 0.80f, 0.20f), new(0.22f, 0.45f, 0.92f),
@@ -50,6 +53,8 @@ public partial class SimonUi : CanvasLayer
     public int Round => _round;
     public bool AwaitingInput => IsOpen && _phase == Phase.Input;
     public int Length => _seq.Length;
+    /// <summary>For probes: the pads shown, as a player who watched them knows them.</summary>
+    internal int[] Sequence => _seq;
 
     public override void _Ready()
     {

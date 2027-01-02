@@ -159,7 +159,11 @@ public partial class DroppedItems : Node3D, Core.IOriginContainer
     private void Spawn(DropState state, bool keepOid = false)
     {
         if (!keepOid || state.Oid == 0) state = state with { Oid = Vehicles.VehicleState.NewOid() };
-        _spawner!.Spawn(state.ToDict());
+        // a staff item's pass opens doors (#3567): everyone near is told of the item, only who picks it up is given the pass
+        var stack = state.Stack;
+        bool pass = stack.Id is ItemId.StaffKey or ItemId.StaffCard;
+        var node = _spawner!.Spawn((pass ? state with { Stack = stack with { Data = null } } : state).ToDict());
+        if (pass && node is DroppedItem item) item.KeepData(stack.Data);
     }
 
     /// <summary>

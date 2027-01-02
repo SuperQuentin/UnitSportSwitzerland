@@ -199,13 +199,15 @@ public partial class Handshake : Node
     /// 143 (#3293): sky balloons. World/Balloons (Ask, Order, Took, Answer), bodies publish BalloonState and BalloonConsent, ItemEventKind 14.
     /// 144 (#3294): the cardboard box (ItemId 680, PoseKind 12 under it, a passenger under another's box); an older build draws a standing figure for both
     /// 145 (#3301): the staff doors of shops and banks (World/InteriorManager RequestStaffDoor) and items 612 and 613.
-    public const int Protocol = 145;
+    /// 146 (#3567): staff doors: World/InteriorManager RequestStaffPuzzle, StaffPuzzle and StaffRefused (the server sets each puzzle), the signed pass
+    /// of a staff key or card in World/Loot Granted; a dropped one's spawn leaves its data out.
+    public const int Protocol = 146;
 
     /// <summary>
     /// The set of [Rpc] signatures this <see cref="Protocol"/> is of, as "protocol:hash" (#2677): RpcFingerprintTests
     /// fails when they change without a bump, and says what to write here.
     /// </summary>
-    public const string RpcFingerprint = "145:de5602595bb36094";
+    public const string RpcFingerprint = "146:acd351e3bde5b262";
 
     /// <summary>How long either side waits for the other's half of the check.</summary>
     public const double WaitSeconds = 10;
