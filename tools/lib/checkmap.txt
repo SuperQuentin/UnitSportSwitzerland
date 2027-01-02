@@ -1131,6 +1131,7 @@ src/Player/TractorBeams  net    tools/ufonetcheck.sh
 src/Player/FootPlayer.Pi net    tools/pigeonnetcheck.sh
 src/Birds/BirdNet        net    tools/pigeonnetcheck.sh
 src/Birds/PigeonNet      net    tools/pigeonnetcheck.sh
+src/Birds/                net    tools/cootnetcheck.sh
 src/World/Wa             full   tools/waterparity.sh
 shaders/common/waves     full   tools/waterparity.sh
 shaders/body/water       full   tools/waterparity.sh
@@ -1680,6 +1681,7 @@ src/Gpx/                     quick  --replaycheck --chunks fixture:straight --sn
 src/World/Traffic            quick  --trafficcheck --chunks fixture:junction
 src/World/LaneGraph          quick  --trafficcheck --chunks fixture:junction
 src/Birds/                   quick  --birdcheck --world fixture
+src/Birds/                   quick  --cootcheck --world fixture --chunks fixture:lake
 src/Birds/                   quick  --birdstrikecheck --world fixture
 src/Player/VoidProbe         quick  --voidcheck --world fixture
 src/Player/FootPlayer.cs     quick  --voidcheck --world fixture

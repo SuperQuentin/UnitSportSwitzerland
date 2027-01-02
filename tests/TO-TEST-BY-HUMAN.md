@@ -7,6 +7,24 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Coots dance when you look at them ([#3307](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3307))
+
+On a real lake with coots (or `--world fixture --chunks fixture:lake`), on foot near the shore:
+- [ ] Walk up and look at a raft of 3+ coots, third and first person → they gather and dance within a second; is it easy to find out by chance, and is the dance cute and readable from the shore (20-45 m)?
+- [ ] Listen → the tune is cheerful, in time with the hops, comes from the raft, gone past about 60 m, and fades when they stop; not tiring the third time
+- [ ] Realistic and PS1 styles: the dance still reads
+- [ ] Gamepad: looking with the right stick sets it off the same way
+- [ ] VR headset: looking at them with your head sets it off; no nausea or odd scale
+- [ ] A real-size region (Léman, Zurichsee): natural flocks are tight enough to count as a raft, and the ring stays off piers, boats and the shore
+- [ ] Two players on a real server: both see the same moves at the same moment
+- [ ] Watch from the shore to the end → about 30 s in one coot dances alone in the middle (shuffle, double spin, a run on the water, a bow), facing you: readable at 20 m? The tune brightens with it
+- [ ] With your own mouse, third person, watch a raft from about 10 m and from 20 m, looking at it as you normally would → when one dances alone the view closes in (about 3.6 times) and stays while your hand just rests on the mouse; it opens again after
+- [ ] Does it feel kind, or does it take the view from you? Right strength and speed, in first and third person? With something in your hand (first person) it goes and comes back without looking odd
+- [ ] Turn away on purpose (a little more than a nudge) → it lets go without a jump and the turn is yours; look back and stay still → it comes back after a second or so. Not sticky?
+- [ ] Walk, jump, press a key or click → it lets go at once; Alt (free cursor), Shift alone or alt-tabbing and back do not lose it for the rest of the solo
+- [ ] A pad: right stick nudges leave it, a real turn ends it
+- [ ] VR: watch a solo → nothing about the view changes
+
 ## Music on arrival ([#3295](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3295))
 
 - [ ] Listen to the three pieces (`--sounds`, category "Arrival music", or `test_output/arrivalmusic/*.wav` after `--arrivalmusiccheck`): warm, slow, no click, harsh note or muddy bass; do they sound like music you want to arrive to?

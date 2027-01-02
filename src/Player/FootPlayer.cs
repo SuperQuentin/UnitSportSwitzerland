@@ -310,6 +310,14 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
     /// <summary>The heading from true north at <see cref="NetGlobal"/> (radians, as <c>Rotation.Y</c>: 0 faces north).</summary>
     [Export] public float NetYaw { get; set; }
 
+    /// <summary>
+    /// Where the owner's camera looks, from true north in <see cref="LookSteps"/> of a turn, sent when it changes:
+    /// in third person the body keeps its heading while the view turns, and the server's coots dance for who
+    /// looks at them (#3290). Coarse on purpose, so a turning camera sends little.
+    /// </summary>
+    [Export] public int NetLook { get; set; }
+    public const int LookSteps = 64;
+
     /// <summary>The position the owner last published.</summary>
     public GlobalPos NetGlobal
     {
@@ -736,6 +744,12 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
 
     /// <summary>An item asking for a narrower view (binoculars, a camera's viewfinder); null for the normal FOV.</summary>
     public float? FovOverride { get; set; }
+
+    /// <summary>A factor on the on-foot field of view for something worth a closer look (a coot's solo, #3290); 1 for none.</summary>
+    public float SceneZoom { get; set; } = 1f;
+
+    /// <summary>A probe's change of view, not saved as the player's choice.</summary>
+    internal bool ProbeThirdPerson { get => _thirdPerson; set => (_thirdPerson, _pivotY, _armBlend) = (value, float.NaN, 1f); }
 
     /// <summary>
     /// Look from the eye even in third person, with the body hidden — raising binoculars to your
@@ -1499,6 +1513,8 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         replication.AddProperty(".:DeckSection");
         replication.AddProperty(".:DeckPos");
         replication.AddProperty(".:DeckYaw");
+        replication.AddProperty(".:NetLook");
+        replication.PropertySetReplicationMode(".:NetLook", SceneReplicationConfig.ReplicationMode.OnChange);
         replication.AddProperty(".:NetTime");   // last: its setter consumes the whole state
         // integers change a few times a minute: sent reliably when they change, not 30 times a second
         foreach (var prop in OnChangeProperties)
@@ -1896,6 +1912,13 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
                 NetYaw = enu.TrueYaw(Rotation.Y);
             }
             else { NetVel = Velocity; NetYaw = Rotation.Y; }
+            if (!Npc && GetViewport().GetCamera3D() is { } eye)
+            {
+                var ahead = -eye.GlobalBasis.Z;
+                float view = Mathf.Atan2(-ahead.X, -ahead.Z);
+                if (Origin is { } from) view = from.Frame.TrueYaw(Position, view);
+                NetLook = Mathf.PosMod(Mathf.RoundToInt(view / Mathf.Tau * LookSteps), LookSteps);
+            }
             // stamped when the body was there: its last physics step, which is up to a tick before this frame (the rest
             // of the tick is the interpolation fraction). The frame's own clock put up to 128 m of jitter on an orbit's
             // states at 7.7 km/s (#1869), 0.7 m on a car at 150 km/h
@@ -5494,7 +5517,7 @@ public partial class FootPlayer : CharacterBody3D, Core.IOriginShiftAware
         // slight FOV widening while running reads as effort without inducing sickness;
         // a slide pushes it further, because the speed is the whole reward
         float targetFov = running && groundSpeed > WalkSpeed * 1.2f ? RunFov : BaseFov;
-        targetFov = Mathf.Lerp(targetFov, SlideFov, _slideBlend);
+        targetFov = Mathf.Lerp(targetFov, SlideFov, _slideBlend) * SceneZoom;
         // a held optic wins, and settles faster: a zoom that drifts in reads as lag
         if (FovOverride is { } zoom)
         {

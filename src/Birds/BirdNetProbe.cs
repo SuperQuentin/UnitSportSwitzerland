@@ -21,6 +21,9 @@ namespace UnitSport.Birds;
 /// and A's journal scores it.</item>
 /// <item>A walks up to a resting bird (no shot): the server flushes it and B must see it take off.</item>
 /// </list>
+/// With <c>--birdcoots</c> (#3290, tools/cootnetcheck.sh: the lake fixture, the server's <c>--cootraft</c>) instead:
+/// A looks at a raft of coots and both must see the same dance from the same start; B leaves and comes back into it;
+/// A's shot ends it for both.
 /// Windowed, each role saves zoomed pictures of those moments to <c>test_output/birdnet_&lt;role&gt;_*.png</c>.
 /// Roles talk through chat lines. Scratch inventory; the journal is the machine's real <c>user://birds.json</c>.
 /// </summary>
@@ -48,6 +51,14 @@ public partial class BirdNetProbe : ChatProbe
         Expect(!life.Authority, "this client is not the authority on the birds");
         Expect(Enumerable.Range(0, BirdCatalog.All.Length).All(i => BirdCatalog.All[i].Index == i), "species index = catalogue position (the wire name)");
         life.Month = 10;   // the same hunting season everywhere
+
+        if (CmdArgs.Has("--birdcoots"))
+        {
+            if (CmdArgs.Has("--cootzoom")) await CootsZoom(Me!, life);
+            else if (_role == "A") await CootsA(Me!, life); else await CootsB(Me!, life);
+            await Finish(1.0);
+            return;
+        }
 
         Expect(await Until(() => life.Birds.Count(b => b.Remote) >= 3, 90), $"the server sent birds ({life.Birds.Count(b => b.Remote)})");
         await Seconds(2.0);
@@ -250,6 +261,170 @@ public partial class BirdNetProbe : ChatProbe
             await Snap(me, "approach_after", calm, zoom: false);
         }
         Say("seen");
+    }
+
+    private static List<Bird> Dancers(BirdLife life) => life.Birds.Where(b => b.Dancing).OrderBy(b => b.Id).ToList();
+
+    /// <summary>What makes two peers' dance one: each dancer's id, place in the ring and start.</summary>
+    private static string Dance(BirdLife life) => string.Join(";", Dancers(life).Select(b =>
+        string.Create(CultureInfo.InvariantCulture, $"{b.Id}{(b.DanceIndex == b.DanceSoloist ? "*" : "")}:{b.DanceIndex}/{b.DanceCount}:{b.DanceStart % 1024:F1}")));
+
+    private static bool SameDance(string a, string b)
+    {
+        var x = a.Split(';'); var y = b.Split(';');
+        if (x.Length != y.Length) return false;
+        for (int i = 0; i < x.Length; i++)
+        {
+            var p = x[i].Split(':'); var q = y[i].Split(':');
+            if (p.Length != 3 || q.Length != 3 || p[0] != q[0] || p[1] != q[1]
+                || Math.Abs(double.Parse(p[2], CultureInfo.InvariantCulture) - double.Parse(q[2], CultureInfo.InvariantCulture)) > 0.25) return false;
+        }
+        return true;
+    }
+
+    private static bool OnRing(BirdLife life) => Dancers(life).All(b =>
+        // the soloist is in the middle for its solo: a client back on a loaded machine may come back right then
+        b.DanceIndex == b.DanceSoloist && Net.ClockSync.SimNow - b.DanceStart is > CootDance.SoloStart and < CootDance.SoloEnd + 0.3f
+        || Mathf.Abs(new Vector2(b.Node.GlobalPosition.X - b.DanceCentre.X, b.Node.GlobalPosition.Z - b.DanceCentre.Z).Length() - b.DanceRadius) < 0.3f);
+
+    /// <summary>Waits for the solo and checks it here: exactly one soloist, in the middle; returns its bird's id (0: none).</summary>
+    private async Task<int> WatchSolo(BirdLife life)
+    {
+        double Age() => Dancers(life).Count > 0 ? Net.ClockSync.SimNow - Dancers(life)[0].DanceStart : -1;
+        bool there = await Until(() => Age() >= CootDance.SoloStart + 3, 45);
+        var solo = Dancers(life).Where(b => b.DanceIndex == b.DanceSoloist).ToList();
+        bool middle = solo.Count == 1 && new Vector2(solo[0].Node.GlobalPosition.X - solo[0].DanceCentre.X, solo[0].Node.GlobalPosition.Z - solo[0].DanceCentre.Z).Length() < 0.4f;
+        Expect(there && middle, $"one soloist, alone in the middle ({solo.Count}, #{(solo.Count > 0 ? solo[0].Id : 0)}, {Age():F1} s in)");
+        return solo.Count == 1 ? solo[0].Id : 0;
+    }
+
+    /// <summary>After the solo, in the chase: every dancer, the soloist too, on the ring.</summary>
+    private async Task BackOnRing(BirdLife life)
+    {
+        double Age() => Dancers(life).Count > 0 ? Net.ClockSync.SimNow - Dancers(life)[0].DanceStart : -1;
+        Expect(await Until(() => Age() >= CootDance.SoloEnd + 0.5, 20) && OnRing(life), $"back on the ring for the chase ({Age():F1} s in)");
+    }
+
+    /// <summary>Stands on the lake's beach, 28 m east of the course's start (the water begins at 40), looking east or west.</summary>
+    private async Task Beach(FootPlayer me, BirdLife life, float north, bool east)
+    {
+        var at = me.GlobalPosition with { X = me.GlobalPosition.X + 28f, Z = me.GlobalPosition.Z - north };
+        at.Y = life.Ground(at) + 0.5f;
+        me.LeaveInterior(at, 0f);
+        me.Velocity = Vector3.Zero;
+        me.LookYaw = east ? -Mathf.Pi * 0.5f : Mathf.Pi * 0.5f;
+        me.LookPitch = -0.1f;
+        await Until(() => me.IsOnFloor(), 5);
+    }
+
+    private async Task CootsA(FootPlayer me, BirdLife life)
+    {
+        await Beach(me, life, 0f, east: false);
+        Expect(await Until(() => life.Birds.Count(b => b.Species.Name == "Eurasian Coot" && b.State == Bird.Mode.Swimming) >= 3, 40), "the raft swims off the beach");
+        bool ready = false;
+        for (int i = 0; i < 30 && !ready; i++) { Say("hello"); ready = await Heard("B", "ready", 3); }
+        if (!ready) { Fail("B never joined"); return; }
+        Expect(Dancers(life).Count == 0, "nobody looking, no dance");
+        me.LookYaw = -Mathf.Pi * 0.5f;   // turn the view only: in third person the body keeps its heading
+        Expect(await Until(() => Dancers(life).Count >= 3, 6), $"looking at them, they dance ({Dancers(life).Count})");
+        await Seconds(7.0);
+        Expect(OnRing(life), "the dancers are on their ring");
+        Say("dance " + Dance(life));
+        if (Dancers(life).FirstOrDefault() is { } first) await Snap(me, "coots", () => first.DanceCentre, 8f);
+        if (!await Heard("B", "back", 40)) { Fail("B never came back"); return; }
+        int soloist = await WatchSolo(life);
+        Say("solo " + soloist);
+        await BackOnRing(life);
+        await Heard("B", "chase", 20);
+        var dancers = Dancers(life);
+        int gun = Enumerable.Range(0, Inventory.Size).FirstOrDefault(i => _items.Inventory[i].Id == ItemId.Shotgun, -1);
+        if (gun < 0) { Fail("no shotgun"); return; }
+        if (!Enumerable.Range(0, Inventory.Size).Any(i => _items.Inventory[i].Id == ItemId.Shells)) _items.Inventory.Add(ItemId.Shells, 5);
+        me.LookPitch = 1.2f;
+        await Seconds(0.3);
+        _items.UseSlot(me, gun);
+        Say("fired");
+        Expect(dancers.Count > 0 && await Until(() => dancers.All(b => !b.Dancing && b.State == Bird.Mode.Flying), 5), "the shot ends the dance and they fly");
+        await Heard("B", "done", 20);
+    }
+
+    /// <summary>
+    /// <c>--cootzoom</c>, one client as a person plays (windowed, third person): 10 m from the server's dancing raft, the
+    /// mouse captured and never still, the zoom comes on the solo; a picture of it.
+    /// </summary>
+    private async Task CootsZoom(FootPlayer me, BirdLife life)
+    {
+        await Beach(me, life, 0f, east: false);
+        Expect(await Until(() => life.Birds.Count(b => b.Species.Name == "Eurasian Coot" && b.State == Bird.Mode.Swimming) >= 3, 40), "the raft swims off the beach");
+        me.LookYaw = -Mathf.Pi * 0.5f;
+        Expect(await Until(() => Dancers(life).Count >= 3, 6), $"looking at them, they dance ({Dancers(life).Count})");
+        var centre = Dancers(life)[0].DanceCentre;
+        double began = Dancers(life)[0].DanceStart;
+        float Age() => (float)(Net.ClockSync.SimNow - began);
+        var at = centre + Vector3.Left * 10f;
+        at.Y = life.Ground(at) + 0.5f;
+        me.LeaveInterior(at, 0f);
+        me.Velocity = Vector3.Zero;
+        me.LookYaw = -Mathf.Pi * 0.5f;
+        me.LookPitch = -0.15f;
+        // the captured mouse a person has; this window is a test's, which never takes the real pointer
+        if (!MouseCapture.TestWindow) { Fail("a test's window, for the captured mouse"); return; }
+        (MouseCapture.Disabled, MouseCapture.Mode) = (false, Input.MouseModeEnum.Captured);
+        var hand = new MouseHand(this);
+        void Shake() => hand.Shake();
+        await Until(() => Age() >= CootDance.SoloStart - 1f, 45);
+        GetTree().ProcessFrame += Shake;
+        var look = me.LookYaw;
+        float narrow = FootPlayer.BaseFov * SoloZoom.Narrow;
+        Expect(me.Camera.Fov > FootPlayer.BaseFov - 1f, $"before the solo: the player's own view ({me.Camera.Fov:F1} deg)");
+        Expect(await Until(() => me.Camera.Fov < narrow + 0.3f, 7), $"the solo narrows it, the mouse never still ({me.Camera.Fov:F1} deg at {Age():F1} s)");
+        await Until(() => Age() >= CootDance.SoloStart + 3.5f, 8);
+        Expect(me.Camera.Fov < narrow + 0.3f && Mathf.Abs(Mathf.AngleDifference(look, me.LookYaw)) > 0.005f,
+            $"held, the look moving ({Mathf.RadToDeg(Mathf.AngleDifference(look, me.LookYaw)):F1} deg off where it began)");
+        if (DisplayServer.GetName() != "headless")
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var path = ProjectSettings.GlobalizePath("res://test_output/birdnet_cootzoom.png");
+            GetViewport().GetTexture().GetImage().SavePng(path);
+        }
+        Expect(await Until(() => me.Camera.Fov > FootPlayer.BaseFov - 0.05f, 10), $"after the solo the player's own view again ({me.Camera.Fov:F1} deg)");
+        GetTree().ProcessFrame -= Shake;
+    }
+
+    private async Task CootsB(FootPlayer me, BirdLife life)
+    {
+        var home = me.GlobalPosition;
+        await Beach(me, life, 4f, east: false);
+        Expect(await Heard("A", "hello", 90), "heard A");
+        Say("ready");
+        Expect(await Heard("A", "dance", 60), "A sees them dance");
+        var theirs = (_heard.LastOrDefault(l => l.Contains("PN A dance")) ?? "").Split(' ').Last();
+        Expect(SameDance(Dance(life), theirs), $"the same dancers in the same places from the same start (mine {Dance(life)}, A's {theirs})");
+        Expect(OnRing(life), "and on the ring here too");
+        // away until the puppets are gone, then back into the middle of it
+        var beach = me.GlobalPosition;
+        var away = beach + Vector3.Left * 600f;
+        me.LeaveInterior(away with { Y = life.Ground(away) + 0.5f }, 0f);
+        Expect(await Until(() => Dancers(life).Count == 0, 10), "600 m off, the coots are not sent");
+        me.LeaveInterior(beach, 0f);
+        me.LookYaw = -Mathf.Pi * 0.5f;
+        Expect(await Until(() => Dancers(life).Count >= 3, 10), $"back mid-dance, they are dancing ({Dancers(life).Count})");
+        await Seconds(1.0);
+        double age = Dancers(life).Count > 0 ? Net.ClockSync.SimNow - Dancers(life)[0].DanceStart : 0;
+        Expect(SameDance(Dance(life), theirs) && age > 8 && OnRing(life), $"at the dance's own moment ({age:F1} s in: {Dance(life)})");
+        Expect(life.TunePlaying, "with the tune");
+        if (Dancers(life).FirstOrDefault() is { } first) await Snap(me, "coots", () => first.DanceCentre, 8f);
+        var dancers = Dancers(life);
+        Say("back");
+        int soloist = await WatchSolo(life);
+        Expect(await Heard("A", "solo", 30) && (_heard.LastOrDefault(l => l.Contains("PN A solo")) ?? "").Split(' ').Last() == soloist.ToString(CultureInfo.InvariantCulture),
+            $"the same soloist as A's (#{soloist})");
+        await BackOnRing(life);
+        Say("chase");
+        dancers = Dancers(life);
+        Expect(await Heard("A", "fired", 30), "A fired");
+        Expect(dancers.Count > 0 && await Until(() => dancers.All(b => !b.Dancing && b.State == Bird.Mode.Flying), 5), "the shot ended it here too and they fly");
+        Say("done");
     }
 
     /// <summary>Turns the view toward a point (yaw and pitch, either sign convention) until the camera looks at it.</summary>

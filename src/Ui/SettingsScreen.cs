@@ -141,6 +141,8 @@ public partial class SettingsScreen : Screen
                 "Over the shoulder on foot, chase view mounted (V in game)");
             UiKit.ToggleRow(rows, "Emote window", s.FaceMirror, on => GameSettings.Current.FaceMirror = on,
                 "In first person, a small window shows you while you make a face, emote or dance");
+            UiKit.ToggleRow(rows, "Zoom on scenes", s.SceneZoom, on => GameSettings.Current.SceneZoom = on,
+                "A gentle zoom when a coot dances alone in front of you on foot; moving or looking ends it. Never in VR");
             UiKit.OptionRow(rows, "Hotbar", new[] { "Always", "Fade out", "Hidden" }, (int)s.Hotbar,
                 i => GameSettings.Current.Hotbar = (HotbarMode)i,
                 "Fade shows it a few seconds after a change; the item in hand stays in the bottom-right corner. Touch keeps it always");

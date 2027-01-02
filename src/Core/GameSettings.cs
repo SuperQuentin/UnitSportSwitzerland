@@ -451,6 +451,9 @@ public sealed class GameSettings : RealSettings
     /// </summary>
     public bool CartoonDefault { get; set; } = true;
 
+    /// <summary>A gentle zoom on something worth a closer look: a coot's solo (#3290). Never in VR.</summary>
+    public bool SceneZoom { get; set; } = true;
+
     /// <summary>Camera shake strength, 0 (off) .. 1.</summary>
     public float ScreenShake { get; set; } = 1f;
 
