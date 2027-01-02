@@ -22,6 +22,7 @@ public static partial class InteriorGenerator
         Take(CinemaPieces);
         Take(ArcadePieces);
         Take(DiningPieces);
+        Take(CommercePieces);
         Take(ToiletPieces);
         Take(DecorPieces);
         var room = new RoomPlan { X1 = 8, Z1 = 8 };

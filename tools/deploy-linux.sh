@@ -81,7 +81,7 @@ OUT=test_output/deploy; mkdir -p "$OUT"
 BUILD=build/linux; BIN=UnitSportSwitzerland.x86_64
 GODOT_VER=$(sed -n 's/.*Godot\.NET\.Sdk\/\([0-9.]*\).*/\1/p' UnitSportSwitzerland.csproj)
 DOTNET_MAJOR=$(sed -n 's/.*<TargetFramework>net\([0-9]*\)\..*/\1/p' UnitSportSwitzerland.csproj | head -1)
-VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION=$(git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo dev) # realistic-pack (#3299) is a tag too
 
 say()  { printf '\n== %s\n' "$*"; }
 die()  { echo "ERROR: $*" >&2; exit 1; }

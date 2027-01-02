@@ -69,6 +69,8 @@ public partial class NameTag : Label3D
             _note = _body.TagNote;
             Refresh();
         }
+        // a box standing still is not a person to name (#3294)
+        Visible = Text.Length > 0 && !(_body.InBox && !_body.BoxMoving);
         if (Visible) GlobalPosition = _body.HeadTop + Vector3.Up * Lift;
     }
 

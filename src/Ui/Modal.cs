@@ -299,6 +299,14 @@ public partial class Modal : Control
         _cancel?.Invoke();
     }
 
+    /// <summary>Gives the first button the focus when nothing has it: for a dialog that opens by itself, so keys and a pad can still answer.</summary>
+    public void KeepFocus()
+    {
+        if (GetViewport().GuiGetFocusOwner() is { } owner && IsAncestorOf(owner)) return;
+        GD.Print($"[modal] focus taken back from {GetViewport().GuiGetFocusOwner()?.GetPath().ToString() ?? "nobody"}");
+        (FindChildren("*", nameof(Button), true, false).FirstOrDefault() as Button)?.GrabFocus();
+    }
+
     public void CloseModal()
     {
         if (Current == this) Current = null;

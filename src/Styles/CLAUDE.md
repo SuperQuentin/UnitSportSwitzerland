@@ -22,6 +22,7 @@ touches its topic; search with `grep -ril <word> docs/notes/styles`.
 - `realistic-grass` — #2732: grass, flowers and stones near the eye (`GroundScatter`, `GroundMask`), the growth table, its options
 - `realistic-ground-cost` — the near leaves in fewer triangles in Cartoon and the realistic styles (`GroundErrorPx`, `LeafSimplify`), their own light shadow mesh; no cracks, PS1 and a phone's Cartoon whole
 - `realistic-plants` — #2885: the realistic styles' vine rows (three details, no edge at 62 m), hedges, garden trees, terrace walls and steps: `RealPlants`, `RealGeo`, `real_plant`, `real_masonry`, `tools/trees/plants.py`
+- `realistic-pack` — #3299: desktop builds download the realistic textures on first use: the pack, its name, its release, asking, `--packfeed`, testing an export
 - `photos-on-leaves` — #2732: SWISSIMAGE on the earth frame, what exists and what is missing
 - `look-lab` — #2729: `/style reload [checkout]`, `/look env.x v`, `tools/realistic/lab.sh` + `ask.py` (one open game, dozens of pictures beside their photos), `import.sh` in the small slot
 - `swissimage` — SWISSIMAGE: TerrainPreprocessor --photos (WMS, © swisstopo), PhotoLayer's Texture2DArray + photo_slot instance uniform, the blend, client-local

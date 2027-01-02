@@ -163,6 +163,9 @@ public static class LootTables
         [FurnitureType.Desk] = new(0.40f, 1, 2, new[] { P(Gadgets, 40), P(Wire, 30), P(Scrap, 30), P(Optics, 1.5f) }, 0.35f, 5, 50),
         [FurnitureType.Crate] = new(0.20f, 2, 4, new[] { P(Scrap, 45), P(Minerals, 30), P(Tins, 15), P(Parts, 10) }),
         [FurnitureType.Rack] = new(0.20f, 2, 4, new[] { P(Scrap, 45), P(Minerals, 30), P(Tins, 15), P(Parts, 10) }),
+        // #3301: a shop's aisles and chilled shelves hold what its racks and a fridge did
+        [FurnitureType.Gondola] = new(0.20f, 2, 4, new[] { P(Scrap, 45), P(Minerals, 30), P(Tins, 15), P(Parts, 10) }),
+        [FurnitureType.ChilledCabinet] = new(0.25f, 1, 3, new[] { P(Food, 60), P(Water, 40), P(Beer, 7) }),
         [FurnitureType.Workbench] = new(0.15f, 2, 4, new[] { P(Hardware, 50), P(Parts, 25), P(Scrap, 25) }),
         [FurnitureType.Car] = new(0.30f, 1, 2, new[] { P(VehicleParts, 100) }, 0.15f, 1, 10),
         [FurnitureType.HayBale] = new(0.60f, 0, 1, new[] { P(BarnStuff, 100) }),
@@ -741,7 +744,39 @@ public static class LootTables
         var f = layout.Furniture[furnitureIndex];
         if (MatchEpoch?.Invoke(layout.Key) != null)
             return MatchLoot.Roll(MatchLoot.ForFurniture(f.Type), RngFor(layout.Key, furnitureIndex, epoch));
-        return Roll(layout.Kind, f.Type, RngFor(layout.Key, furnitureIndex, epoch), AbundanceFor(layout, f.Type), layout.RoomOf(f)?.Type);
+        var stacks = Roll(layout.Kind, f.Type, RngFor(layout.Key, furnitureIndex, epoch), AbundanceFor(layout, f.Type), layout.RoomOf(f)?.Type);
+        if (StaffItem(layout, furnitureIndex) is { } item) stacks.Add(item);
+        return stacks;
+    }
+
+    /// <summary>
+    /// The staff key or card a front room's drawer holds (#3301), with the business's code in its data; null for almost
+    /// every piece. Two businesses in three have left one out, in the same piece every period.
+    /// </summary>
+    public static ItemStack? StaffItem(InteriorLayout layout, int furnitureIndex)
+    {
+        foreach (var d in layout.InnerDoors)
+        {
+            if (d.Lock == DoorLock.None || d.Floor != layout.Below) continue;
+            if (Core.Fnv.Unit($"{layout.Key}|staffitem|{d.Unit}") >= 0.65 || KeyPlace(layout, d.Unit) != furnitureIndex) continue;
+            return new ItemStack(d.Lock == DoorLock.Card ? ItemId.StaffCard : ItemId.StaffKey, 1, StaffDoorLock.Code(layout.Key, d.Unit));
+        }
+        return null;
+    }
+
+    /// <summary>Where a business keeps its staff item: a desk of its front room, else any other piece one searches; -1 for none.</summary>
+    public static int KeyPlace(InteriorLayout layout, int unit)
+    {
+        int best = -1;
+        for (int i = 0; i < layout.Furniture.Count; i++)
+        {
+            var f = layout.Furniture[i];
+            if (f.Floor != layout.Below || !IsLootable(f.Type) || IsLocked(f.Type) || f.Type == FurnitureType.ShopCounter) continue;
+            if (layout.RoomOf(f) is not { Type: RoomType.Shop or RoomType.BankHall } r || r.Type == RoomType.Shop && unit >= 0 && r.Unit != unit) continue;
+            if (f.Type == FurnitureType.Desk) return i;
+            if (best < 0) best = i;
+        }
+        return best;
     }
 
     /// <summary>A name for the prompt: "Search the fridge".</summary>

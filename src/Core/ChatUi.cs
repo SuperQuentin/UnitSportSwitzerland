@@ -43,6 +43,8 @@ public partial class ChatUi : CanvasLayer
 
     // PanelBottom clears the hotbar (Items/InventoryUi: 50 px slots, 14 px off the bottom) on a narrow window
     private const int Width = 480, Left = 16, PanelBottom = -76, PanelMargin = 10;
+    /// <summary>The right edge of the chat's column, floating lines and input alike: centred text keeps right of it.</summary>
+    public const int ColumnRight = Left + Width;
     /// <summary>Between the input and the scrollback above it, and between two lines (both lists).</summary>
     private const int ColumnGap = 8, LineGap = 3;
 
@@ -1281,6 +1283,8 @@ public partial class ChatUi : CanvasLayer
 
         if (!_panel.Visible)
         {
+            // Enter answers a dialog that is up (the realistic pack's can open in a world, #3299), it does not open the chat
+            if (Ui.Modal.Current != null) return;
             // Enter opens the box; slash opens it pre-filled, the way most games do it.
             if (key.PhysicalKeycode is Key.Enter or Key.KpEnter)
             {

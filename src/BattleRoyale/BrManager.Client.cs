@@ -246,7 +246,7 @@ public partial class BrManager
     /// <summary>
     /// Living opponents within <see cref="RadarRange"/> of me, as map points, for the minimap's radar
     /// (#359): not team-mates (they have their arrows), and not anyone hidden under a camo net or
-    /// inside a hay hideout (<see cref="Build.Gadgets.Hidden"/>).
+    /// inside a hay hideout (<see cref="Build.Gadgets.Hidden"/>), and not under a cardboard box standing still (#3294).
     /// </summary>
     public IEnumerable<Vector2> Nearby()
     {
@@ -261,7 +261,8 @@ public partial class BrManager
             if (GetNodeOrNull<FootPlayer>("../Players/" + PlayerReplication.NodeName(e.Peer)) is not { } body) continue;
             var d = body.GlobalPosition - me.GlobalPosition;
             if (new Vector2(d.X, d.Z).Length() > range) continue;
-            if (!horn && (Build.Gadgets.Hidden(body.GlobalPosition) || Items.SwissItems.InSmoke(body.Global))) continue;
+            // a still cardboard box is one more thing lying about (#3294)
+            if (!horn && (Build.Gadgets.Hidden(body.GlobalPosition) || Items.SwissItems.InSmoke(body.Global) || body.InBox && !body.BoxMoving)) continue;
             yield return ZonePoint(body.GlobalPosition);
         }
     }

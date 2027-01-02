@@ -13,8 +13,14 @@ public partial class BotTag : Label3D
     /// <summary>Over the head of a standing figure.</summary>
     private const float Height = 2.25f;
 
+    private readonly FootPlayer _body;
+
+    /// <summary>A still cardboard box is not marked (#3294).</summary>
+    public override void _Process(double delta) => Visible = !(_body.InBox && !_body.BoxMoving);
+
     public BotTag(FootPlayer body)
     {
+        _body = body;
         Name = "BotTag";
         Text = string.IsNullOrEmpty(body.BotName) ? "BOT" : $"{body.BotName}\nBOT";
         FontSize = 36;

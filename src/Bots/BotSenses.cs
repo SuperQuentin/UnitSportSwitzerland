@@ -67,10 +67,12 @@ public sealed class BotSenses
         {
             if (other == me || other.Eliminated || !other.IsInsideTree() || (other.Npc && !other.Bot)) continue;
             if (FootPlayer.NetId(other.Name) is not long id) continue;
-            var chest = other.GlobalPosition + Vector3.Up * 1.2f;
+            // under a cardboard box (#3294) it is lower, and a still one is only furniture a few metres off
+            var chest = other.GlobalPosition + Vector3.Up * (other.InBox ? 0.65f : 1.2f);
             var to = chest - eye;
             float d = to.Length();
             if (d > SightRange || d < 0.01f) continue;
+            if (other.InBox && !Items.CardboardBoxRules.BotNotices(other.BoxMoving, d)) continue;
             var flat = new Vector3(to.X, 0, to.Z);
             if (d > NearSense && flat.LengthSquared() > 0.01f && flat.Normalized().Dot(ahead) < cosHalf) continue;
             // nothing solid between the eyes and the chest (other figures do not hide anyone)

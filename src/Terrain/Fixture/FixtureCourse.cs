@@ -17,6 +17,7 @@ namespace UnitSport.Terrain.Fixture;
 /// <item><c>verge</c>: two bends with 6 m of grass verge then a tree line on each side.</item>
 /// <item><c>lifts</c> (#3435): a ski area with one of every type of lift (<see cref="FixtureLifts"/>).</item>
 /// <item><c>forest</c> (#2731): a footpath through conifers on a slope, with a clearing.</item>
+/// <item><c>summit</c> (#3295): a 170 m round hill to walk up, flat round it.</item>
 /// <item><c>lake</c> (#299): a 2.6 x 2 km lake east of the start, with a beach, a 150 m shelf, a
 /// drop-off to 25 m and a river coming in from the west; a slipway road runs into it.</item>
 /// <item><c>airport</c> (#422): a full small airport (#2580), flat: a 2.7 km runway, a taxiway, a terminal with eight stands,
@@ -33,7 +34,7 @@ public sealed class FixtureCourse
     public List<(RoadClass Class, List<(double X, double Y, double Z)> Points)> Roads { get; } = new();
     public List<(double X, double Y, double Z, float Height)> Trees { get; } = new();
 
-    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town", "vineyard", "forest", "lifts" };
+    public static readonly string[] Names = { "flat", "straight", "hairpin", "narrow", "junction", "verge", "lake", "parking", "airport", "garage", "site", "crag", "hamlet", "fun", "town", "vineyard", "forest", "lifts", "scan", "summit" };
 
     /// <summary>The ground as a function, instead of following the roads; null: <see cref="Ground"/>'s roads.</summary>
     public Func<double, double, double>? Terrain { get; init; }
@@ -91,6 +92,9 @@ public sealed class FixtureCourse
 
     /// <summary>A road's own width (m), by its index in <see cref="Roads"/>; the others are their class's default.</summary>
     public Dictionary<int, float> RoadWidths { get; } = new();
+
+    /// <summary>The roads that are bridge decks (#3292), by their index in <see cref="Roads"/>.</summary>
+    public HashSet<int> Bridges { get; } = new();
 
     /// <summary>
     /// A venue standing in a block (#1396): its kind, a point inside the block, metres from the start. The source makes
@@ -208,9 +212,34 @@ public sealed class FixtureCourse
         "town" => Town(),
         "vineyard" => Vineyard(),
         "forest" => Forest(),
+        "scan" => Scan.Create(),
         "lifts" => FixtureLifts.Create(),
+        "summit" => Summit(),
         _ => null,
     };
+
+    /// <summary>A round hill on the flat, its top <see cref="SummitEast"/> m east of the spawn (#3295, <c>--arrivalcheck</c>).</summary>
+    public const double SummitEast = 900, SummitRadius = 500, SummitHeight = 170;
+
+    private static FixtureCourse Summit() => Grove(new()
+    {
+        Name = "summit",
+        Terrain = (x, y) =>
+        {
+            double r = Math.Sqrt((x - SummitEast) * (x - SummitEast) + y * y);
+            return FlatHeight + (r < SummitRadius ? SummitHeight * 0.5 * (1 + Math.Cos(Math.PI * r / SummitRadius)) : 0);
+        },
+        Extent = (-200, -1000, 2000, 1000),
+    });
+
+    /// <summary>A grove just west of the summit's top: walking up from the east, the view ahead is closed (#3295).</summary>
+    private static FixtureCourse Grove(FixtureCourse c)
+    {
+        for (double x = SummitEast - 72; x <= SummitEast - 12; x += 5)
+            for (double y = -60; y <= 60; y += 5)
+                c.Trees.Add((x, y, c.Terrain!(x, y), 22f));
+        return c;
+    }
 
     /// <summary>
     /// A mountain forest (#2731): a footpath along a slope that falls to the south, conifers of all sizes about 6 m apart

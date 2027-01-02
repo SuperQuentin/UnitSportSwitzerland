@@ -73,12 +73,25 @@ public partial class SettingsScreen : Screen
             CinemaRow(rows, "Cinema video", s.CinemaVideo, q => GameSettings.Current.CinemaVideo = q);
             // Realistic+ needs Forward+ through a relaunch, which a phone cannot do (#63)
             var styles = Styles.StyleKit.MenuStyles.Where(v => Platform.CanSpawnProcesses || !Styles.StyleKit.NeedsForwardPlus(v)).ToArray();
-            UiKit.OptionRow(rows, "Visual style", styles.Select(Styles.StyleKit.Label).ToArray(),
-                Math.Max(0, Array.IndexOf(styles, s.VisualStyle)),
+            OptionButton? row = null;
+            void Pick(int i)
+            {
+                Styles.StyleKit.ChooseSetting(styles[i]);
+                if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active) AskForwardPlus(this, Shell);
+            }
+            // the style shown, not the saved one: a realistic one waiting for its textures shows Cartoon (#3299)
+            row = UiKit.OptionRow(rows, "Visual style", styles.Select(Styles.StyleKit.Label).ToArray(),
+                Math.Max(0, Array.IndexOf(styles, Styles.StyleKit.Style)),
                 i =>
                 {
-                    Styles.StyleKit.ChooseSetting(styles[i]);
-                    if (Styles.StyleKit.NeedsForwardPlus(styles[i]) && !Styles.StyleKit.OnForwardPlus && !XR.XrSession.Active) AskForwardPlus(this, Shell);
+                    int was = Math.Max(0, Array.IndexOf(styles, Styles.StyleKit.Style));
+                    if (RealisticPackPrompt.Ensure(styles[i], () =>
+                        {
+                            if (IsInstanceValid(this)) Pick(i); else Styles.StyleKit.ChooseSetting(styles[i]);
+                            GameSettings.Current.Commit();
+                            if (IsInstanceValid(row)) row!.Selected = i;
+                        })) Pick(i);
+                    else row!.Selected = was;   // the previous style stays until the textures are in
                 }, "How the world looks, never what it does. Realistic+ needs a strong graphics card");
             RealisticRow(rows);
             if (!Platform.IsStandaloneVr) // the headset paces the frames
@@ -106,6 +119,8 @@ public partial class SettingsScreen : Screen
                 v => GameSettings.Current.AmbienceVolume = (float)v, Percent);
             UiKit.SliderRow(rows, "Music", 0, 1, 0.05, s.MusicVolume,
                 v => GameSettings.Current.MusicVolume = (float)v, Percent);
+            UiKit.ToggleRow(rows, "Arrival music", s.ArrivalMusic, on => GameSettings.Current.ArrivalMusic = on,
+                "A piece where the view opens, after a long walk, ski or bicycle ride up");
             UiKit.OptionRow(rows, "Engine voice", new[] { "Realistic", "PS1 SPU", "NES 2A03", "C64 SID", "Genesis FM" }, (int)s.EngineVoice,
                 i => GameSettings.Current.EngineVoice = (UnitSport.Audio.EngineVoice)i, "Which sound chip the engines are rendered as");
             UiKit.ToggleRow(rows, "Variometer", s.Variometer, on => GameSettings.Current.Variometer = on,
@@ -171,6 +186,8 @@ public partial class SettingsScreen : Screen
                 v => v <= 0 ? "off" : $"{v:F0} min", "The last minutes of everyone in view, for the movie studio (F5 or Pause > Save clip)");
             UiKit.ToggleRow(rows, "Find servers on your network", s.LanDiscovery, on => GameSettings.Current.LanDiscovery = on,
                 "Lists LAN servers on the Multiplayer screen");
+            UiKit.ToggleRow(rows, "Others may tie a balloon to me", s.BalloonOk, on => GameSettings.Current.BalloonOk = on,
+                "A sky balloon takes you a kilometre up. You can always tie one to yourself, and jump cuts the line");
             // the adventure's navigation (#1226)
             rows.AddChild(UiKit.Spacer(6));
             rows.AddChild(UiKit.Section("Adventure"));

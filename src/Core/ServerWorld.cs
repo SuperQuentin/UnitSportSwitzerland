@@ -550,6 +550,11 @@ public partial class ServerWorld : Node3D, IOriginContainer
         // held-item events (a shot, a flash) are relayed through here; placed objects (planted
         // flags, stuck photos) are owned, checked and saved here
         Items.ItemEvents.Create(this, origin, server: true);
+        // sky balloons (#3293): who may be taken up is decided here
+        var balloons = Items.Balloons.Create(this, server: true, networked: true);
+        balloons.BodyOf = peer => _players?.GetNodeOrNull<Player.FootPlayer>(Net.PlayerReplication.NodeName(peer));
+        balloons.IndoorsOf = peer => (_interiors?.SpaceOf(peer) ?? "") != "";
+        balloons.RacingOf = peer => race.RaceOf(peer) != 0;
         Combat.SwordService.Create(this, origin, server: true);   // #1371
         ShootingRange.RangeService.Create(this, server: true);   // who holds a lane, the series, the scores (#2407)
 
@@ -579,6 +584,16 @@ public partial class ServerWorld : Node3D, IOriginContainer
         Items.PhotoTransfer.Create(this, server: true);
         _placed = Items.PlacedObjects.Create(this, origin, server: true, pavingLift: PavingLiftOfPlace());
         _placed.NameOf = _chat.NameOfPeer;
+        // the town an absent owner's likes are told with (#3291): the nearest within 5 km
+        _placed.PlaceNameOf = at =>
+        {
+            Place? best = null;
+            double near = 5000;
+            foreach (var p in places?.Places ?? new())
+                if (p.Kind == PlaceKind.Town && at.HorizontalDistanceTo(Phone.PhoneScreens.GlobalOf(p)) is var d && d < near)
+                    (best, near) = (p, d);
+            return best?.Name ?? "";
+        };
         // one player at a time at each set-up telescope (#1440)
         Items.Telescopes.Create(this, server: true);
         // every player out of a peer's interest, once a second: the telescope's labels (#1852)

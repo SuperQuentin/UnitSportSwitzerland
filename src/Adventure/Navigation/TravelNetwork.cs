@@ -34,7 +34,7 @@ public sealed class UnlockTracker
 /// <summary>A trip asked for: who asks, from where, to where. <see cref="FromSign"/> null = from the map, the Journal or the phone.</summary>
 public readonly record struct TravelAsk(
     TravelMode Mode, bool Admin, bool Active, bool InMatch, bool Down, bool Driving, bool Racing,
-    TravelBook Book, Poi? To, Poi? FromSign, double E, double N, long Now, long Balance);
+    TravelBook Book, Poi? To, Poi? FromSign, double E, double N, long Now, long Balance, bool Boxed = false);
 
 /// <summary>
 /// The travel network's rules (#1226, navigation plan 5): which POIs are travel points, their unlock radii, the
@@ -156,9 +156,15 @@ public static class TravelNetwork
         var fromKind = a.FromSign is { } s ? KindOf(s.Kind) : TravelKind.Rail;
         long fromLine = a.FromSign?.LineKey ?? 0;
         var fare = rules.Price(fromKind, fromLine, KindOf(to.Kind), to.LineKey, Distance(to, a.E, a.N), a.Book.HasGa, a.Book.HasHalfFare);
+        // under a cardboard box (#3294), station sign to station: parcel post, cheaper, and one arrives still in the box
+        if (IsParcel(a.Boxed, a.FromSign, to)) fare = fare with { Chf = Items.CardboardBoxRules.ParcelFare(fare.Chf), Basis = "parcel post" };
         if (fare.Chf > a.Balance) return (TravelRefusal.CantAfford, fare);
         return (TravelRefusal.None, fare);
     }
+
+    /// <summary>Whether a trip goes as parcel post (#3294): in the box, from a rail station's sign to a rail station.</summary>
+    public static bool IsParcel(bool boxed, Poi? fromSign, Poi to) =>
+        boxed && fromSign != null && KindOf(fromSign.Kind) == TravelKind.Rail && KindOf(to.Kind) == TravelKind.Rail;
 
     /// <summary>The refusal as a player reads it.</summary>
     public static string Why(TravelRefusal r) => r switch

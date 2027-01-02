@@ -273,7 +273,7 @@ public sealed class BotVisit
         float y = layout.FloorY(Math.Min(layout.Below, layout.Floors.Count - 1));
         var pos = bot.Body.GlobalPosition;
         int start = InteriorNav.RoomAt(floor, PlanPoint(placement, pos));
-        var rooms = start < 0 ? new List<int>() : InteriorNav.Reachable(floor, start);
+        var rooms = start < 0 ? new List<int>() : InteriorNav.Reachable(floor, start, layout.InnerDoors, layout.Below);
         rooms.Reverse();
         // now and then one on the way, not always the very far end
         if (rooms.Count > 1 && _rng.Next(3) == 0) (rooms[0], rooms[1]) = (rooms[1], rooms[0]);
