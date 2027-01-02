@@ -277,6 +277,7 @@ src/Build/               quick  --buildcheck --systems ui,physics,build
 src/Build/               net    tools/buildnetcheck.sh
 src/Build/Gadget         quick  --gadgetcheck --systems ui,physics,build
 src/Build/Gadget         net    tools/gadgetnetcheck.sh
+# #3291: likes on gadgets (use, thumbs-up, away summary, server restart) src/Items/Likes          net    tools/strandnetcheck.sh src/Items/PlacedObjects  net    tools/strandnetcheck.sh src/Items/StrandNetProbe net    tools/strandnetcheck.sh src/Adventure/StrandProgress net tools/strandnetcheck.sh src/Build/GadgetTool     net    tools/strandnetcheck.sh
 src/BattleRoyale/BrPrefab quick  --prefabcheck --systems ui,physics,build
 src/BattleRoyale/BrStruct quick  --prefabcheck --systems ui,physics,build
 src/Loot/                quick  --lootchancecheck

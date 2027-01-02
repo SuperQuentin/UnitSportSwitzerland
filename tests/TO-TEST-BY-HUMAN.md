@@ -2963,3 +2963,11 @@ Needs airport data made after this change (`--airport-sites` over the region):
 On London's leaves built with this PR (`--frame earth`), with a car, at speed:
 - [ ] Drive through Dundas at 43.002662,-81.182953 and the junction at 42.999312,-81.239938, both ways → no step, bump or seam where two junctions' surfaces meet; paint and crosswalks lie on the road
 - [ ] The motorway junction at 42.942601,-81.133112 at full speed → no hump or tilt you feel through the wheel
+
+## Likes on gadgets ([#3291](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3291))
+- [ ] #3291: the thumbs-up sign over another player in VR, through binoculars and in the Realistic style.
+
+With two players on one server, one leaves a zipline and a trampoline, the other uses them:
+- [ ] Ride, bounce, then give a thumbs-up from the emote wheel ("Show" page) facing the gadget, with mouse/keyboard and with a pad -> the toast reads well, the name over the gadget is readable against snow and at night, and the thumbs-up looks like one from the front and the side
+- [ ] In VR: open the wheel (hold R stick up), pick "Thumbs up" turned to the gadget -> it counts, the hand looks right seen from the eye, the label is comfortable to read
+- [ ] Sit under a friend's camo net and by their campfire for a few seconds -> one like each, once a day

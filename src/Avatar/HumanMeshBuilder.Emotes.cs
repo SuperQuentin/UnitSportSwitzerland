@@ -30,7 +30,7 @@ public static partial class HumanMeshBuilder
         new[] { 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 },
         new[] { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 },
         new[] { 30, 31, 32, 33, 34, 35, 36, 37, 38 },
-        new[] { 9, 40, 41, 42, 43 },
+        new[] { 9, 40, 41, 42, 43, 44 },
     };
 
     /// <summary>How many slots page <paramref name="page"/> has.</summary>
@@ -85,7 +85,11 @@ public static partial class HumanMeshBuilder
         ("Sing", DanceMove.Sing), ("Spin jump", DanceMove.SpinJump), ("Knee slide", DanceMove.KneeSlide), ("Star jump", DanceMove.StarJump),
         // #2888: dance with the artist on a concert's stage; anywhere else to the music, or a step touch
         ("Duet", DanceMove.StageStepTouch),
+        // #3291: a like for somebody's gadget
+        (ThumbsUpEmote, DanceMove.ThumbsUp),
     };
+
+    public const string ThumbsUpEmote = "Thumbs up";
 
     public static int EmoteCount => EmoteTable.Length;
 
@@ -265,6 +269,17 @@ public static partial class HumanMeshBuilder
         Aim(ref ch, 1f, 0.04f, -0.49f, 0.02f, HLow(1f));
         ch.Theta = -0.03f; ch.ThN = -0.05f;
         Planted(ref ch, 0.08f, 0.35f);
+        if (mv) MovingScale(ref ch, 0.8f, 1f);
+    }
+
+    /// <summary>A thumbs-up held out: the right forearm forward, the fist's thumb on top, a small push on each bar.</summary>
+    private static void ThumbsUp(ref DanceCh ch, in Beat t, bool mv)
+    {
+        float push = DSm(t.C / 0.4f) * (1f - DSm((t.C - 0.6f) / 0.8f));
+        Aim(ref ch, -1f, -0.02f, -0.14f + 0.03f * push, 0.40f + 0.05f * push, HLow(-1f));
+        Aim(ref ch, 1f, 0.04f, -0.49f, 0.02f, HLow(1f));
+        ch.ThN = 0.06f * push;
+        Planted(ref ch, 0.08f, 0.2f);
         if (mv) MovingScale(ref ch, 0.8f, 1f);
     }
 
