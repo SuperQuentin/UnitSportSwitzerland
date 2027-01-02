@@ -577,6 +577,7 @@
 99.1	Emotes / Headspin
 99.1	Emotes / Moonwalk
 2.8	Emotes / Pogo
+115.4	Emotes / Point up
 103	Emotes / Present
 2.8	Emotes / Running man
 381.4	Emotes / Salute
