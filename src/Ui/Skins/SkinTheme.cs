@@ -223,9 +223,9 @@ public static class SkinTheme
         // a filling skin: a faint bar at rest that fills with the accent under the pointer, its text dark on it
         // (no vertical margin when filled: a condensed display face already carries a tall line)
         var rest = sh.MenuFill ? Box(s, new Color(1, 1, 1, 0.04f), sh.ControlRadius, 18, 0, slant: true)
-            : UiTheme.Flat(new Color(0, 0, 0, 0), sh.ControlRadius, 18, 8, new Color(soft, 0), sh.ControlOutline);
-        var lit = sh.MenuFill ? Box(s, accent, sh.ControlRadius, 18, 0, slant: true) : Box(s, hover, sh.ControlRadius, 18, 8, soft, sh.ControlOutline);
-        var down = sh.MenuFill ? Box(s, accent.Darkened(0.15f), sh.ControlRadius, 18, 0, slant: true) : Box(s, pressed, sh.ControlRadius, 18, 8, soft, sh.ControlOutline);
+            : UiTheme.Flat(new Color(0, 0, 0, 0), sh.ControlRadius, 18, 4, new Color(soft, 0), sh.ControlOutline);
+        var lit = sh.MenuFill ? Box(s, accent, sh.ControlRadius, 18, 0, slant: true) : Box(s, hover, sh.ControlRadius, 18, 4, soft, sh.ControlOutline);
+        var down = sh.MenuFill ? Box(s, accent.Darkened(0.15f), sh.ControlRadius, 18, 0, slant: true) : Box(s, pressed, sh.ControlRadius, 18, 4, soft, sh.ControlOutline);
         t.SetStylebox("normal", MenuButton, rest);
         t.SetStylebox("hover", MenuButton, lit);
         t.SetStylebox("pressed", MenuButton, down);

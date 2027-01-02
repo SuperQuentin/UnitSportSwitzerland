@@ -7,6 +7,10 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Title screen update entry ([#3570](https://github.com/SuperQuentin/UnitSportSwitzerland/pull/3570))
+
+- [ ] On an exported Windows build one version behind, with a real pad and in the headset: as soon as "Update to" appears, D-pad / stick up from "Play solo" reaches it, and Quit is clear of the footer
+
 ## Music on arrival ([#3295](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3295))
 
 - [ ] Listen to the three pieces (`--sounds`, category "Arrival music", or `test_output/arrivalmusic/*.wav` after `--arrivalmusiccheck`): warm, slow, no click, harsh note or muddy bass; do they sound like music you want to arrive to?

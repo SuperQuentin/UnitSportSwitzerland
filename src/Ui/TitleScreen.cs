@@ -28,7 +28,7 @@ public partial class TitleScreen : Screen
 
         var skin = Skins.MenuSkin.Current;
         bool slanted = skin.Shape.Skew > 0;
-        var column = UiKit.VBox(slanted ? 5 : 6);
+        var column = UiKit.VBox(4);
         column.SetAnchorsPreset(LayoutPreset.LeftWide);
         // centred above the footer, so a shown "Update to" entry does not push Quit onto it
         column.OffsetLeft = 72; column.OffsetRight = 72 + 380; column.OffsetTop = 0; column.OffsetBottom = -50;
@@ -48,7 +48,7 @@ public partial class TitleScreen : Screen
         // the skin's second accent as a slanted dash beside the name
         if (slanted) countryRow.AddChild(Dash(Skins.MenuSkin.Role("accent2"), skin.Shape.Skew));
         column.AddChild(countryRow);
-        column.AddChild(UiKit.Spacer(slanted ? 18 : 34));
+        column.AddChild(UiKit.Spacer(8));
 
         // hidden until the update check finds a newer release (#845); one press updates, no questions
         _updateEntry = Entry(column, "", PressUpdate);
@@ -78,6 +78,7 @@ public partial class TitleScreen : Screen
 
         // footer: the keys on the left, the version on the right
         var foot = UiKit.HBox(18);
+        foot.Name = "Footer";
         foot.SetAnchorsPreset(LayoutPreset.BottomWide);
         foot.OffsetLeft = 72; foot.OffsetRight = -64; foot.OffsetBottom = -26; foot.OffsetTop = -50;
         if (!Platform.IsMobile) // keyboard hints, and the room Quit needs on a phone's shorter canvas (#63)
@@ -180,6 +181,17 @@ public partial class TitleScreen : Screen
     private void ShowUpdate(string tag)
     {
         if (_update == null) return; // a build that never updates (headless, development, phone)
+        OfferUpdate(tag);
+    }
+
+    /// <summary>
+    /// The entries of a build that updates: "Update to <paramref name="tag"/>" (null: none yet) and "What's new".
+    /// <c>--menucheck</c> calls it too, as a headless run never looks for updates.
+    /// </summary>
+    internal void OfferUpdate(string? tag)
+    {
+        _notesEntry.Visible = true;
+        if (tag == null) { _updateEntry.Visible = false; return; }
         _updateEntry.Text = $"Update to {tag}";
         _updateEntry.Visible = true;
     }
@@ -216,7 +228,8 @@ public partial class TitleScreen : Screen
     {
         bool slanted = Skins.MenuSkin.Current.Shape.Skew > 0;
         var b = UiKit.MenuButton(text, dim ? (slanted ? 19 : 17) : (slanted ? 23 : 22));
-        if (slanted) b.CustomMinimumSize = new Vector2(0, dim ? 36 : 42);
+        // with every entry shown (update, VR, What's new) Quit still ends above the footer on a 648 px canvas (#3568)
+        if (!Platform.IsMobile) b.CustomMinimumSize = new Vector2(0, dim ? 34 : 38);
         if (dim) UiKit.DimFont(b);
         b.Pressed += pressed;
         into.AddChild(b);
@@ -239,11 +252,12 @@ public partial class TitleScreen : Screen
         foreach (var child in _entries.GetChildren())
         {
             if (child is not Button { Visible: true } b) continue;
-            var at = b.Position;
-            b.Position = at - new Vector2(16, 0);
+            // x only: the column owns y, and moves it when the update entry appears mid-slide (#3568)
+            float at = b.Position.X;
+            b.Position -= new Vector2(16, 0);
             b.Modulate = new Color(1, 1, 1, 0);
             var tween = b.CreateTween().SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-            tween.TweenProperty(b, "position", at, 0.32).SetDelay(i * 0.05);
+            tween.TweenProperty(b, "position:x", at, 0.32).SetDelay(i * 0.05);
             tween.TweenProperty(b, "modulate:a", 1f, 0.32).SetDelay(i * 0.05);
             i++;
         }
