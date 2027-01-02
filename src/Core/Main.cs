@@ -117,6 +117,24 @@ public partial class Main : Node
 		}
 
 #if TRAILER
+		// a film script (#3571): checked before any world is built; --trailer-script-check only prints
+		if (UnitSport.Trailer.ScriptFilm.FromCommandLine() is { } refused)
+		{
+			GetTree().Quit(refused);
+			return;
+		}
+
+#if STUDIO
+		// the film studio (#3571): the panel and its MCP server on this PC, no world
+		if (CmdArgs.Has("--studio"))
+		{
+			PhysicsServer3D.SetActive(false);
+			GameSettings.Load();
+			AddChild(new UnitSport.Trailer.Studio.StudioDirector { Name = "Studio" });
+			return;
+		}
+#endif
+
 		// the films' subtitle files (#862): no world, a file job for tools/trailer.sh
 		if (UnitSport.Trailer.SubtitleCut.Requested)
 		{

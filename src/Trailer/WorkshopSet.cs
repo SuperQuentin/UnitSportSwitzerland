@@ -97,7 +97,7 @@ public static class WorkshopSet
             thing.Position += Table;
             root.AddChild(thing);
         }
-        AddBoard(root, board ?? Title());
+        AddBoard(root, board ?? Title(), Board);
         Lights(root, night, nightLight);
         root.AddChild(Collision(table));
         return root;
@@ -243,7 +243,8 @@ public static class WorkshopSet
         }
     }
 
-    private static void AddBoard(Node3D root, Control drawing)
+    /// <summary>The board's picture on a 2.6 x 1.7 m face at <paramref name="at"/>, drawn again only when <paramref name="drawing"/> redraws.</summary>
+    internal static void AddBoard(Node3D root, Control drawing, Vector3 at)
     {
         var view = new SubViewport
         {
@@ -262,7 +263,7 @@ public static class WorkshopSet
             Name = "Board",
             Mesh = new QuadMesh { Size = new Vector2(2.6f, 1.7f) },
             MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoTexture = view.GetTexture() },
-            Position = Board,
+            Position = at,
         });
     }
 

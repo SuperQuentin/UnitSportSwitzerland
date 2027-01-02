@@ -21,7 +21,7 @@ public static class SolarScript
     /// A beat's sentences; <c>|</c> splits a sentence into captions (the voice reads it whole). <paramref name="Hold"/> more
     /// seconds after the last, for what it shows to land.
     /// </summary>
-    private sealed record Beat(string Name, string[] Sentences, Func<IReadOnlyList<TimedLine>, Plan> Stage, double Hold = 0);
+    private sealed record Scene(string Name, string[] Sentences, Func<IReadOnlyList<TimedLine>, Plan> Stage, double Hold = 0);
 
     /// <summary>What happens in a beat, all on the beat's clock.</summary>
     private sealed record Plan((double T, FaceExpression Face, string? Emote)[] Moods, View[] Views, (double T, string Name)[] Sounds);
@@ -30,15 +30,15 @@ public static class SolarScript
     private sealed record View(int Sentence, CameraSetup Camera, float Push, Vector3 Host, Func<double, Node3D> Set);
 
     // the cameras: the table's things above the captions, the board's lettering over the host's head
-    private static readonly CameraSetup OnTable = new(new Vector3(0f, 1.62f, 4.25f), new Vector3(0f, 1.05f, 0f), 44f);
-    private static readonly CameraSetup Near = new(new Vector3(0f, 1.58f, 4.15f), new Vector3(0f, 1.03f, 0f), 42f);
-    private static readonly CameraSetup AtBoard = new(new Vector3(0.09f, 3.0f, 4.9f), new Vector3(0.09f, 1.75f, -2.4f), 38f);
-    private static readonly CameraSetup Recap = new(new Vector3(0f, 2.0f, 4.9f), new Vector3(0f, 1.15f, -0.4f), 46f);
+    internal static readonly CameraSetup OnTable = new(new Vector3(0f, 1.62f, 4.25f), new Vector3(0f, 1.05f, 0f), 44f);
+    internal static readonly CameraSetup Near = new(new Vector3(0f, 1.58f, 4.15f), new Vector3(0f, 1.03f, 0f), 42f);
+    internal static readonly CameraSetup AtBoard = new(new Vector3(0.09f, 3.0f, 4.9f), new Vector3(0.09f, 1.75f, -2.4f), 38f);
+    internal static readonly CameraSetup Recap = new(new Vector3(0f, 2.0f, 4.9f), new Vector3(0f, 1.15f, -0.4f), 46f);
 
     /// <summary>Where the house stands on the table (its centre from the table's), and the host beside it and beside the board.</summary>
     private static readonly Vector3 HouseAt = new(-0.2f, 0f, -0.05f), Beside = new(0.6f, 0f, -0.4f), ByBoard = new(0.76f, 0f, -0.6f);
 
-    private static readonly Beat[] Beats =
+    private static readonly Scene[] Beats =
     [
         new("Hook", ["Solar panels on the roof,| and you still pay for power?", "Here is why, and how to pay less."], Hook),
         new("Mismatch", ["The roof peaks at noon.| You need power in the evening.",
@@ -58,77 +58,21 @@ public static class SolarScript
 
     public static IReadOnlyList<Shot> Shots => _shots ??= Build();
 
-    private static IReadOnlyList<Shot> Build()
-    {
-        var voice = CmdArgs.Value("--trailer-voice") is { } dir ? VoiceTrack.Load(dir) : null;
-        var laid = Beats.Select(b => SpeechTiming.Lay(b.Sentences.Select(Spoken).ToList(),
-            text => voice?.Find(text) is { } clip ? (clip.Seconds, clip.Speech) : null))
-            .Select((l, i) => (l.Lines, Steps: l.Steps + (int)Math.Round(Beats[i].Hold / SpeechTiming.Step))).ToList();
-        // a bar of the silent clock is one step, so a shot is cut to its own length
-        var song = new Song("Workshop silence", 240.0 / SpeechTiming.Step, 0.0, laid.Sum(l => l.Steps) * SpeechTiming.Step, "", "");
-        var shots = new List<Shot>();
-        int bar = 1;
-        for (int b = 0; b < Beats.Length; b++)
-        {
-            var (lines, steps) = laid[b];
-            var plan = Beats[b].Stage(lines);
-            var captions = Beats[b].Sentences.SelectMany((s, i) => Chunks(s, lines[i])).ToList();
-            // a view is cut in just before its sentence, on a step of the clock
-            int[] from = plan.Views.Select(v => v.Sentence == 0 ? 0 : (int)Math.Floor((lines[v.Sentence].T - 0.15) / SpeechTiming.Step)).ToArray();
-            for (int v = 0; v < plan.Views.Length; v++)
-            {
-                var view = plan.Views[v];
-                int length = (v + 1 < from.Length ? from[v + 1] : steps) - from[v];
-                double start = from[v] * SpeechTiming.Step, end = start + length * SpeechTiming.Step;
-                bool Within(double t) => t >= start - 1e-6 && t < end - 1e-6;
-                var host = Explainer.Host(view.Host, Cues(plan.Moods, start, end)) with
-                {
-                    Lines = lines.Where(l => Within(l.T)).Select(l => new SpokenLine(l.T - start, l.Seconds, l.Text)).ToList(),
-                };
-                var shot = Explainer.Shot(song, shots.Count + 1, plan.Views.Length > 1 ? $"{Beats[b].Name} {v + 1}" : Beats[b].Name, bar, length,
-                    view.Camera, view.Push, host,
-                    captions.Where(c => Within(c.T + 0.05)).Select(c => c with { T = c.T - start }).ToList(), () => view.Set(start));
-                shots.Add(shot with { Sounds = plan.Sounds.Where(s => Within(s.T)).Select(s => (s.T - start, s.Name)).ToList() });
-                bar += length;
-            }
-        }
-        return shots;
-    }
+    private static IReadOnlyList<Shot> Build() => Explainer.Lay(
+        Beats.Select(b => new Beat(b.Name, b.Sentences, lines => Staged(b.Stage(lines)), b.Hold)).ToList(),
+        CmdArgs.Value("--trailer-voice") is { } dir ? VoiceTrack.Load(dir) : null);
 
-    private static string Spoken(string sentence) => sentence.Replace("|", "");
-
-    /// <summary>A sentence's captions, each from its first word to the next one's.</summary>
-    private static IEnumerable<Caption> Chunks(string sentence, TimedLine line)
-    {
-        var parts = sentence.Split('|').Select(p => p.Trim()).ToArray();
-        var starts = parts.Select((p, i) => i == 0 ? line.T : line.At(p)).ToArray();
-        for (int i = 0; i < parts.Length; i++)
-        {
-            // gone a frame before the next one: two captions never share a frame
-            double from = starts[i] - 0.05, until = i + 1 < parts.Length ? starts[i + 1] - 0.09 : line.T + line.Seconds + 0.15;
-            yield return new Caption(from, until - from, parts[i]);
-        }
-    }
-
-    // ---- the host -------------------------------------------------------------------------------
-
-    /// <summary>The beat's faces and emotes as the shot's actor cues: the one held at <paramref name="start"/>, then those before <paramref name="end"/>.</summary>
-    private static List<ActorCue> Cues((double T, FaceExpression Face, string? Emote)[] moods, double start, double end)
-    {
-        const double preroll = 2.0;   // Shot.Preroll: an actor's cues are on its own clock, which starts that much earlier
-        var held = moods.LastOrDefault(m => m.T <= start + 0.2, moods[0]);
-        return moods.Where(m => m.T > start + 0.2 && m.T < end)
-            .Select(m => new ActorCue(preroll + m.T - start, m.Face, m.Emote))
-            .Prepend(new ActorCue(0, held.Face, held.Emote)).ToList();
-    }
+    private static Staging Staged(Plan plan) => new(plan.Moods, plan.Views.Select(view => new Take(view.Sentence, f =>
+        Explainer.Shot(f.Song, f.Number, f.Name, f.FromBar, f.Bars, view.Camera, view.Push,
+            Explainer.Host(view.Host, f.Cues) with { Lines = f.Lines }, f.Captions, () => view.Set(f.From)))).ToArray(), plan.Sounds);
 
     // ---- the sets -------------------------------------------------------------------------------
 
     /// <summary>0 before <paramref name="from"/>, 1 after <paramref name="seconds"/> more.</summary>
-    private static float Ramp(double t, double from, double seconds) => (float)Math.Clamp((t - from) / seconds, 0, 1);
+    internal static float Ramp(double t, double from, double seconds) => (float)Math.Clamp((t - from) / seconds, 0, 1);
 
     /// <summary>A thing arriving at <paramref name="from"/>: 0, then up past its size and back to 1.</summary>
-    private static float Pop(double t, double from, double seconds = 0.35)
+    internal static float Pop(double t, double from, double seconds = 0.35)
     {
         float x = Ramp(t, from, seconds) - 1f;
         return t < from ? 0f : 1f + 2.70158f * x * x * x + 1.70158f * x * x;

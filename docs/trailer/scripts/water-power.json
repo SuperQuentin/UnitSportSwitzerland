@@ -1,0 +1,87 @@
+{
+  "name": "water-power",
+  "title": "What powers a light in Switzerland?",
+  "sources": [
+    {
+      "id": "sfoe-2024",
+      "text": "Swiss Federal Office of Energy hydropower statistics: hydropower generated around 59.5% of domestic electricity in 2024 (reported by SWI swissinfo.ch).",
+      "url": "https://www.swissinfo.ch/eng/climate-solutions/switzerland-once-again-generates-more-electricity-from-hydropower-than-in-the-previous-year/89263529"
+    },
+    {
+      "id": "dixence-dam",
+      "text": "Grande Dixence SA: the dam wall is 285 metres high.",
+      "url": "https://www.grande-dixence.ch/en/the-complex/dams/grande-dixence-78"
+    },
+    {
+      "id": "dixence-water",
+      "text": "Grande Dixence SA: the complex receives water from 35 glaciers.",
+      "url": "https://www.grande-dixence.ch/en/how-it-works-30/"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Hook",
+      "say": ["What powers your lamp?| In Switzerland, mostly water."],
+      "views": [{ "sentence": 0, "camera": "near", "push": 0.25 }],
+      "host": [
+        { "on": "0", "face": "Surprised", "gesture": "Present" },
+        { "on": "0:water", "face": "Excited", "gesture": "Point up" }
+      ],
+      "props": [
+        { "prop": "house-lit", "at": "table-centre", "scale": 0.57, "enter": "0:lamp" },
+        { "prop": "water-bottle", "at": "table-left", "scale": 1.2, "enter": "0:water", "motion": "bob" }
+      ],
+      "flows": [{ "from": "table-left", "to": "table-centre", "colour": "green", "on": "0:water +0.2" }],
+      "sounds": [{ "on": "0:lamp", "name": "pop" }, { "on": "0:water", "name": "ding" }]
+    },
+    {
+      "name": "Share",
+      "say": ["In 2024, about 60 percent of our power| came from rivers and dams."],
+      "views": [{ "sentence": 0, "camera": "board", "push": 0.5 }],
+      "host": [
+        { "on": "0", "face": "Happy", "gesture": "Present" },
+        { "on": "0:came", "face": "Joy", "gesture": "Cheer" }
+      ],
+      "board": [{ "on": "0:60", "draw": "number", "value": "60%", "label": "from water", "colour": "green" }],
+      "sounds": [{ "on": "0:60", "name": "ping" }],
+      "sources": ["sfoe-2024"]
+    },
+    {
+      "name": "The dam",
+      "say": ["This is the Grande Dixence dam.| It is 285 metres tall.", "It gets water from 35 glaciers."],
+      "where": { "at": [2597289, 1103232], "heading": 180, "hour": 11, "weather": "clear" },
+      "views": [
+        { "sentence": 0, "camera": "medium", "push": 0.8 },
+        { "sentence": 1, "camera": "orbit" }
+      ],
+      "host": [
+        { "on": "0", "face": "Excited", "gesture": "Wave" },
+        { "on": "0:285", "face": "Shocked", "gesture": "Point up" },
+        { "on": "1", "face": "Happy", "gesture": "Present" }
+      ],
+      "props": [
+        { "prop": "flag", "at": "left", "turn": 180, "enter": "0:dam" },
+        { "prop": "plush-marmot", "at": "front-right", "scale": 1.5, "enter": "1:glaciers", "motion": "bob", "turn": -20 }
+      ],
+      "board": [{ "on": "0:Grande", "draw": "text", "text": "Grande Dixence" }, { "on": "0:285", "draw": "number", "value": "285 m", "label": "dam wall", "colour": "amber" }],
+      "sounds": [{ "on": "0:285", "name": "ping" }, { "on": "1:glaciers", "name": "pop" }],
+      "sources": ["dixence-dam", "dixence-water"]
+    },
+    {
+      "name": "Recap",
+      "say": ["So next time you switch on a light,| thank a glacier.", "Did you know that?"],
+      "hold": 0.6,
+      "views": [{ "sentence": 0, "camera": "near", "push": 0.2 }],
+      "host": [
+        { "on": "0", "face": "Wink", "gesture": "Present" },
+        { "on": "0:thank", "face": "Love", "gesture": "Clap" },
+        { "on": "1", "face": "Happy", "gesture": "Wave" }
+      ],
+      "props": [
+        { "prop": "house-lit", "at": "table-left", "scale": 0.55 },
+        { "prop": "plush-marmot", "at": "table-right", "scale": 1.2, "enter": "0:thank", "motion": "bob" }
+      ],
+      "sounds": [{ "on": "0:thank", "name": "ding" }]
+    }
+  ]
+}

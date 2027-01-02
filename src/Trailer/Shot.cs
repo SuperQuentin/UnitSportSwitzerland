@@ -384,6 +384,23 @@ public sealed record Shot : ICameraMove
     /// <summary>The photo's picture from this PNG instead of a render (a screenshot of one of the game's screens).</summary>
     public string? PhotoFile { get; init; }
 
+    // ---- film scripts (#3571) --------------------------------------------------------------------
+
+    /// <summary>
+    /// What stands and moves beside a shot's spot in the world (a film script's outdoor scene), built once the ground
+    /// is in: on it, x to the right and z toward the front of something facing <see cref="SceneryBearing"/>, y from
+    /// the ground at <see cref="SceneryAt"/>. It is given the ground's height under a point of those axes, and may
+    /// hold a <see cref="SetDriver"/> child.
+    /// </summary>
+    public Func<Func<Vector3, float>, Node3D>? Scenery { get; init; }
+    public Spot SceneryAt { get; init; }
+    /// <summary>Compass bearing, degrees, as a <see cref="Cast.Heading"/>.</summary>
+    public float SceneryBearing { get; init; }
+    /// <summary>The <c>/weather</c> words of the shot; null: the run's weather.</summary>
+    public string? Weather { get; init; }
+    /// <summary>Warn when something stands between the camera and the first actor's head as the shot rolls.</summary>
+    public bool CheckSight { get; init; }
+
     // ---- the film kit (#882) ---------------------------------------------------------------------
 
     /// <summary>

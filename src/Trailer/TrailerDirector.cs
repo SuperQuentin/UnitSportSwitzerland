@@ -83,6 +83,7 @@ public partial class TrailerDirector : Node
     private Texture2D? _photo;
     private bool _photoAsked;
     private float _sea = float.NaN;
+    private string? _weather;
     /// <summary>The occasions the shots asked for (<see cref="Shot.Occasion"/>), null while the calendar's run.</summary>
     private string? _occasion;
     /// <summary>The shot's item cues already played (<see cref="Shot.ItemCues"/>), by index.</summary>
@@ -163,7 +164,7 @@ public partial class TrailerDirector : Node
     /// <c>tourist</c> ("The Alien Tourist", <see cref="TouristScript"/>, #865) or
     /// <c>london</c> (London, Ontario on cube leaves, <see cref="LondonScript"/>, #2294).
     /// </summary>
-    public static IReadOnlyList<Shot> Film => CmdArgs.Value("--trailer-film") switch
+    public static IReadOnlyList<Shot> Film => ScriptFilm.Loaded != null ? ScriptFilm.Shots : CmdArgs.Value("--trailer-film") switch
     {
         "showcase" => TrailerScript.Shots,
         "drognens" => DrognensScript.Shots,
@@ -179,8 +180,8 @@ public partial class TrailerDirector : Node
         _ => StoryScript.Shots,
     };
 
-    /// <summary>The film's name as <c>--trailer-film</c> gives it (story by default).</summary>
-    public static string FilmName => CmdArgs.Value("--trailer-film") ?? "story";
+    /// <summary>The film's name: its script's (<c>--trailer-script</c>), else as <c>--trailer-film</c> gives it (story by default).</summary>
+    public static string FilmName => ScriptFilm.Loaded?.Name ?? CmdArgs.Value("--trailer-film") ?? "story";
 
     /// <summary>
     /// The date a film is set on (#924): the calendar reads it for the whole render
@@ -386,6 +387,13 @@ public partial class TrailerDirector : Node
         if (sea != _sea) RunCommand?.Invoke(string.Create(CultureInfo.InvariantCulture, $"/seastate {sea:F2}"));
         _sea = sea;
         SetOccasions(shot.Occasion);
+        if (shot.Weather is { } weather && weather != _weather)
+        {
+            // from the calendar's day again: what the last words set stays otherwise
+            RunCommand?.Invoke("/weather auto");
+            RunCommand?.Invoke($"/weather {weather}");
+            _weather = weather;
+        }
         GameSettings.Current.TrafficCars = shot.Traffic ?? _defaultTraffic;
         World.Traffic.Current?.Forget();
         HoldClock(shot.Hour);
@@ -692,6 +700,31 @@ public partial class TrailerDirector : Node
         return floor;
     }
 
+    /// <summary>A shot's <see cref="Shot.Scenery"/> on the ground at its spot, each thing at the height of what is under it.</summary>
+    private void BuildScenery(Shot shot)
+    {
+        var at = _origin.ToWorld(shot.SceneryAt.Global(0));
+        // the surface, not FloorAt: the host already stands there
+        at.Y = Ground.TryGetSurface(at, out float g) ? g : 0f;
+        var frame = new Transform3D(new Basis(Vector3.Up, Mathf.Pi - Mathf.DegToRad(WorldBearing(at, shot.SceneryBearing))), at);
+        var scenery = shot.Scenery!(local => FloorAt(frame * local) is { } y ? y - at.Y : 0f);
+        AddChild(scenery);
+        scenery.GlobalTransform = frame;
+        _props.Add(scenery);
+        _driver = scenery.GetNodeOrNull<SetDriver>(SetDriver.NodeName);
+        _driver?.Drive(0);
+    }
+
+    /// <summary>A warning when the camera does not see the first actor's head: a wall, a house or a slope in the way.</summary>
+    private void CheckSight(Shot shot)
+    {
+        if (_actors.Count == 0 || _actors[0].Body is not { } body || !IsInstanceValid(body)) return;
+        var query = PhysicsRayQueryParameters3D.Create(_camera.GlobalPosition, body.HeadTop);
+        query.Exclude = [body.GetRid()];
+        if (_camera.GetWorld3D().DirectSpaceState.IntersectRay(query).Count > 0)
+            GD.PrintErr($"[trailer] shot {shot.Number}: something stands between the camera and the host: try another heading, camera or spot");
+    }
+
     /// <summary>The clock at <paramref name="hour"/>, standing still (a day of a thousand hours).</summary>
     private static void HoldClock(double hour)
     {
@@ -776,6 +809,7 @@ public partial class TrailerDirector : Node
             _failures++;
         }
         foreach (var prop in shot.Props.Where(p => p.Actor >= 0 || p.Route != null)) Build(prop);
+        if (shot.Scenery != null) BuildScenery(shot);
         // from the go on, what moves by chance moves the same every render (#924): the birds and the
         // traffic start again from the shot's seed, the herds' walk from its start
         Pin(shot, "/go");
@@ -864,6 +898,7 @@ public partial class TrailerDirector : Node
         GD.Print(string.Create(CultureInfo.InvariantCulture, $"[trailer] shot {shot.Number}: rolling, {shot.Length:F2} s ({_framesWanted} frames)"));
         Enter(Phase.Roll);
         Frame(0);
+        if (shot.CheckSight) CheckSight(shot);
         if (_set != null)
         {
             // where the camera starts in the set's own metres: a key outside its walls films the world beyond them
@@ -1076,7 +1111,7 @@ public partial class TrailerDirector : Node
         }
         if (all.Count > 0)
         {
-            string film = CmdArgs.Value("--trailer-film") ?? "story";
+            string film = FilmName;
             string dir = ProjectSettings.GlobalizePath($"res://test_output/trailer/{film}");
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, "missing_tiles.txt");
