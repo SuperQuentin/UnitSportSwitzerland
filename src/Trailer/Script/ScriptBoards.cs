@@ -74,7 +74,7 @@ public static class ScriptBoards
             default:   // text, on as many lines as keep it big
                 var rows = new List<string>();
                 foreach (string word in b.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                    if (rows.Count > 0 && rows[^1].Length + word.Length < 14) rows[^1] += " " + word;
+                    if (rows.Count > 0 && rows[^1].Length + word.Length < 13) rows[^1] += " " + word;
                     else rows.Add(word);
                 float line = Math.Min(h / Math.Max(rows.Count, 1), h * 0.38f);
                 for (int i = 0; i < rows.Count; i++)

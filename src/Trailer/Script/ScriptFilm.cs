@@ -146,8 +146,8 @@ public static class ScriptFilm
         bool table = UsesTable(scene);
         var host = view.Camera switch
         {
-            "board" => new Vector3(0.76f, 0f, -0.6f),
-            _ when table => new Vector3(0.66f, 0f, -0.4f),
+            "board" => new Vector3(0.66f, 0f, -0.6f),
+            _ when table => new Vector3(0.5f, 0f, -0.45f),
             _ => WorkshopSet.Mark,
         };
         var camera = view.Camera switch
@@ -190,8 +190,8 @@ public static class ScriptFilm
     {
         "left" => new(-0.95f, 0f, 0f),
         "right" => new(0.95f, 0f, 0f),
-        "front-left" => new(-0.7f, 0f, 1.1f),
-        "front-right" => new(0.7f, 0f, 1.1f),
+        "front-left" => new(-0.65f, 0f, 0.4f),
+        "front-right" => new(0.65f, 0f, 0.4f),
         "back-left" => new(-1.6f, 0f, -1.8f),
         "back-right" => new(1.6f, 0f, -1.8f),
         "above-left" => new(-0.9f, 2.05f, 0f),
@@ -218,7 +218,8 @@ public static class ScriptFilm
             {
                 var board = ScriptBoards.Make(scene.Board, lines, new Rect2(150, 170, 1000, 560), out draw);
                 var at = new Vector3(-0.3f, 0f, -1.5f);
-                var stand = new Node3D { Position = at with { Y = ground(at) }, Scale = Vector3.One * 0.72f };
+                // at the host's height, or higher up a slope: never sunk out of sight over an edge
+                var stand = new Node3D { Position = at with { Y = Mathf.Max(0f, ground(at)) }, Scale = Vector3.One * 0.72f };
                 root.AddChild(stand);
                 Easel(stand, board);
             }
@@ -273,13 +274,22 @@ public static class ScriptFilm
         };
     }
 
+    [Showcase("Trailer", "Script board easel")]
+    private static Node3D EaselShowcase()
+    {
+        var root = new Node3D();
+        Easel(root, ScriptBoards.Make([], [], default, out _));
+        return root;
+    }
+
     /// <summary>The Workshop's board out in the world, on two legs.</summary>
     private static void Easel(Node3D root, Control drawing)
     {
-        const float middle = 2.9f;
+        // high enough for its drawing to clear the host's head
+        const float middle = 3.6f;
         var s = new MeshScratch();
         foreach (float x in new[] { -1.15f, 1.15f })
-            s.Box(new Vector3(x, (middle - 0.6f) * 0.5f, -0.06f), new Vector3(0.09f, middle - 0.5f, 0.09f), new Color("8a6a42"));
+            s.Box(new Vector3(x, (middle - 3.5f) * 0.5f, -0.06f), new Vector3(0.09f, middle + 2.5f, 0.09f), new Color("8a6a42"));   // down past a drop
         s.Box(new Vector3(0, middle, -0.04f), new Vector3(2.74f, 1.84f, 0.05f), new Color("23282c"));
         s.Box(new Vector3(0, middle - 0.94f, 0.02f), new Vector3(2.74f, 0.05f, 0.12f), new Color("d9ad76"));
         root.AddChild(new MeshInstance3D

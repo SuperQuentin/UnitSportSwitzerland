@@ -46,8 +46,15 @@ is the script's `name` (a slug; it is the folder of its versions). Style rules a
 - **Limits**: 64 KB, 14 scenes, 4 sentences and 12 props a scene, 70 s at a reading pace.
 - **A figure** (digits, percent, number words) in `say` or on the board needs a `sources` entry on its scene.
 
+## Outdoors needs the Earth's leaves
+
+The real ground is cube leaves: with a chunk folder that has no `_cube` twin, pass them
+(`ARGS="--leaves X:/UnitSportSwitzerland/terrain_chunks_cube_ch"`), else the run stops with `no real terrain`.
+A Workshop-only script needs no terrain.
+
 ## Not checked by the validator
 
+- A steep slope: the host may stand a little off the ground. Pick flat ground (a crest, a col, a shore).
 - The outdoor spot: a town's `place` is its centre, often among buildings. The run warns
   `something stands between the camera and the host` (a ray to the host's head); look at the stills.
 - Whether a source says what the script says.
