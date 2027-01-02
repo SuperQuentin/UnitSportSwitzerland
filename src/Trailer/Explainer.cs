@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using UnitSport.Avatar;
 using UnitSport.Avatar.Face;
@@ -20,7 +21,23 @@ public sealed partial class SetDriver : Node
     public void Drive(double t) => _drive(t);
 }
 
-/// <summary>What the explainer films (#3123, docs/trailer/workshop.md) share: the host, the shot and the board.</summary>
+/// <summary>
+/// A beat of an explainer: its sentences (<c>|</c> splits one into captions; the voice reads it whole) and what happens
+/// during them. <paramref name="Hold"/> more seconds after the last, for what it shows to land.
+/// </summary>
+public sealed record Beat(string Name, string[] Sentences, Func<IReadOnlyList<TimedLine>, Staging> Stage, double Hold = 0);
+
+/// <summary>What happens in a beat, all on the beat's clock.</summary>
+public sealed record Staging((double T, FaceExpression Face, string? Emote)[] Moods, Take[] Takes, (double T, string Name)[] Sounds);
+
+/// <summary>A view from the sentence <paramref name="Sentence"/> on, as its own shot.</summary>
+public sealed record Take(int Sentence, Func<Slate, Shot> Shot);
+
+/// <summary>What a take's shot is cut as: its place in the film, the beat time it starts at, its host's cues and lines, its captions.</summary>
+public sealed record Slate(Song Song, int Number, string Name, int FromBar, int Bars, double From,
+    IReadOnlyList<ActorCue> Cues, IReadOnlyList<SpokenLine> Lines, IReadOnlyList<Caption> Captions);
+
+/// <summary>What the explainer films (#3123, docs/trailer/workshop.md) share: the host, the shot, the laying of beats and the board.</summary>
 public static class Explainer
 {
     public static readonly Character Murmel = new("Murmel", new Color(0.98f, 0.72f, 0.10f), Appearance.ForSeed(1),
@@ -56,6 +73,65 @@ public static class Explainer
         Keys = camera.Keys(song.Bar(fromBar + bars) - song.Bar(fromBar), push),
         Captions = captions,
     };
+
+    /// <summary>
+    /// The film of <paramref name="beats"/>: each as long as its sentences (their recordings' lengths in
+    /// <paramref name="voice"/>, a reading pace without), cut into its takes, a caption a part of a sentence.
+    /// </summary>
+    public static IReadOnlyList<Shot> Lay(IReadOnlyList<Beat> beats, VoiceTrack? voice)
+    {
+        var laid = beats.Select(b => SpeechTiming.Lay(b.Sentences.Select(FilmScript.Spoken).ToList(),
+            text => voice?.Find(text) is { } clip ? (clip.Seconds, clip.Speech) : null))
+            .Select((l, i) => (l.Lines, Steps: l.Steps + (int)Math.Round(beats[i].Hold / SpeechTiming.Step))).ToList();
+        // a bar of the silent clock is one step, so a shot is cut to its own length
+        var song = new Song("Workshop silence", 240.0 / SpeechTiming.Step, 0.0, laid.Sum(l => l.Steps) * SpeechTiming.Step, "", "");
+        var shots = new List<Shot>();
+        int bar = 1;
+        for (int b = 0; b < beats.Count; b++)
+        {
+            var (lines, steps) = laid[b];
+            var plan = beats[b].Stage(lines);
+            var captions = beats[b].Sentences.SelectMany((s, i) => Chunks(s, lines[i])).ToList();
+            // a view is cut in just before its sentence, on a step of the clock
+            int[] from = plan.Takes.Select(v => v.Sentence == 0 ? 0 : (int)Math.Floor((lines[v.Sentence].T - 0.15) / SpeechTiming.Step)).ToArray();
+            for (int v = 0; v < plan.Takes.Length; v++)
+            {
+                int length = (v + 1 < from.Length ? from[v + 1] : steps) - from[v];
+                double start = from[v] * SpeechTiming.Step, end = start + length * SpeechTiming.Step;
+                bool Within(double t) => t >= start - 1e-6 && t < end - 1e-6;
+                var shot = plan.Takes[v].Shot(new Slate(song, shots.Count + 1, plan.Takes.Length > 1 ? $"{beats[b].Name} {v + 1}" : beats[b].Name,
+                    bar, length, start, Cues(plan.Moods, start, end),
+                    lines.Where(l => Within(l.T)).Select(l => new SpokenLine(l.T - start, l.Seconds, l.Text)).ToList(),
+                    captions.Where(c => Within(c.T + 0.05)).Select(c => c with { T = c.T - start }).ToList()));
+                shots.Add(shot with { Sounds = plan.Sounds.Where(s => Within(s.T)).Select(s => (s.T - start, s.Name)).ToList() });
+                bar += length;
+            }
+        }
+        return shots;
+    }
+
+    /// <summary>A sentence's captions, each from its first word to the next one's.</summary>
+    private static IEnumerable<Caption> Chunks(string sentence, TimedLine line)
+    {
+        var parts = sentence.Split('|').Select(p => p.Trim()).ToArray();
+        var starts = parts.Select((p, i) => i == 0 ? line.T : line.At(p)).ToArray();
+        for (int i = 0; i < parts.Length; i++)
+        {
+            // gone a frame before the next one: two captions never share a frame
+            double from = starts[i] - 0.05, until = i + 1 < parts.Length ? starts[i + 1] - 0.09 : line.T + line.Seconds + 0.15;
+            yield return new Caption(from, until - from, parts[i]);
+        }
+    }
+
+    /// <summary>The beat's faces and emotes as the shot's actor cues: the one held at <paramref name="start"/>, then those before <paramref name="end"/>.</summary>
+    private static List<ActorCue> Cues((double T, FaceExpression Face, string? Emote)[] moods, double start, double end)
+    {
+        const double preroll = 2.0;   // Shot.Preroll: an actor's cues are on its own clock, which starts that much earlier
+        var held = moods.LastOrDefault(m => m.T <= start + 0.2, moods[0]);
+        return moods.Where(m => m.T > start + 0.2 && m.T < end)
+            .Select(m => new ActorCue(preroll + m.T - start, m.Face, m.Emote))
+            .Prepend(new ActorCue(0, held.Face, held.Emote)).ToList();
+    }
 
     public static readonly Color Ink = new("f4f1ea"), Paper = new("14262e"), Amber = new(0.98f, 0.72f, 0.10f),
         Stored = new("3ddc74"), GridBlue = new("8fb4e0");
