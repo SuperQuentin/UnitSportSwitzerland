@@ -31,7 +31,8 @@ Same building key, same plan on the server and every client: nothing of the plan
 - Outside doors belong to door planning ([doors-planned](doors-planned.md), [doors-only-where-they-open](doors-only-where-they-open.md)).
   An interior feature never moves or adds one.
 - A moved door in `--doorcheck`'s baseline is a finding to explain, not to write away with `--door-baseline write`.
-- Inner locks go through `StaffDoorLock` and `InnerDoorPlan.Lock`. The staff side always opens. A room with two ways in
+- Inner locks go through `StaffDoorLock` and `InnerDoorPlan.Lock`; what opens one is made by the server (`StaffPass`,
+  `StaffPuzzles`), never worked out from the plan, which every client has. The staff side always opens. A room with two ways in
   is not locked (it is a way through).
 
 ## 5. Code shape

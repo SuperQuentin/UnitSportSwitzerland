@@ -358,7 +358,7 @@ public enum ItemId
     /// <summary>A rental car's key (#2935): Use says where the car stands and tracks it. The server's record is what counts, a key can be lost.</summary>
     CarKey = 611,
 
-    // ---- staff doors of shops and banks (#3301): the data is the business's code (Interiors.StaffDoorLock) ----
+    // ---- staff doors of shops and banks (#3301): the data is a pass the server signed (Interiors.StaffPass) ----
     /// <summary>A shop's staff key: E at its key lock opens it.</summary>
     StaffKey = 612,
     /// <summary>A staff card: E at its card reader opens it.</summary>

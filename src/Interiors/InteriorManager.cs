@@ -370,6 +370,7 @@ public partial class InteriorManager : Node3D, Core.IOriginContainer, Core.IOrig
     /// <summary>Server: a player left; they are no longer inside anything.</summary>
     public void ForgetPeer(long peer)
     {
+        _staffPuzzles.Forget(peer);
         if (_spaces.ContainsKey(peer)) Broadcast(peer, "");
     }
 

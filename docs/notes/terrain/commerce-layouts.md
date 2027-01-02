@@ -148,11 +148,22 @@ front room over the whole width, staff rooms stand behind it (`InteriorGenerator
 - The reader or key plate hangs beside the doorway on the side with bare wall (`InteriorGenerator.LockSide`).
 - Online, the server refuses a try from somebody whose body it cannot see.
 - Card reader: banks, grocery, drugstore, electronics, post and shop rooms of 100 m2 and up. Key lock: the other shops.
-- `ItemId.StaffKey` / `StaffCard` carry `StaffDoorLock.Code(building, unit)`; a desk (else another searched piece) of
-  the front room holds it in two businesses of three (`LootTables.StaffItem`): in `--commercecheck`, a place for it in
-  405 of 460 businesses, the item really there in 306.
+- `ItemId.StaffKey` / `StaffCard`: a desk (else another searched piece) of the front room holds it in two businesses of
+  three (`LootTables.StaffItem`): in `--commercecheck`, a place for it in 405 of 460 businesses, the item really there in 306.
 - E with the item opens; the door locks again once shut. Without it: the dial (key lock) or the Simon pads (reader),
   which leave it unlocked until the server restarts. From the staff side it always opens.
 - VR: grip the door or the reader with the key or card carried. Bots treat the door as closed.
-- The server checks the code, the lock's kind, the building, the reach and the side. **It does not prove that the player
-  holds the item**: inventories are client-side.
+- **The item carries a pass the server signed (#3567)**: `StaffPass`, `staff1|<kind>|<building>|<unit>|<HMAC-SHA256>` in the
+  stack's data, made when the take is granted (`LootService.ServeTake`, only for a body at that piece of furniture) and
+  checked at the door. The secret is `user://staff_doors.key` of the server (offline, of this client): delete it and every
+  key and card handed out is dead. It is never sent or logged. The client finds the door's item by the readable part; a pass
+  the server refuses is ignored from then on, so its holder can still pick or hack.
+- The pass goes with the item through the saved pack, a drop and a pick-up, and `/transfer`. A dropped one's spawn leaves it
+  out: only who picks it up gets it. Keys from before protocol 146 have an old code, or none: they open nothing.
+- **The server sets each puzzle (#3567)**: `StaffPuzzles`, a fresh random combination or sequence for one player at one
+  door (`RequestStaffPuzzle`, `StaffPuzzle`). Any answer uses it up; it lasts 10 min; an answer sooner than the screen can be
+  played (1.05 s for the dial's three settles, 80 % of the 12.2 s the pads show) or from out of reach is refused, and the
+  next puzzle then waits 1 s. A screen still open gets its new puzzle by itself. Times are `ClockSync.SimNow`, as `/speed` also paces the screens.
+- **What a modified client can still do**: read the puzzle's numbers and answer at a person's speed; keep a copy of a pass
+  it once held and use it after giving the item away; say its body stands on the staff side, or anywhere else in the building,
+  since positions are the client's. Another player's key, a guess or a worked-out code no longer opens anything.

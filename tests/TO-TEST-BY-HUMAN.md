@@ -2930,6 +2930,7 @@ In a town with banks and mapped shops, in Cartoon, then PS1:
 - [ ] Search a desk in the front room, take the staff key or card, look at it in the hand, then E at its door -> it opens, and locks again once shut
 - [ ] Without the item: the dial on a key lock and the pads on a reader, with keyboard and with a gamepad -> both can be finished and leave the door unlocked
 - [ ] From the staff side -> E / Y always opens the door
+- [ ] [#3567](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3567), on a server over the internet (50 ms or more): the dial by mouse drag and as fast as you can, the pads by mouse, by pad and in VR -> the screen comes without an annoying wait, and the lock never refuses a puzzle you finished
 - [ ] In VR: grip a staff door or its reader carrying the key or card, and pick / hack one without it
 - [ ] E (then the pad's use button) at a teller desk and at a cash machine → the deposit and withdraw screen opens, and the amounts are right after closing it
 - [ ] In a larger building with a bank unit: its desk and its cash machine work the same, online too

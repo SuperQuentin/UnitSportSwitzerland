@@ -106,6 +106,9 @@ public partial class DroppedItem : RigidBody3D, IOriginShiftAware, IInterestEnti
 
     public ItemStack Stack { get; private set; }
 
+    /// <summary>Server: the stack's data when its spawn leaves it out (<see cref="DroppedItems"/>).</summary>
+    internal void KeepData(string? data) => Stack = Stack with { Data = data };
+
     /// <summary>Peer that simulated the fall; 0 for the server.</summary>
     public long Owner { get; private set; }
 

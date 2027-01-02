@@ -734,6 +734,7 @@ src/Interiors/InteriorManager.InnerDoors net tools/liftsynccheck.sh
 src/Interiors/InteriorNode.Inside net tools/liftsynccheck.sh
 src/Interiors/LiftSyncProbe net tools/liftsynccheck.sh
 src/Interiors/StaffDoor       net tools/staffdoorcheck.sh
+src/Interiors/StaffP          net tools/staffdoorcheck.sh
 src/Interiors/InteriorManager.InnerDoors net tools/staffdoorcheck.sh
 src/Interiors/InteriorNode.StaffLocks net tools/staffdoorcheck.sh
 src/Interiors/FloorPicker net tools/liftsynccheck.sh
