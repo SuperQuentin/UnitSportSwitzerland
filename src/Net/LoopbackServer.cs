@@ -132,7 +132,7 @@ public sealed class LoopbackServer : IDisposable
         string reason = r.Status switch
         {
             200 => "OK", 202 => "Accepted", 400 => "Bad Request", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found",
-            405 => "Method Not Allowed", 409 => "Conflict", 502 => "Bad Gateway", 503 => "Service Unavailable", _ => "Error",
+            405 => "Method Not Allowed", 409 => "Conflict", 415 => "Unsupported Media Type", 502 => "Bad Gateway", 503 => "Service Unavailable", _ => "Error",
         };
         string head = $"HTTP/1.1 {r.Status} {reason}\r\nContent-Type: {r.Type}; charset=utf-8\r\nContent-Length: {payload.Length}\r\n"
             + "Cache-Control: no-store\r\n" + (r.Status == 405 ? "Allow: POST\r\n" : "") + "\r\n";

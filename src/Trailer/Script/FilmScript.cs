@@ -90,6 +90,9 @@ public sealed record FilmScript(string Name, string Title, IReadOnlyList<ScriptS
         @"fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|dozen)s?\b",
         RegexOptions.IgnoreCase);
 
+    /// <summary>A name a script may have: a slug, not another film's. Safe as a file and folder name.</summary>
+    public static bool IsName(string name) => Slug.IsMatch(name) && !Reserved.Contains(name);
+
     /// <summary>The sentences as spoken: without the caption marks.</summary>
     public static string Spoken(string sentence) => sentence.Replace("|", "");
 
@@ -335,6 +338,13 @@ public sealed record FilmScript(string Name, string Title, IReadOnlyList<ScriptS
     {
         string where = $"say[{i}]", said = Spoken(sentence);
         if (said.Trim().Length == 0) { s.Bad(where, "is empty"); return; }
+        // the voice reads the sentence without the marks: "roof|and" would be said as one word
+        for (int at = sentence.IndexOf('|'); at > 0 && at < sentence.Length - 1; at = sentence.IndexOf('|', at + 1))
+            if (!char.IsWhiteSpace(sentence[at - 1]) && !char.IsWhiteSpace(sentence[at + 1]))
+            {
+                s.Bad(where, "put a space after each \"|\": without one the words beside it are read as one");
+                return;
+            }
         int from = 0;
         foreach (string raw in sentence.Split('|'))
         {

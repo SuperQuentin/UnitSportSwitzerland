@@ -108,6 +108,7 @@ public class FilmScriptTests
         Only(Film(Said("This caption goes on and on and never stops for breath at all.")), "scenes[0].say[0]", "split it");
         Assert.Empty(Problems(Film(Said("This caption goes on and on| and never stops for breath at all."))));
         Only(Film(Said("Go.| Go.")), "scenes[0].say[0]", "repeat");
+        Only(Film(Said("One roof|and the next.")), "scenes[0].say[0]", "space");
     }
 
     [Fact]
