@@ -8,10 +8,12 @@ float hash1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 float vnoise(vec2 p) {
-    vec2 i = floor(p);
+    // the cell in whole numbers: in floats the compiler folds the +1 into the hash's own sum, and one bit off the same
+    // corner hashes to another value seen from the next cell, a break in the picture
+    ivec2 i = ivec2(floor(p));
     vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+    return mix(mix(hash2(vec2(i)), hash2(vec2(i + ivec2(1, 0))), f.x), mix(hash2(vec2(i + ivec2(0, 1))), hash2(vec2(i + ivec2(1, 1))), f.x), f.y);
 }
 
 mat3 spin(vec3 axis, float a) {

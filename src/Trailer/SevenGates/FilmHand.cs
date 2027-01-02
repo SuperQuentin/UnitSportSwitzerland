@@ -25,11 +25,14 @@ internal sealed partial class FilmHand : Node3D
     private readonly Node3D[][] _fingers = new Node3D[4][];
     private readonly Node3D[] _thumb = new Node3D[3];
     private readonly int _side;
+    private readonly float _girth;
+    private readonly float[] _tips = new float[5];
 
     /// <param name="armTo">How far back the bare arm goes (z); a sleeve takes over before that.</param>
     public FilmHand(int thumb, float girth = 1f, float armTo = 0.30f)
     {
         _side = thumb;
+        _girth = girth;
         var palm = new List<(Vector3, float, float)>();
         foreach (var (z, rx, ry) in Arm)
             if (z <= armTo) palm.Add((new Vector3(0f, 0f, z), rx, ry * girth));
@@ -56,11 +59,13 @@ internal sealed partial class FilmHand : Node3D
             var c = Segment(b, new Vector3(0f, 0f, -f[i].B), f[i].C, r * 0.82f, r * 0.72f);
             AddNail(c, f[i].C, r * 0.72f);
             _fingers[i] = [a, b, c];
+            _tips[i] = f[i].C;
         }
         _thumb[0] = Segment(this, new Vector3(thumb * 0.022f, -0.001f, -0.012f), 0.050f, 0.0185f * girth, 0.0128f * girth);
         _thumb[1] = Segment(_thumb[0], new Vector3(0f, 0f, -0.050f), 0.031f, 0.0128f * girth, 0.0108f * girth);
         _thumb[2] = Segment(_thumb[1], new Vector3(0f, 0f, -0.031f), 0.026f, 0.0108f * girth, 0.0086f * girth);
         AddNail(_thumb[2], 0.026f, 0.0086f * girth);
+        _tips[4] = 0.026f;
         Pose(0.2f, 0.2f);
     }
 
@@ -96,17 +101,73 @@ internal sealed partial class FilmHand : Node3D
     public void Pose(float curl, float thumb)
     {
         for (int i = 0; i < 4; i++)
+            Finger(i, Mathf.Clamp(curl + (i - 1.3f) * 0.07f * (1f - curl), 0f, 1.1f), _side * (i - 1.5f) * 0.055f * (1f - curl));
+        Thumb(thumb);
+    }
+
+    /// <summary>Each finger its own curl, for a grip.</summary>
+    public void Pose(float index, float middle, float ring, float pinky, float thumb)
+    {
+        Finger(0, index, 0f);
+        Finger(1, middle, 0f);
+        Finger(2, ring, 0f);
+        Finger(3, pinky, 0f);
+        Thumb(thumb);
+    }
+
+    /// <summary>Every joint its own angle, for <see cref="HandClasp"/>: per finger (x its spread, y z w the three joints toward the
+    /// palm), per thumb joint (x toward the palm, y out from the hand), in radians.</summary>
+    internal void PoseJoints(ReadOnlySpan<Vector4> fingers, ReadOnlySpan<Vector2> thumb)
+    {
+        for (int i = 0; i < 4; i++)
         {
-            float c = Mathf.Clamp(curl + (i - 1.3f) * 0.07f * (1f - curl), 0f, 1.1f);
-            float splay = _side * (i - 1.5f) * 0.055f * (1f - curl);
-            _fingers[i][0].Rotation = new Vector3(c * 1.40f, splay, 0f);
-            _fingers[i][1].Rotation = new Vector3(c * 1.65f, 0f, 0f);
-            _fingers[i][2].Rotation = new Vector3(c * 1.05f, 0f, 0f);
+            var f = fingers[i];
+            _fingers[i][0].Rotation = new Vector3(f.Y, _side * f.X, 0f);
+            _fingers[i][1].Rotation = new Vector3(f.Z, 0f, 0f);
+            _fingers[i][2].Rotation = new Vector3(f.W, 0f, 0f);
         }
+        for (int i = 0; i < 3; i++) _thumb[i].Rotation = new Vector3(thumb[i].X, -_side * thumb[i].Y, 0f);
+    }
+
+    private void Finger(int i, float c, float splay)
+    {
+        _fingers[i][0].Rotation = new Vector3(c * 1.40f, splay, 0f);
+        _fingers[i][1].Rotation = new Vector3(c * 1.65f, 0f, 0f);
+        _fingers[i][2].Rotation = new Vector3(c * 1.05f, 0f, 0f);
+    }
+
+    private void Thumb(float thumb)
+    {
         float k = Mathf.Clamp(thumb, 0f, 1f);
         _thumb[0].Rotation = new Vector3(Mathf.Lerp(0.05f, 0.75f, k), -_side * Mathf.Lerp(0.72f, 0.18f, k), 0f);
         _thumb[1].Rotation = new Vector3(k * 0.20f, -_side * Mathf.Lerp(-0.20f, -0.75f, k), 0f);
         _thumb[2].Rotation = new Vector3(k * 0.20f, -_side * Mathf.Lerp(-0.10f, -0.85f, k), 0f);
+    }
+
+    /// <summary>The end of a finger (0 the index .. 3 the pinky, 4 the thumb) as posed, in the hand's own space.</summary>
+    public Vector3 Tip(int finger)
+    {
+        var at = new Vector3(0f, 0f, -_tips[finger]);
+        for (Node3D joint = finger == 4 ? _thumb[2] : _fingers[finger][2]; joint != this; joint = joint.GetParent<Node3D>())
+            at = joint.Transform * at;
+        return at;
+    }
+
+    /// <summary>A fingerless glove over the palm and the first joints.</summary>
+    public FilmHand Glove(Color color)
+    {
+        var palm = new List<(Vector3, float, float)>();
+        foreach (var (z, rx, ry) in Arm)
+            if (z <= 0.04f && z >= -0.094f) palm.Add((new Vector3(0f, 0f, z), rx + 0.0022f, ry * _girth + 0.0022f));
+        AddChild(Part(Loft(palm, 28, Squareness), color));
+        foreach (var finger in _fingers)
+        {
+            float length = -finger[1].Position.Z, r = finger[0].GetChild<MeshInstance3D>(0).Mesh.GetAabb().Size.X / 2f + 0.0014f;
+            finger[0].AddChild(Part(Loft([(new Vector3(0f, 0f, 0.006f), r, r), (new Vector3(0f, 0f, -length * 0.55f), r * 0.97f, r * 0.97f)], 14, 2f), color));
+        }
+        float t = _thumb[0].GetChild<MeshInstance3D>(0).Mesh.GetAabb().Size.X / 2f + 0.0014f;
+        _thumb[0].AddChild(Part(Loft([(new Vector3(0f, 0f, 0.008f), t, t), (new Vector3(0f, 0f, -0.040f), t * 0.82f, t * 0.82f)], 14, 2f), color));
+        return this;
     }
 
     /// <summary>The height of the forearm's +Y skin at (x, z), and its normal there.</summary>

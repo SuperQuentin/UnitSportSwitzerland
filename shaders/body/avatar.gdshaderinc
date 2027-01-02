@@ -69,6 +69,13 @@ instance uniform float skirt_floor = -1000000.0;
 // 4x4 ordered pattern, so what is behind it shows between them; 0 a solid figure.
 instance uniform float see_through = 0.0;
 
+#ifdef FILM_BURN
+// The Seven Gates film (shaders/film_paperburn.gdshader): eaten from the feet up like paper, a glowing edge before the hole.
+uniform float burn = 0.0;          // 0 whole, 1 gone
+uniform float burn_floor = 0.0;    // world height of the feet
+uniform float burn_height = 1.9;   // metres from the feet to the top
+#endif
+
 void vertex() {
     v_pos = CUSTOM0.w > 0.5 ? CUSTOM0.xyz : VERTEX;
     v_fx = int(round((1.0 - COLOR.a) * 255.0));
@@ -587,4 +594,18 @@ void fragment() {
             }
         }
     }
+#ifdef FILM_BURN
+    if (burn > 0.0) {
+        float h = ((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y - burn_floor) / burn_height;
+        float ragged = (hash13(floor(v_pos * 55.0)) - 0.5) * 0.05
+            + 0.07 * sin(v_pos.x * 31.0 + v_pos.z * 17.0) * sin(v_pos.z * 27.0 - v_pos.x * 13.0 + v_pos.y * 9.0);
+        float d = h + ragged - (burn * 1.35 - 0.15);
+        if (d < 0.0) discard;
+        float edge = 1.0 - smoothstep(0.02, 0.09, d);
+        float charred = 1.0 - smoothstep(0.08, 0.17, d);
+        ALBEDO = mix(ALBEDO, vec3(0.02, 0.008, 0.004), charred);
+        EMISSION = mix(EMISSION, mix(vec3(1.6, 0.12, 0.01), vec3(4.0, 1.5, 0.15), 1.0 - smoothstep(0.0, 0.035, d)), edge);
+        if (!FRONT_FACING) { ALBEDO = vec3(0.02); EMISSION = vec3(0.35, 0.05, 0.0); }
+    }
+#endif
 }

@@ -141,7 +141,7 @@ public static class SevenGatesScript
             new Key(0, W(-20.2f, 1.25f, -0.9f), W(-27f, 1.35f, -0.2f), 40), new Key(4.5, W(4.6f, 1.2f, -2.2f), W(-1.6f, 1.35f, -1.1f), 46))
             with { Captions = [new(0.6, 3.8, "Il y a deux ans, ils ont pris ma sœur Mila…")], Shake = 0.9f },
 
-        Cut(5, "Lâchée", 14, 1, [], new Key(0, Pt.Set(0f, 0.02f, 2.3f), Pt.Set(0f, 0f, 0f), 24), new Key(1.5, Pt.Set(0f, 0f, 2.0f), Pt.Set(0f, 0f, 0f), 24))
+        Cut(5, "Lâchée", 14, 1, [], new Key(0, Pt.Set(-0.03f, 0.02f, 1.95f), Pt.Set(-0.03f, 0f, 0f), 24), new Key(1.5, Pt.Set(-0.03f, 0f, 1.8f), Pt.Set(-0.03f, 0f, 0f), 24))
             with { Set = () => new SlippingHands(0.45), SetAt = Quay, Captions = [new(0.1, 1.4, "…parce que j’ai lâché sa main.")] },
 
         Cut(6, "À genoux", 15, 4,

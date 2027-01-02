@@ -19,8 +19,9 @@ void vertex() {
 
 float jag(float a, float n, float seed) {
     float x = fract(a / 6.2831853) * n;
-    float i = floor(x);
-    return mix(hash1(mod(i, n) + seed), hash1(mod(i + 1.0, n) + seed), fract(x));
+    // cells counted in whole numbers, see vnoise
+    int i = min(int(x), int(n) - 1), next = (i + 1) % int(n);
+    return mix(hash1(float(i + int(seed))), hash1(float(next + int(seed))), fract(x));
 }
 
 vec4 over(vec4 top, vec4 under) {

@@ -11,7 +11,13 @@ namespace UnitSport.Trailer;
 public enum Move
 {
     Stand, Walk, Run, Flee, PhoneUp, LookUp, Cower, Shield, Hit, Kneel, KneelLookUp, SwordRise, SwordStrike, SwordAfter, HoldOut, HoldPhone,
-    Drop, Land, Stalk, Tilt, ClawRaise, ClawStrike, Severed, Burn,
+    ChainThrow, ChainPull, Hug, Hugged, ShoutBack, Write, StepBack,
+    Drop, Land, Stalk, Tilt, ClawRaise, ClawStrike, Severed, Burn, Topple, Bound,
+    // parts 3 to 6, see FilmFigure.Part3.cs for each one's timing
+    KneelReach, KneelFrozen, VoidWalk, RopePull, Cling, GrabScarf, GrabbedBack, ShareOut, TakeShare, PushAway, ShieldHold, HitFall, WallHold,
+    HelpUp, HelpedUp, PunchGround, RubArm, Greet, Point, TakeHand, HandHeld, HoldBook, ClawSlam,
+    // part 7, see FilmFigure.Part7.cs for each one's timing
+    Knead, HoldLoaf, OfferLoaf, BiteLoaf, TearPage, Embrace, Writhe,
 }
 
 /// <summary>
@@ -29,6 +35,7 @@ public readonly record struct Beat(double T, Vector2 At, float Heading, Move Mov
 /// </summary>
 public sealed partial class FilmFigure : Node3D, IFilmPiece
 {
+    private readonly int _white;
     private const float StalkCycle = 1.1f;   // rig metres of one Collector gait cycle
 
     private readonly HumanMeshBuilder.GateRole? _role;
@@ -52,16 +59,20 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
     /// <summary>A named one of the cast: "Kai", "Mila", "Noe", "Nora", "Creditor", "Collector".</summary>
     public FilmFigure(string cast) : this(Find(cast)) { }
 
+    /// <summary>The same with <paramref name="white"/> ninths of the hair turned white (0 to 9).</summary>
+    public FilmFigure(string cast, int white) : this(Find(cast) with { White = white }) { }
+
     internal FilmFigure(HumanMeshBuilder.GateRole role)
         : this(new FigureLook(role.Palette), role.Scale, role) { }
 
     /// <summary>A passer-by of any palette.</summary>
     public FilmFigure(HumanPalette palette, float scale = 1f) : this(new FigureLook(palette), scale, null) { }
 
-    internal FilmFigure(FigureLook look, float scale) : this(look, scale, null) { }
+    internal FilmFigure(FigureLook look, float scale, int white = 0) : this(look, scale, null, white) { }
 
-    private FilmFigure(FigureLook look, float scale, HumanMeshBuilder.GateRole? role)
+    private FilmFigure(FigureLook look, float scale, HumanMeshBuilder.GateRole? role, int white = 0)
     {
+        _white = role?.White ?? white;
         _role = role;
         _look = look;
         _scale = scale;
@@ -71,6 +82,7 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
         {
             "Mila" => (0.90f, 0.94f, 1.12f),
             "Noe" => (0.83f, 0.90f, 1.20f),
+            "Girl" => (0.84f, 0.90f, 1.18f),
             "Collector" => (1.05f, 1.22f, 1f),
             _ => (1f, 1f, 1f),
         };
@@ -78,11 +90,14 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
 
         _body.Scale = Vector3.One * scale;
         AddChild(_body);
-        _open = HumanMeshBuilder.FilmSkin(look, role);
+        _open = HumanMeshBuilder.FilmSkin(look, role, _white);
         _figure.Show(_open);
         _figure.MaterialOverride = _collector ? null : FigureFilmMaterial();
         _body.AddChild(_figure);
         if (_collector) BuildCollector();
+        if (role?.Name is "Mother" or "OldBaker") BuildMother();
+        if (role?.Name == "OldBaker") BuildBeard();
+        if (role is { Hat: not HumanMeshBuilder.GateHat.None }) BuildHat(role.Hat);
         Show(0);
     }
 
@@ -138,6 +153,8 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
     {
         Move.Walk or Move.Run or Move.Flee when speed >= HumanMeshBuilder.StandingSpeed => seconds * HumanMeshBuilder.Cadence(speed) * 0.5f,
         Move.Stalk => speed * seconds / StalkCycle,
+        Move.VoidWalk when speed >= 0.05f => seconds,
+        Move.TakeHand or Move.HandHeld when speed >= HumanMeshBuilder.StandingSpeed => seconds * HumanMeshBuilder.Cadence(speed) * 0.5f,
         _ => 0f,
     };
 
@@ -146,15 +163,19 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
 
     private void Prepare(Move move)
     {
+        if ((HoldsSword(move) || move is Move.ChainPull or Move.RopePull or Move.GrabScarf or Move.HelpUp or Move.PunchGround) && _fist == null)
+            _fist = HumanMeshBuilder.FilmSkin(_look with { Grip = GripId.Sword }, _role, _white);
+        PreparePart3(move);
+        PreparePart7(move);
+        if (move == Move.Write) PrepareWrite();
         if (HoldsSword(move) && _sword == null)
         {
-            _fist = HumanMeshBuilder.FilmSkin(_look with { Grip = GripId.Sword }, _role);
             _sword = SwordNode();
             _body.AddChild(_sword);
         }
         if (HoldsPhone(move) && _phone == null)
         {
-            _phoneHand = HumanMeshBuilder.FilmSkin(_look with { Grip = GripId.Microphone }, _role);
+            _phoneHand = HumanMeshBuilder.FilmSkin(_look with { Grip = GripId.Microphone }, _role, _white);
             _phone = PhoneNode();
             _body.AddChild(_phone);
         }
@@ -203,18 +224,25 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
             float e = blend * blend * (3f - 2f * blend);
             Mix(from, joints, e);
             extra = new Extra(Mathf.Lerp(was.Gaze, extra.Gaze, e), Mathf.Lerp(was.Lift, extra.Lift, e), extra.Sword,
-                HoldsSword(_beats[i - 1].Move) && was.Blade != Vector3.Zero ? was.Blade.Lerp(extra.Blade, e) : extra.Blade);
+                HoldsSword(_beats[i - 1].Move) && was.Blade != Vector3.Zero ? was.Blade.Lerp(extra.Blade, e) : extra.Blade,
+                extra.PalmPhone, extra.PalmSword, extra.Roll * e);
         }
         Proportion(joints);
+        if (b.Move == Move.Write) Writing(joints, since, (float)t + _seed * 7f, blend);
+        Hands(t, joints, ref extra);
 
         // which hands, then the bones
         bool sword = HoldsSword(b.Move), phone = HoldsPhone(b.Move);
-        _figure.Show(sword ? _fist! : phone ? _phoneHand! : _open);
+        _figure.Show(sword || b.Move is Move.ChainPull or Move.RopePull ? _fist! : phone ? _phoneHand! : b.Move == Move.Write ? _writeSkin!
+            : OneFist(b.Move, since) ?? _open);
         _figure.SetGaze(extra.Gaze, extra.Lift);
         // the blade's way, written in the figure's own terms, turns with its trunk
         var blade = sword ? new Vector3(-extra.Blade.X, extra.Blade.Y, extra.Blade.Z) : Vector3.Zero;
-        var held = HumanMeshBuilder.FilmPose(_figure, joints, (float)t * 0.6f, blade);
+        _aimR = new Vector3(-extra.AimR.X, extra.AimR.Y, extra.AimR.Z);
+        _aimL = new Vector3(-extra.AimL.X, extra.AimL.Y, extra.AimL.Z);
+        var held = HumanMeshBuilder.FilmPose(_figure, joints, (float)t * 0.6f, blade, Flip(extra.PalmPhone), Flip(extra.PalmSword), extra.Roll, _aimR, _aimL);
         Hold(joints, held, sword ? extra.Sword : 0f, phone);
+        ShowPart2(t, joints);
 
         var face = FaceExpression.Neutral;
         for (int k = 0; k <= i; k++)
@@ -228,6 +256,9 @@ public sealed partial class FilmFigure : Node3D, IFilmPiece
             FaceAnimator.Apply(_figure, state);
         }
         if (_collector) ShowCollector(t, joints);
+        if (_apron != null) ShowMother(joints);
+        ShowPart3(t, joints);
+        ShowPart7(t, joints);
     }
 
     // ---- what is in its hands ----

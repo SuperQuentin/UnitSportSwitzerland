@@ -13,13 +13,13 @@ namespace UnitSport.Trailer;
 public sealed partial class FilmFigure
 {
     /// <summary><paramref name="n"/> varied passers-by in ordinary clothes (the street's own looks), for the caller to give beats.</summary>
-    internal static FilmFigure[] Crowd(int n, int seed = 0)
+    internal static FilmFigure[] Crowd(int n, int seed = 0, int white = 0)
     {
         var crowd = new FilmFigure[n];
         for (int i = 0; i < n; i++)
         {
             var p = StreetPeople.Adult(seed * 31 + i * 7 + 3);
-            crowd[i] = new FilmFigure(p.Look with { Bag = default }, p.Scale);
+            crowd[i] = new FilmFigure(p.Look with { Bag = default }, p.Scale, white);
         }
         return crowd;
     }
@@ -102,6 +102,68 @@ public sealed partial class FilmFigure
             f.Beats = [new Beat(0, Vector2.Zero, 0f, (i % 3) switch { 0 => Move.LookUp, 1 => Move.PhoneUp, _ => Move.Stand }, Blend: 0f)];
             return (Node3D)f;
         })));
+    }
+
+    // ---- part 2 (#3150) ----
+
+    [Showcase("Seven Gates moves")]
+    private static IEnumerable<(string, Func<Node3D>)> ShowcasePart2()
+    {
+        yield return ("Mother", () => Pose("Mother", Move.Stand, 1.0, 25f, FaceExpression.Happy));
+        yield return ("Mother front", () => Pose("Mother", Move.Stand, 1.0, 0f, FaceExpression.Happy));
+        yield return ("Mother side", () => Pose("Mother", Move.Stand, 1.0, 90f, FaceExpression.Calm));
+        yield return ("Mother back", () => Pose("Mother", Move.Stand, 1.0, 160f));
+        yield return ("Mother run", () => Going("Mother", Move.Run, 3.4f, 1.0, 75f, FaceExpression.Terrified));
+        yield return ("Strip Mother run", () => Strip(1.3f, Enumerable.Range(0, 5).Select(i => Going("Mother", Move.Run, 3.4f, 1.0 + i * 0.08, 90f, FaceExpression.Terrified))));
+        foreach (var yaw in new[] { 30f, 90f, 160f, -75f })
+            yield return ($"Hug {yaw}", () => Hugs(1.2, yaw));
+        yield return ("Strip Hug", () => Strip(1.3f, new[] { 0.0, 0.12, 0.2, 0.3, 1.0 }.Select(t => Hugs(t, 80f))));
+        foreach (var yaw in new[] { 20f, 80f })
+        {
+            yield return ($"ChainThrow {yaw}", () => Pose("Kai", Move.ChainThrow, 1.0, yaw, FaceExpression.Furious));
+            yield return ($"ChainPull {yaw}", () => Pose("Kai", Move.ChainPull, 0.5, yaw, FaceExpression.Furious));
+            yield return ($"ChainPull hauled {yaw}", () => Pose("Kai", Move.ChainPull, 1.4, yaw, FaceExpression.Furious));
+        }
+        yield return ("Strip ChainPull", () => Strip(1.6f, new[] { 0.3, 0.65, 0.8, 0.95, 1.2 }.Select(t => Pose("Kai", Move.ChainPull, t, 60f))));
+        yield return ("Hugged", () => Pose("Kai", Move.Hugged, 1.0, 20f, FaceExpression.Surprised));
+        yield return ("ShoutBack", () => Pose("Kai", Move.ShoutBack, 1.0, 15f, FaceExpression.Furious));
+        yield return ("ShoutBack side", () => Pose("Kai", Move.ShoutBack, 1.0, 80f, FaceExpression.Furious));
+        yield return ("StepBack", () => Pose("Kai", Move.StepBack, 1.0, 20f, FaceExpression.Confused));
+        yield return ("StepBack side", () => Pose("Kai", Move.StepBack, 1.0, 80f, FaceExpression.Confused));
+        foreach (var yaw in new[] { 20f, 75f, -60f })
+            yield return ($"Write {yaw}", () => Pose("Noe", Move.Write, 1.0, yaw, FaceExpression.Thinking));
+        yield return ("Write glance", () => Pose("Noe", Move.Write, 1.55, 30f, FaceExpression.Neutral));
+        yield return ("Bound", () => Pose("Collector", Move.Bound, 0.3, 20f));
+        yield return ("Topple lying", () => Pose("Collector", Move.Topple, 3.0, 90f));
+        yield return ("Strip Topple", () => Strip(2.6f, new[] { 0.4, 1.4, 1.8, 2.05, 3.0 }.Select(t => Pose("Collector", Move.Topple, t, 90f))));
+        yield return ("Giant and Kai", () =>
+        {
+            var both = new Node3D();
+            var giant = new FilmFigure(HumanMeshBuilder.GateCast().First(r => r.Name == "Collector") with { Scale = 12f })
+            {
+                Beats = [new Beat(0, Vector2.Zero, 0f, Move.ClawRaise, Blend: 0f)],
+            };
+            giant.Show(1.0);
+            giant.RotationDegrees = new Vector3(0f, -35f, 0f);
+            both.AddChild(giant);
+            var kai = Pose("Kai", Move.ChainThrow, 1.0, 180f);
+            kai.Position = new Vector3(3f, 0f, -8f);
+            both.AddChild(kai);
+            return both;
+        });
+    }
+
+    // the mother's arms round Kai, 0.34 m in front of her
+    private static Node3D Hugs(double t, float yaw)
+    {
+        var pair = new Node3D { RotationDegrees = new Vector3(0f, -yaw, 0f) };
+        var mother = new FilmFigure("Mother") { Beats = [new Beat(0, Vector2.Zero, 0f, Move.Hug, FaceExpression.Crying, 0f)] };
+        var kai = new FilmFigure("Kai") { Beats = [new Beat(0, new Vector2(0f, -0.34f), 180f, Move.Hugged, FaceExpression.Surprised, 0f)] };
+        mother.Show(t);
+        kai.Show(t);
+        pair.AddChild(mother);
+        pair.AddChild(kai);
+        return pair;
     }
 
     // the second move <paramref name="t"/> seconds after it takes over from the first

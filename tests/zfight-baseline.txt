@@ -1302,6 +1302,9 @@
 23.9	Schwingen / Throw - Hüfter
 403.1	Schwingen / Throw - Wyberhaken
 382.9	Schwingen / Throw - Übersprung
+25.6	Seven Gates effects / Giant shadow
+25.6	Seven Gates effects / Giant shadow rising
+2499.7	Seven Gates effects / Horde near
 3764	Seven Gates effects / Jet cut
 8494.7	Seven Gates effects / Jet falling
 549699.7	Seven Gates effects / Rift burning
@@ -1311,6 +1314,9 @@
 549699.7	Seven Gates effects / Rift opening
 549699.7	Seven Gates effects / Rift split
 549699.7	Seven Gates effects / Rift tearing
+3787.4	Seven Gates effects / Rockslide falling
+735.4	Seven Gates effects / Rockslide hanging
+152.4	Seven Gates effects / Rockslide heap
 72.7	Seven Gates faces / Collector Neutral
 1061.4	Seven Gates faces / Creditor Deadpan
 1061.4	Seven Gates faces / Creditor Furious
@@ -1318,6 +1324,16 @@
 1061.4	Seven Gates faces / Creditor Smug
 1061.4	Seven Gates faces / Creditor Surprised
 1061.4	Seven Gates faces / Creditor Thinking
+800	Seven Gates faces / CreditorHat Calm
+800	Seven Gates faces / CreditorHat Happy
+800	Seven Gates faces / CreditorHat Smug
+223.3	Seven Gates faces / Girl Calm
+223.3	Seven Gates faces / Girl Crying
+223.3	Seven Gates faces / Girl Happy
+223.3	Seven Gates faces / Girl Neutral
+223.3	Seven Gates faces / Girl Surprised
+223.3	Seven Gates faces / Girl Terrified
+223.3	Seven Gates faces / Girl hair 1
 509.2	Seven Gates faces / Kai Calm
 509.2	Seven Gates faces / Kai Crying
 509.2	Seven Gates faces / Kai Determined
@@ -1330,80 +1346,225 @@
 510.6	Seven Gates faces / Kai hair 4
 510.6	Seven Gates faces / Kai hair 5
 510.6	Seven Gates faces / Kai hair 6
+510.6	Seven Gates faces / Kai hair 7
 223.3	Seven Gates faces / Mila Calm
 223.3	Seven Gates faces / Mila Happy
 223.3	Seven Gates faces / Mila Laughing
 223.3	Seven Gates faces / Mila Mischievous
 223.3	Seven Gates faces / Mila Terrified
 223.3	Seven Gates faces / Mila Thinking
+875.6	Seven Gates faces / Mother Calm
+875.6	Seven Gates faces / Mother Crying
+875.6	Seven Gates faces / Mother Happy
+875.6	Seven Gates faces / Mother Sad
+875.6	Seven Gates faces / Mother Shocked
+875.6	Seven Gates faces / Mother Terrified
+875.6	Seven Gates faces / Mother hair 1
 2563.1	Seven Gates faces / Noe Neutral
 2563.1	Seven Gates faces / Noe Proud
 2563.1	Seven Gates faces / Noe Shocked
 2563.1	Seven Gates faces / Noe Starstruck
 2563.1	Seven Gates faces / Noe Terrified
 2563.1	Seven Gates faces / Noe Thinking
+2563.1	Seven Gates faces / Noe hair 1
 689.1	Seven Gates faces / Nora Angry
 689.1	Seven Gates faces / Nora Deadpan
 689.1	Seven Gates faces / Nora Neutral
 689.1	Seven Gates faces / Nora Proud
 689.1	Seven Gates faces / Nora Sad
 689.1	Seven Gates faces / Nora Shocked
+689.1	Seven Gates faces / Nora hair 1
+1458.7	Seven Gates faces / OldBaker Calm
+1458.7	Seven Gates faces / OldBaker Determined
+1458.7	Seven Gates faces / OldBaker Happy
+1458.7	Seven Gates faces / OldBaker Thinking
+975	Seven Gates faces / Soldier Determined
+975	Seven Gates faces / Soldier Happy
+975	Seven Gates faces / Soldier Neutral
+975	Seven Gates faces / Soldier Shocked
+975	Seven Gates faces / Soldier Terrified
+1027.5	Seven Gates moves / BiteLoaf after CreditorHat
+519	Seven Gates moves / BiteLoaf after Kai
+975	Seven Gates moves / BiteLoaf at CreditorHat
+482.9	Seven Gates moves / BiteLoaf at Kai
+134.8	Seven Gates moves / Bound
 119.8	Seven Gates moves / Burn
+957.2	Seven Gates moves / Burn 1.3
+533.4	Seven Gates moves / ChainPull 20
+533.4	Seven Gates moves / ChainPull 80
+568.7	Seven Gates moves / ChainPull hauled 20
+568.7	Seven Gates moves / ChainPull hauled 80
+530.6	Seven Gates moves / ChainThrow 20
+530.6	Seven Gates moves / ChainThrow 80
 119.8	Seven Gates moves / ClawRaise
 119.8	Seven Gates moves / ClawStrike
 1399.1	Seven Gates moves / Cower
 690.4	Seven Gates moves / Cower side
 2593.6	Seven Gates moves / Crowd
 119.8	Seven Gates moves / Drop
+1104.7	Seven Gates moves / Embrace
 205	Seven Gates moves / Flee
+1932.6	Seven Gates moves / Giant and Kai
 526.9	Seven Gates moves / Hit
+1003.5	Seven Gates moves / HoldLoaf CreditorHat
+493.8	Seven Gates moves / HoldLoaf Kai
 992.8	Seven Gates moves / HoldOut
 249.2	Seven Gates moves / HoldPhone
+1216	Seven Gates moves / Hug -75
+1216	Seven Gates moves / Hug 160
+1216	Seven Gates moves / Hug 30
+1216	Seven Gates moves / Hug 90
+535	Seven Gates moves / Hugged
+377.9	Seven Gates moves / Kit A ClawSlam
+642.6	Seven Gates moves / Kit A ClawSlam strip
+412.7	Seven Gates moves / Kit A Cling
+2014.9	Seven Gates moves / Kit A GrabScarf
+1565.9	Seven Gates moves / Kit A GrabbedBack
+3101	Seven Gates moves / Kit A Greet
+5231	Seven Gates moves / Kit A Greet strip
+1584.6	Seven Gates moves / Kit A HelpUp
+1935.1	Seven Gates moves / Kit A HelpedUp
+3209.7	Seven Gates moves / Kit A HelpedUp strip
+2370.8	Seven Gates moves / Kit A HitFall
+3819.3	Seven Gates moves / Kit A HitFall strip
+6080.4	Seven Gates moves / Kit A HoldBook
+1562.3	Seven Gates moves / Kit A KneelFrozen
+1599.5	Seven Gates moves / Kit A KneelFrozen up
+1582.4	Seven Gates moves / Kit A KneelReach
+2006.8	Seven Gates moves / Kit A Point
+1482.5	Seven Gates moves / Kit A PunchGround
+2590.8	Seven Gates moves / Kit A PunchGround strip
+1561.9	Seven Gates moves / Kit A PushAway
+2996	Seven Gates moves / Kit A RopePull
+1550.5	Seven Gates moves / Kit A RubArm
+2023	Seven Gates moves / Kit A ShareOut
+2346.4	Seven Gates moves / Kit A ShieldHold
+926.1	Seven Gates moves / Kit A TakeHand pair
+772.7	Seven Gates moves / Kit A TakeHand pair 40
+709.2	Seven Gates moves / Kit A TakeHand walking
+1565.4	Seven Gates moves / Kit A TakeShare
+1576.1	Seven Gates moves / Kit A VoidWalk
+2621	Seven Gates moves / Kit A VoidWalk strip
+1605.8	Seven Gates moves / Kit A WallHold
+1156.6	Seven Gates moves / Kit A help pair 0,45
+1179.9	Seven Gates moves / Kit A help pair 0,9
+1186.2	Seven Gates moves / Kit A help pair 1,3
+1181.4	Seven Gates moves / Kit A share pair
+1165.2	Seven Gates moves / Kit A shot Debout 0,2
+1175.6	Seven Gates moves / Kit A shot Debout 0,8
+1194	Seven Gates moves / Kit A shot Debout 1,3
+1194	Seven Gates moves / Kit A shot Debout 2
+728.3	Seven Gates moves / Kit A shot Mila
+733.6	Seven Gates moves / Knead
 514.4	Seven Gates moves / Kneel
 539	Seven Gates moves / KneelLookUp
 119.8	Seven Gates moves / Land
 214.4	Seven Gates moves / LookUp
+746.4	Seven Gates moves / Mother
+746.4	Seven Gates moves / Mother back
+746.4	Seven Gates moves / Mother front
+794	Seven Gates moves / Mother run
+746.4	Seven Gates moves / Mother side
+1338.7	Seven Gates moves / OldBaker
+1347.4	Seven Gates moves / OldBaker kneads
 1421	Seven Gates moves / PhoneUp
 530.2	Seven Gates moves / Run
 154.5	Seven Gates moves / Severed
 667	Seven Gates moves / Shield
 536.8	Seven Gates moves / Shield back
+539.1	Seven Gates moves / ShoutBack
+539.1	Seven Gates moves / ShoutBack side
 119.8	Seven Gates moves / Stalk
 521.1	Seven Gates moves / Stand
+545	Seven Gates moves / StepBack
+545	Seven Gates moves / StepBack side
+5989.1	Seven Gates moves / Strip BiteLoaf CreditorHat
+2991.7	Seven Gates moves / Strip BiteLoaf Kai
 599	Seven Gates moves / Strip Burn
+2700.4	Seven Gates moves / Strip ChainPull
 781.2	Seven Gates moves / Strip ClawStrike
+5508.3	Seven Gates moves / Strip Embrace
+6236.5	Seven Gates moves / Strip Hug
+2916.3	Seven Gates moves / Strip Knead
 718.8	Seven Gates moves / Strip Land
+3966.4	Seven Gates moves / Strip Mother run
+4053.7	Seven Gates moves / Strip OfferLoaf CreditorHat
+2017.3	Seven Gates moves / Strip OfferLoaf Kai
 57891	Seven Gates moves / Strip Severed
 794.1	Seven Gates moves / Strip Stalk
 3168.9	Seven Gates moves / Strip SwordRise
 4025.4	Seven Gates moves / Strip SwordStrike
+2637	Seven Gates moves / Strip TearPage
+1020	Seven Gates moves / Strip Topple
+4865.5	Seven Gates moves / Strip Writhe
+17122.8	Seven Gates moves / Strip burning
 675.8	Seven Gates moves / SwordAfter
 665	Seven Gates moves / SwordRise
 677.7	Seven Gates moves / SwordStrike
 119.8	Seven Gates moves / Tilt
+261	Seven Gates moves / Topple lying
 691.9	Seven Gates moves / Walk
-2.3	Seven Gates props / Frozen
-2.3	Seven Gates props / Hands apart
-1.3	Seven Gates props / Hands held
-2.3	Seven Gates props / Hands slipping
+1439	Seven Gates moves / Write -60
+1439	Seven Gates moves / Write 20
+1439	Seven Gates moves / Write 75
+1450.6	Seven Gates moves / Write glance
+79.4	Seven Gates props / Bakehouse
+79.4	Seven Gates props / Bakehouse broken
+79.4	Seven Gates props / Bakehouse old
+25.6	Seven Gates props / Bakery
+19.1	Seven Gates props / Bakery breaking
+549796.6	Seven Gates props / Bakery cut
+96.6	Seven Gates props / Bakery cut shut
+328.4	Seven Gates props / Devil hand Crush
+11808.7	Seven Gates props / Devil hand Crush closed
+313.9	Seven Gates props / Devil hand Open
+273	Seven Gates props / Devil hand Point
+449	Seven Gates props / Devil hand Write
+702.6	Seven Gates props / Drawbridge
+109.1	Seven Gates props / Frozen
+35.9	Seven Gates props / Goat
+35.9	Seven Gates props / Goat eating
+109.1	Seven Gates props / Hands apart
+111.4	Seven Gates props / Hands held
+111.4	Seven Gates props / Hands slipping 0.05
+109.1	Seven Gates props / Hands slipping 0.25
+129.1	Seven Gates props / Hands slipping 0.35
+3054.5	Seven Gates props / Kit A CreditorHat
+754.7	Seven Gates props / Kit A Girl
+2004.1	Seven Gates props / Kit A Nora
+2929.3	Seven Gates props / Kit A Soldier
+4857.8	Seven Gates props / Kit A soldiers
+7015.8	Seven Gates props / Kit A white
+104.3	Seven Gates props / Kit C chocolate broken
+104.3	Seven Gates props / Kit C chocolate whole
 815	Seven Gates props / Phone
 815	Seven Gates props / Phone off
+152	Seven Gates props / Sword flying
+152	Seven Gates props / Sword stuck
 290.9	Seven Gates sheet / Collector turn
 1205.8	Seven Gates sheet / Creditor run
 4184.2	Seven Gates sheet / Creditor turn
+3185.3	Seven Gates sheet / CreditorHat turn
+231	Seven Gates sheet / Girl run
+895	Seven Gates sheet / Girl turn
 619.7	Seven Gates sheet / Kai charged
 588.2	Seven Gates sheet / Kai plunge
 451.8	Seven Gates sheet / Kai run
 423.6	Seven Gates sheet / Kai slash
 421.2	Seven Gates sheet / Kai stance
 2027	Seven Gates sheet / Kai turn
-4268.7	Seven Gates sheet / Lineup
+8835.6	Seven Gates sheet / Lineup
 231	Seven Gates sheet / Mila run
 895	Seven Gates sheet / Mila turn
+115.4	Seven Gates sheet / Mother run
+3502.4	Seven Gates sheet / Mother turn
 2426.8	Seven Gates sheet / Noe run
 10245.9	Seven Gates sheet / Noe turn
 703.3	Seven Gates sheet / Nora run
 2751.2	Seven Gates sheet / Nora turn
+546.8	Seven Gates sheet / OldBaker run
+5828.4	Seven Gates sheet / OldBaker turn
+3893.6	Seven Gates sheet / Soldier turn
 186.8	Sword poses / Charged set0 f0
 154.8	Sword poses / Charged set0 f1
 154.8	Sword poses / Charged set0 f2
