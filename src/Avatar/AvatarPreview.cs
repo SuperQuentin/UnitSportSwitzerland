@@ -58,10 +58,12 @@ public partial class AvatarPreview : Node3D
     {
         var material = HumanMeshBuilder.FigureMaterial();
 
+        // the figures page (--bodies) is lit lower: skin clips to cream and loses its shading otherwise
+        bool bodiesPage = CmdArgs.Has("--bodies");
         AddChild(new DirectionalLight3D
         {
             Rotation = new Vector3(Mathf.DegToRad(-42), Mathf.DegToRad(-35), 0),
-            LightEnergy = 1.1f,
+            LightEnergy = bodiesPage ? 0.7f : 1.1f,
         });
 
         var env = new WorldEnvironment
@@ -72,7 +74,7 @@ public partial class AvatarPreview : Node3D
                 BackgroundColor = new Color(0.44f, 0.50f, 0.56f),
                 AmbientLightSource = Godot.Environment.AmbientSource.Color,
                 AmbientLightColor = new Color(0.55f, 0.58f, 0.62f),
-                AmbientLightEnergy = 0.85f,
+                AmbientLightEnergy = bodiesPage ? 0.55f : 0.85f,
             },
         };
         AddChild(env);
@@ -729,7 +731,8 @@ public partial class AvatarPreview : Node3D
     /// <c>expressions3</c>-<c>6</c>: all of them in enum order, half a page each, big-eyed (3, 4) then small-eyed (5, 6) (#2168);
 /// <c>lidded</c>: lidded moods on narrow almond eyes (#2168's eye fix); <c>calm</c>: the Calm face beside its neighbours (#2552); <c>stage</c>: the makeup preset and the stage expressions (#2556);
     /// <c>seeded</c>: sixteen faces made up from seeds (<see cref="FaceGenome.ForSeed"/>); <c>lipsync</c>: the mouth through a sung line (#1153); <c>heads</c>: the looks' heads and hair; <c>walk</c>: the builds mid-stride. Long lens, turned
-    /// three-quarters (or by --view degrees).
+    /// three-quarters (or by --view degrees). <c>--bodyfocus N [--bodypart hips|shoulders|hand|head|bust|knees]</c>:
+    /// figure N of the page alone, large. <c>--bodyhair name</c>: the builds and walk pages' figures all in that <see cref="HairStyle"/>.
     /// </summary>
     private void BuildBodies()
     {
@@ -990,6 +993,7 @@ public partial class AvatarPreview : Node3D
                 foreach (var b in Enum.GetValues<BodyBuild>())
                 {
                     var look = (b < BodyBuild.Broad ? looks[(int)b * 2] : guys[(int)b - 2]).Look;
+                    if (Enum.TryParse<HairStyle>(CmdArgs.Value("--bodyhair", notFlag: true), out var worn)) look = look with { HairStyle = worn };
                     figures.Add(($"{b}", () => HumanMeshBuilder.BuildBodyStride(look, 1.6f, 0.15f), null));
                 }
                 break;
@@ -1008,7 +1012,7 @@ public partial class AvatarPreview : Node3D
                     Add(b.ToString(), jersey with
                     {
                         Build = b, Face = masc ? 5 + (int)b - 2 : (int)b,
-                        HairStyle = masc ? (HairStyle)((int)HairStyle.Short + (int)b - 2) : (HairStyle)((int)b + 1),
+                        HairStyle = Enum.TryParse<HairStyle>(CmdArgs.Value("--bodyhair", notFlag: true), out var forced) ? forced : masc ? (HairStyle)((int)HairStyle.Short + (int)b - 2) : (HairStyle)((int)b + 1),
                         Hair = new Color(0.25f, 0.15f, 0.09f),
                     });
                 }
@@ -1017,7 +1021,15 @@ public partial class AvatarPreview : Node3D
 
         // a fill light from the camera's side: the PS1 style's stepped light leaves a figure's
         // front in the dark under the turntable's one sun, and faces are what this page is for
-        AddChild(new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-15), Mathf.DegToRad(20), 0), LightEnergy = 0.7f });
+        AddChild(new DirectionalLight3D { Rotation = new Vector3(Mathf.DegToRad(-15), Mathf.DegToRad(20), 0), LightEnergy = 0.18f });
+
+        // judged for their shape: the window's own pixels (not the game's 75 %) and smooth edges, except
+        // in PS1, whose low resolution is its look (as the model viewer, #759)
+        if (Styles.StyleKit.Style != Styles.VisualStyle.Ps1)
+        {
+            GetViewport().Scaling3DScale = 1f;
+            GetViewport().Msaa3D = Viewport.Msaa.Msaa4X;
+        }
 
         var material = HumanMeshBuilder.FigureMaterial();
         // stills: the faces neither blink nor glance (#657)
@@ -1025,6 +1037,7 @@ public partial class AvatarPreview : Node3D
         float yaw = _viewDegrees == 90 ? Mathf.Pi - 0.45f : Mathf.DegToRad(_viewDegrees);
         int across = columns > 0 ? columns : figures.Count;
         int rows = (figures.Count + across - 1) / across;
+        var bodies = new List<MeshInstance3D>();
         for (int i = 0; i < figures.Count; i++)
         {
             var mesh = figures[i].Mesh();
@@ -1038,6 +1051,7 @@ public partial class AvatarPreview : Node3D
             };
             if (figures[i].State is { } state) Face.FaceAnimator.Apply(node, state);
             AddChild(node);
+            bodies.Add(node);
             GD.Print($"[bodies] {figures[i].Name}: {mesh.SurfaceGetArrayIndexLen(0) / 3} triangles");
         }
         if (rows > 1)
@@ -1057,6 +1071,29 @@ public partial class AvatarPreview : Node3D
         AddChild(cam);
         cam.LookAt(new Vector3(0, lookAtY, 0), Vector3.Up);
         cam.Current = true;
+        // --bodyfocus N [--bodypart hips|shoulders|hand|head|bust|knees]: figure N of the page alone, large
+        if (CmdArgs.Int("--bodyfocus") is { } focused && focused >= 0 && focused < bodies.Count)
+        {
+            for (int i = 0; i < bodies.Count; i++) bodies[i].Visible = i == focused;
+            var body = bodies[focused];
+            var (at, tall) = CmdArgs.Value("--bodypart", notFlag: true) switch
+            {
+                "hips" => (new Vector3(0, 0.92f, 0), 0.62f),
+                "shoulders" => (new Vector3(0, 1.43f, 0), 0.60f),
+                "hand" => (new Vector3(0.24f, 0.88f, 0), 0.34f),
+                "head" => (new Vector3(0, 1.68f, 0), 0.48f),
+                "bust" => (new Vector3(0, 1.58f, 0), 0.72f),
+                "knees" => (new Vector3(0, 0.42f, 0), 0.85f),
+                _ => (new Vector3(0, 0.93f, 0), 2.0f),
+            };
+            // the hand nearer the camera
+            if (at.X != 0f && (body.Basis * at).Z < (body.Basis * new Vector3(-at.X, at.Y, 0)).Z) at.X = -at.X;
+            var target = body.Position + body.Basis * at;
+            float back = tall * 0.55f / half;
+            cam.Position = target + new Vector3(0, back * 0.06f, back);
+            cam.Far = back * 3f;
+            cam.LookAt(target, Vector3.Up);
+        }
         GD.Print($"[bodies] page {page}: {figures.Count} figures");
     }
 

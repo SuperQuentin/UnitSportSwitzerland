@@ -117,13 +117,14 @@ public static partial class HumanMeshBuilder
 
         if (body)
         {
-            if (top != null) TopDetail(s, fit, top);
+            if (top != null) TopDetail(s, fit, top, curtain: cover != HairCover.Head && Curtain(look.HairStyle));
             // (an oversized sweatshirt hangs over the belt)
             if (bottom != null && top?.Shape != GarmentShape.Sweatshirt) BottomDetail(s, fit, bottom);
             foreach (float side in stackalloc[] { -1f, 1f })
             {
                 bool left = side < 0;
                 var (shoulder, elbow, wrist) = left ? (r.ShoulderL, r.ElbowL, r.WristL) : (r.ShoulderR, r.ElbowR, r.WristR);
+                _armLean = -side * DeltoidLean;
                 using (s.Resting(ArmRest(r, left)))
                     ArmDetail(s, fit.Shape, fit.Side * side, shoulder, elbow, wrist, side, top, o[WearSlot.Hands], HandGrip.Closes(r.Grip, left) ? r.Grip : GripId.None);
                 if (includeLegs)
@@ -201,6 +202,7 @@ public static partial class HumanMeshBuilder
         if (helmet || fullFace || headwear != null) hat = Headwear.None;
         return fullFace || hat is Headwear.PumpkinHead or Headwear.SpaceHelmet || hat is >= Headwear.LarveWaggis and <= Headwear.LarveUeli ? HairCover.Head
             : helmet || p.SkiHelmet != null || p.Cap != null || p.SunHat != null || hat is Headwear.WitchHat or Headwear.SantaHat or Headwear.PropellerCap or Headwear.CandleHat || headwear?.Shape is GarmentShape.Beanie or GarmentShape.HardHat or GarmentShape.FeltHat ? HairCover.Hat
+            : hat != Headwear.None || headwear != null ? HairCover.Worn
             : HairCover.None;
     }
 
@@ -353,7 +355,7 @@ public static partial class HumanMeshBuilder
     private const float Deg = Mathf.Pi / 180f;
 
     /// <summary>What a top has besides its colours: prints, collars, straps, a hood, a jacket over a blouse.</summary>
-    private static void TopDetail(MeshScratch s, in Fit fit, Garment top)
+    private static void TopDetail(MeshScratch s, in Fit fit, Garment top, bool curtain)
     {
         var c = Cols.Of(top);
         var t = fit.Torso;
@@ -373,7 +375,7 @@ public static partial class HumanMeshBuilder
 
             case GarmentShape.Polo:
                 // collar round the neck, the button placket, the small emblem on the chest
-                if (drawn) t.Band(s, 3.8f, 4f, c.C, 0.008f);
+                if (drawn) t.Band(s, 3.8f, 3.98f, c.C, 0.0095f);
                 if (!drawn)
                 {
                     // a real one is two layers of the shirt's own cloth and two small buttons: nothing on it stands out
@@ -441,7 +443,8 @@ public static partial class HumanMeshBuilder
                 // the hood lying behind the neck, the pocket, the drawstrings
                 var (side, up, fwd) = t.Frame(3.9f);
                 var basis = new Basis(side, up, fwd);
-                if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + 0.05f) + up * 0.005f, new Vector3(0.20f, 0.12f, 0.09f), Shade(c.A, 0.9f), basis);
+                // under a curtain of long hair it lies flat against the neck, inside the hair's inner face, or the two cross
+                if (drawn) s.Box(t.At(4f) - fwd * (fit.Shape.Neck + (curtain ? 0.010f : 0.05f)) + up * 0.005f, new Vector3(0.18f, 0.12f, curtain ? 0.036f : 0.09f), Shade(c.A, 0.9f), basis);
                 s.Box(t.Front(2.22f, drawn ? 0.004f : 0.001f), new Vector3(Mathf.Min(0.18f, FrontWidth(fit, 2.22f) * 1.1f), 0.08f, drawn ? 0.014f : 0.006f), Shade(c.A, drawn ? 0.85f : 0.95f), TrunkBasis(fit, 2.22f));
                 if (drawn) foreach (float x in stackalloc[] { -0.03f, 0.03f })
                     s.Box(t.Front(3.55f, 0.010f) + side * x - up * 0.045f, new Vector3(0.008f, 0.08f, 0.008f), c.B, basis);
@@ -491,7 +494,7 @@ public static partial class HumanMeshBuilder
                 // the army's field jacket (#716): a stand collar, the zip down the front, a flapped pocket
                 // on each breast, a band at the hem
                 var (side, _, _) = t.Frame(3.15f);
-                if (drawn) t.Band(s, 3.80f, 4f, c.B, 0.008f);
+                if (drawn) t.Band(s, 3.80f, 3.98f, c.B, 0.0095f);
                 t.Band(s, 1.55f, 1.66f, c.B, 0.006f);
                 s.Box(t.Front(2.75f, 0.006f), new Vector3(0.012f, 0.42f, 0.008f), c.C, TrunkBasis(fit, 2.75f));
                 foreach (float x in stackalloc[] { -0.068f, 0.068f })
@@ -544,7 +547,7 @@ public static partial class HumanMeshBuilder
 
             case GarmentShape.Dress:
                 // a white collar, a bow at the chest
-                if (drawn) t.Band(s, 3.8f, 4f, c.B, 0.008f);
+                if (drawn) t.Band(s, 3.8f, 3.98f, c.B, 0.0095f);
                 AppendBow(s, t.Front(3.25f, 0.012f), FrameAt(fit, 3.25f), 0.7f, c.C, c.C);
                 break;
 
@@ -554,7 +557,8 @@ public static partial class HumanMeshBuilder
                 var glow = Garments.Fx(top.C, Finish.Neon);
                 // #947: the collar and belt stand 1.8 / 1.2 cm proud, the badge's glow 1 cm in front of its disc:
                 // closer, the bands' flat facets come within the 8 mm of the suit's that z-fight (general/zfight)
-                if (drawn) t.Band(s, 3.78f, 4f, c.B, 0.018f);
+                // (ending 1 cm under the suit's own neckline: on one plane the two z-fight)
+                if (drawn) t.Band(s, 3.74f, 3.94f, c.B, 0.018f);
                 t.Band(s, 1.90f, 2.06f, c.B, 0.012f);
                 var basis = TrunkBasis(fit, 1.98f);
                 s.Box(t.Front(1.98f, 0.018f), new Vector3(0.040f, 0.030f, 0.010f), glow, basis);
@@ -625,7 +629,7 @@ public static partial class HumanMeshBuilder
                 case GarmentShape.Dress:
                     // a short puffed sleeve with a band round its hem
                     s.Tube(shoulder - down * 0.03f - outward * 0.005f, shoulder.Lerp(elbow, 0.42f), p.Deltoid + 0.014f, p.UpperArm + 0.016f, c.A, 8);
-                    LimbBand(s, shoulder, elbow, wrist, 0.38f, 0.46f, p, arm: true, 0.020f, c.B, 8);
+                    LimbBand(s, shoulder, elbow, wrist, 0.38f, 0.46f, p, arm: true, 0.020f, c.B);
                     break;
                 case GarmentShape.Longsleeve:
                     for (int i = 1; i < 6; i += 2) LimbBand(s, shoulder, elbow, wrist, i / 3f, (i + 1) / 3f, p, arm: true, 0.004f, c.B);
@@ -676,7 +680,8 @@ public static partial class HumanMeshBuilder
                 for (int i = 1; i < 5; i += 2) LimbBand(s, shoulder, elbow, wrist, 1.05f + i * 0.19f, 1.05f + (i + 1) * 0.19f, p, arm: true, 0.006f, h.B);
                 break;
             case GarmentShape.Fingerless:
-                LimbBand(s, shoulder, elbow, wrist, 1.70f, 1.78f, p, arm: true, 0.008f, h.B);
+                // (over 8 mm proud on the facets too, or it z-fights the glove under it)
+                LimbBand(s, shoulder, elbow, wrist, 1.70f, 1.78f, p, arm: true, 0.0095f, h.B);
                 break;
             case GarmentShape.Paws when grip != GripId.None:
                 // closed on a handle (#2546): the paw is a fist round it, as a suit's is, not a box that swallows the handle
@@ -708,14 +713,14 @@ public static partial class HumanMeshBuilder
             var fl = Frame.Along(knee - hip);
             var o = (outward - fl.Up * outward.Dot(fl.Up)).Normalized();
             var at = hip.Lerp(knee, 0.5f);
-            float rad = LegRadius(p, 0.5f);
+            float rad = p.Form == null ? LegRadius(p, 0.5f) : Mathf.Lerp(p.ThighMid, p.Knee, 1f / 6f);
             if (_legFur is { } fur)
             {
                 // on a digitigrade thigh: its fatter, forward-shifted station
                 Span<Vector3> keys = stackalloc Vector3[DigiKeyCount];
                 DigiKeys(keys, p, fur.Pad, Mathf.Max(hip.DistanceTo(knee), 0.05f));
-                Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 3 + 1];
-                var st = DigiAt(smooth[..Smoothed(keys, smooth, 3)], 0.5f);
+                Span<Vector3> smooth = stackalloc Vector3[(DigiKeyCount - 1) * 2 + 1];
+                var st = StationAt(smooth[..Smoothed(keys, smooth, s.Smooth)], 0.5f);
                 var side = (fur.Side - fl.Up * fur.Side.Dot(fl.Up)).Normalized();
                 at += fl.Up.Cross(side) * st.Z;
                 rad = st.Y + 0.006f;
@@ -918,7 +923,7 @@ public static partial class HumanMeshBuilder
         var knees = (r.KneeL + r.KneeR) * 0.5f;
         var ankles = (r.AnkleL + r.AnkleR) * 0.5f;
         // hips wider than the old figure's (a curvy build) widen every hem with them
-        float extra = Mathf.Max(0f, fit.Torso.Width(1f) - 0.135f);
+        float extra = Mathf.Max(0f, fit.Torso.HipWidth - 0.135f);
 
         // full streaming by ~50 km/h; a walk barely stirs it
         float speed = wind.Length();
@@ -1060,6 +1065,8 @@ public static partial class HumanMeshBuilder
         var hi = r.Neck.Lerp(fit.Head.NeckTop, 0.62f);
         var mid = (lo + hi) * 0.5f;
         float neck = fit.Shape.Neck;
+        // a bandana's and a bell collar's lower end, inside the trunk: level with the neck's own cap the two z-fight
+        var deep = fit.Shape.Form == null ? r.Neck.Lerp(fit.Head.NeckTop, 0.15f) : lo;
         switch (g.Shape)
         {
             case GarmentShape.SpikedChoker:
@@ -1078,7 +1085,7 @@ public static partial class HumanMeshBuilder
             case GarmentShape.Bandana:
             {
                 // #1227: a red bandana knotted round the neck, its point on the chest, a white cross on it
-                s.Tube(lo, hi, neck + 0.01f, c.A, 8);
+                s.Tube(deep, hi, neck + 0.01f, c.A, 8);
                 var point = mid + f.Fwd * (neck + 0.02f) - f.Up * 0.05f;
                 s.Box(point, new Vector3(0.07f, 0.06f, 0.012f), c.C, f.Basis);
                 s.Box(point + f.Fwd * 0.007f, new Vector3(0.03f, 0.008f, 0.004f), c.B, f.Basis);
@@ -1087,7 +1094,7 @@ public static partial class HumanMeshBuilder
             }
             case GarmentShape.BellCollar:
             {
-                s.Tube(lo, hi, neck + 0.008f, c.A, 8);
+                s.Tube(deep, hi, neck + (fit.Shape.Form == null ? 0.011f : 0.008f), c.A, 8);
                 var bell = mid + f.Fwd * (neck + 0.018f) - f.Up * 0.03f;
                 s.Tube(bell - f.Up * 0.02f, bell + f.Up * 0.01f, 0.022f, 0.012f, c.B, 8);
                 s.Box(bell - f.Up * 0.012f + f.Fwd * 0.02f, new Vector3(0.014f, 0.004f, 0.006f), new Color("3a2a10"), f.Basis);
@@ -1135,7 +1142,7 @@ public static partial class HumanMeshBuilder
                 var root = top - up * 0.014f + side * sgn * hw * 0.62f + fwd * 0.005f;
                 var tip = root + up * height + side * sgn * 0.016f;
                 s.Tube(root, tip, 0.036f, 0.003f, outer, 3);
-                s.Tube(root + fwd * 0.012f + up * 0.006f, tip + fwd * 0.006f - up * 0.016f, 0.020f, 0.002f, inner, 3);
+                s.Tube(root + fwd * 0.019f + up * 0.006f, tip + fwd * 0.011f - up * 0.016f, 0.020f, 0.002f, inner, 3);
             }
         }
 
@@ -1274,7 +1281,7 @@ public static partial class HumanMeshBuilder
             {
                 // #1227: the mountain guide's felt hat: a pinched crown, a brim turned down at the front, its band and the edelweiss pin
                 var from = head.Centre(0.12f);
-                float r = hw + 0.02f;
+                float r = hw + (head.IsReal ? 0.02f : 0.025f);
                 // a low crown that narrows, its top pinched in a ridge front to back
                 s.Tube(from + up * 0.005f, top + up * 0.012f, r + 0.006f, (r + 0.006f) * 0.9f, c.A, 10);
                 s.Box(top + up * 0.016f, new Vector3(r * 0.8f, 0.016f, r * 1.4f), c.A, f.Basis);
@@ -1370,10 +1377,13 @@ public static partial class HumanMeshBuilder
     {
         var f = new Frame(head.Side, head.UpAxis, head.Fwd);
         float k = head.K, r = Mathf.Max(head.HalfWidth(hair), head.Reach) + 0.012f * k;
-        var brow = head.Centre(0.164f);
-        var mid = head.Centre(0.214f);
-        s.Tube(brow, mid, r, r * 0.93f, cloth, 14);
-        s.Tube(mid, head.Top(hair) + f.Up * 0.010f * k, r * 0.93f, r * 0.42f, cloth, 14);
+        // straight up from the brow and full to past the back of the skull, as the sun hat: a crown on the head's own
+        // middle, closing early, let the scalp through behind
+        var brow = SkiAxis(head, 0.164f);
+        var top = brow + f.Up * (f.Up.Dot(head.Top(hair) - brow) + 0.010f * k);
+        var mid = brow.Lerp(top, 0.6f);
+        s.Tube(brow, mid, r, r * 0.94f, cloth, 14);
+        s.Tube(mid, top, r * 0.94f, r * 0.56f, cloth, 14);
         var peak = f.Basis * new Basis(Vector3.Right, 0.16f);
         s.Box(brow + f.Fwd * (r + 0.026f * k) - f.Up * 0.001f, new Vector3(0.140f, 0.009f, 0.080f) * k, Shade(cloth, 0.8f), peak);
         s.Box(brow + f.Fwd * (r + 0.066f * k) - f.Up * 0.009f * k, new Vector3(0.096f, 0.009f, 0.030f) * k, Shade(cloth, 0.8f), peak);

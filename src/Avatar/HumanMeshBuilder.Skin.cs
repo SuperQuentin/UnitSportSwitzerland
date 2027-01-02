@@ -711,7 +711,7 @@ public static partial class HumanMeshBuilder
         var knees = (r.KneeL + r.KneeR) * 0.5f;
         var ankles = (r.AnkleL + r.AnkleR) * 0.5f;
         // hips wider than the old figure's (a curvy build) widen every hem with them
-        float extra = Mathf.Max(0f, torso.Width(1f) - 0.135f);
+        float extra = Mathf.Max(0f, torso.HipWidth - 0.135f);
         if (top is { Draped: true })
         {
             if (top.Shape == GarmentShape.Robe) return new SkirtCut(ankles + Vector3.Up * 0.06f, 0.30f + extra);
@@ -787,8 +787,8 @@ public static partial class HumanMeshBuilder
             PartTrunk => Trunk((compact ? centre ?? p : p).Y),
             // a tube, box or skirt on a limb (a band, a puffed sleeve, a pocket) on the bone its middle is on:
             // LimbBand never runs one across a joint, so only the limb's own skin bends there
-            PartArmL => Limb(centre ?? p, _r.ShoulderL, _r.ElbowL, _r.WristL, BoneArmL),
-            PartArmR => Limb(centre ?? p, _r.ShoulderR, _r.ElbowR, _r.WristR, BoneArmR),
+            PartArmL => Limb(centre ?? p, _r.ShoulderL, _r.ElbowL, _r.WristL, BoneArmL, WristStub),
+            PartArmR => Limb(centre ?? p, _r.ShoulderR, _r.ElbowR, _r.WristR, BoneArmR, WristStub),
             PartLegL => Limb(centre ?? p, _r.HipL, _r.KneeL, _r.AnkleL, BoneLegL),
             PartLegR => Limb(centre ?? p, _r.HipR, _r.KneeR, _r.AnkleR, BoneLegR),
             PartFootL => new(BoneLegL + 3),
@@ -906,8 +906,8 @@ public static partial class HumanMeshBuilder
             return w < 1e-4f ? new(BoneTrunk + k) : new(BoneTrunk + k, BoneTrunk + k + 1, w);
         }
 
-        /// <summary>The upper bone before the joint's mitre, the joint's ring on it, then the lower bone, the hand or foot past the end.</summary>
-        private static MeshScratch.BoneWeights Limb(Vector3 p, Vector3 root, Vector3 joint, Vector3 end, int first)
+        /// <summary>The upper bone before the joint's mitre, the joint's ring on it, then the lower bone, the hand or foot past the end (more than <paramref name="over"/> past it: the forearm's own stub).</summary>
+        private static MeshScratch.BoneWeights Limb(Vector3 p, Vector3 root, Vector3 joint, Vector3 end, int first, float over = 0f)
         {
             const float eps = 1e-3f;
             var d1 = (joint - root).Normalized();
@@ -916,7 +916,7 @@ public static partial class HumanMeshBuilder
             float a = (p - joint).Dot(mitre);
             if (a < -eps) return new(first);
             if (a <= eps) return new(first + 1);
-            return (p - end).Dot(d2) > eps ? new(first + 3) : new(first + 2);
+            return (p - end).Dot(d2) > over + eps ? new(first + 3) : new(first + 2);
         }
     }
 }

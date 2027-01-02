@@ -7,6 +7,15 @@ Something to retest over and over belongs in the playtest suite instead (`tools/
 
 Format: `- [ ] what to do → what should happen` under the feature's heading, with its PR.
 
+## Avatar surface and hair ([#3300](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3300))
+
+In a window, third person, Cartoon then PS1:
+- [ ] Long hair: walk, sprint, jump, crouch, dance → the hair hangs down the back and does not cut through the shoulders in a way that bothers you
+- [ ] Change hair and hat in the Character menu, on a broad build, an alien and a fursuit too → no hair or skin through the hat
+- [ ] Hoodie with long hair, on foot and leaning on a bike → the hood stays under the hair
+- [ ] Sit in a car and on a bike, first and third person, and once in VR → neck, shoulders and wrists have no gaps or flicker
+- [ ] Look at cyclists of the traffic from 20 to 150 m → no more flicker on them than before
+
 ## Music on arrival ([#3295](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3295))
 
 - [ ] Listen to the three pieces (`--sounds`, category "Arrival music", or `test_output/arrivalmusic/*.wav` after `--arrivalmusiccheck`): warm, slow, no click, harsh note or muddy bass; do they sound like music you want to arrive to?
