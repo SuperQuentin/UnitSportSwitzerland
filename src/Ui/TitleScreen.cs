@@ -78,6 +78,7 @@ public partial class TitleScreen : Screen
 
         // footer: the keys on the left, the version on the right
         var foot = UiKit.HBox(18);
+        foot.Name = "Footer";
         foot.SetAnchorsPreset(LayoutPreset.BottomWide);
         foot.OffsetLeft = 72; foot.OffsetRight = -64; foot.OffsetBottom = -26; foot.OffsetTop = -50;
         if (!Platform.IsMobile) // keyboard hints, and the room Quit needs on a phone's shorter canvas (#63)
@@ -180,6 +181,17 @@ public partial class TitleScreen : Screen
     private void ShowUpdate(string tag)
     {
         if (_update == null) return; // a build that never updates (headless, development, phone)
+        OfferUpdate(tag);
+    }
+
+    /// <summary>
+    /// The entries of a build that updates: "Update to <paramref name="tag"/>" (null: none yet) and "What's new".
+    /// <c>--menucheck</c> calls it too, as a headless run never looks for updates.
+    /// </summary>
+    internal void OfferUpdate(string? tag)
+    {
+        _notesEntry.Visible = true;
+        if (tag == null) { _updateEntry.Visible = false; return; }
         _updateEntry.Text = $"Update to {tag}";
         _updateEntry.Visible = true;
     }

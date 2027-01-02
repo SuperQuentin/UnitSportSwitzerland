@@ -28,10 +28,11 @@ public partial class MenuCheck : Node
     private bool Top<T>() where T : Screen => _shell.Top is T;
 
     // (what to do, the condition to reach, how long it may take, name)
-    private (Action Act, Func<bool> Ok, double Timeout, string Name)[] Steps => new (Action, Func<bool>, double, string)[]
-    {
+    private (Action Act, Func<bool> Ok, double Timeout, string Name)[] Steps => _steps ??=
+    [
         (() => { }, Top<TitleScreen>, 5, "title at boot"),
         (Esc, () => Top<TitleScreen>() && _shell.Top!.Visible, 0.5, "Esc on the title is consumed, the title stays"),
+        .. UpdateEntrySteps(),
         (() => _shell.Push(SettingsScreen.Create()), Top<SettingsScreen>, 1, "settings open"),
         (() => Pad(JoyButton.RightShoulder), Top<SettingsScreen>, 0.5, "RB changes tab"),
         (OpenRealistic, () => Top<RealisticScreen>() && Focus == Row("Preset"), 1, "the realistic graphics open with the preset in focus (#2791)"),
@@ -82,7 +83,63 @@ public partial class MenuCheck : Node
         (Esc, Top<PauseScreen>, 1, "Esc opens it again"),
         (() => { _shell.Back(); GetTree().Root.FindChild("Pause", true, false)?.Free(); }, () => !_shell.MenuOpen && !_shell.MenuLayerUp, 1, "a pause page freed mid-fade leaves no menu layer up (#1831)"),
         (() => _shell.LeaveWorld(null), () => Top<TitleScreen>() && GetTree().Root.GetNodeOrNull("Main/World") == null, 30, "leave to the title, the world is gone"),
-    };
+    ];
+
+    private (Action, Func<bool>, double, string)[]? _steps;
+
+    // --- the "Update to" entry arriving on an open title (#3568) ---
+
+    /// <summary>Longer than the entries' slide-in.</summary>
+    private const double SlidOver = 1.0;
+
+    private IEnumerable<(Action, Func<bool>, double, string)> UpdateEntrySteps()
+    {
+        // the menus' own canvas, where the column has the least room (a headless window is square)
+        var size = GetWindow().Size;
+        yield return (() => { size = GetWindow().Size; GetWindow().Size = new Vector2I(1152, 648); },
+            () => _wait >= SlidOver && GetViewport().GetVisibleRect().Size == new Vector2(1152, 648), SlidOver + 0.5, "the window at the default size"); // the boot's slide-in over first
+        // when the update check answers, from the title being shown: at once, during the slide, after it
+        foreach (var (reduce, after) in new[] { (false, 0.0), (false, 0.12), (false, 0.7), (true, 0.0), (true, 0.12), (true, 0.7) })
+        {
+            string when = $"{after:0.##} s after the title opens{(reduce ? ", Reduce motion" : "")}";
+            yield return (() => { GameSettings.Current.ReduceMotion = reduce; Title.OfferUpdate(null); }, () => true, 1, "the title without an update");
+            yield return (() =>
+            {
+                var title = Title;
+                title.OnShown();
+                if (after <= 0) title.OfferUpdate("v9.9.9");
+                else GetTree().CreateTimer(after).Timeout += () => title.OfferUpdate("v9.9.9");
+            }, () => _wait >= after + SlidOver && TitleLaidOut(when), after + SlidOver + 0.5, $"the update entry {when} has its own row, above Play solo");
+            yield return (() => Press(Key.Up), () => FocusText == "Update to v9.9.9", 0.5, "Up from Play solo reaches it");
+            yield return (() => Press(Key.Down), () => FocusText == "Play solo", 0.5, "Down goes back");
+        }
+        yield return (() => Pad(JoyButton.DpadUp), () => FocusText == "Update to v9.9.9", 0.5, "D-pad up reaches the update entry");
+        yield return (() => Pad(JoyButton.DpadDown), () => FocusText == "Play solo", 0.5, "D-pad down goes back");
+        yield return (() => Press(Key.Up), () => FocusText == "Update to v9.9.9", 0.5, "Up again");
+        yield return (() => Press(Key.Up), () => Focus?.Name == "AccountButton", 0.5, "Up from the update entry reaches the account button");
+        yield return (() => { GameSettings.Current.ReduceMotion = false; Title.OfferUpdate(null); Title.OnShown(); },
+            () => _wait >= SlidOver && FocusText == "Play solo", SlidOver + 0.5, "the title as it was");
+        yield return (() => GetWindow().Size = size, () => true, 1, "the window as it was");
+    }
+
+    private TitleScreen Title => (TitleScreen)_shell.Top!;
+
+    /// <summary>The column's buttons one under the other, the last one clear of the footer. Logs where they are.</summary>
+    private string _laidOut = "";
+
+    private bool TitleLaidOut(string when)
+    {
+        var solo = Title.FindChildren("*", nameof(Button), true, false).OfType<Button>().First(b => b.Text == "Play solo");
+        var buttons = solo.GetParent().GetChildren().OfType<Button>().Where(b => b.Visible).ToList();
+        var footer = Title.GetNode<Control>("Footer").GetGlobalRect();
+        var up = solo.FindValidFocusNeighbor(Side.Top);
+        string at = ($"[menucheck] update entry {when}: window {GetViewport().GetVisibleRect().Size}, footer top {footer.Position.Y:0}, "
+            + $"Up from Play solo finds {up?.Name} \"{(up as Button)?.Text}\"; "
+            + string.Join(", ", buttons.Select(b => $"{b.Text} {b.GetGlobalRect().Position.Y:0}..{b.GetGlobalRect().End.Y:0}")));
+        if (at != _laidOut) GD.Print(_laidOut = at);
+        bool apart = buttons.Zip(buttons.Skip(1)).All(p => p.First.GetGlobalRect().End.Y <= p.Second.GetGlobalRect().Position.Y);
+        return apart && buttons[^1].GetGlobalRect().End.Y <= footer.Position.Y;
+    }
 
     // --- Realistic+ on trial (#2940) ---
 
