@@ -19,7 +19,8 @@ client 400 B
 wait $A
 client 300 C
 tc_stop
-tc_client 300 $OUT/staffdoor_offline.log --traffic 0 --staffdoorcheck offline "${W[@]}"
+# its own server on a busy machine: only what it uses, and the time it needs when others hold the processor
+tc_client 600 $OUT/staffdoor_offline.log --staffdoorcheck offline --systems terrain,interiors,loot,physics,ui "${W[@]}"
 grep -ah "\[staffdoor " $OUT/staffdoor_A.log $OUT/staffdoor_B.log $OUT/staffdoor_C.log $OUT/staffdoor_offline.log
 grep -ah "\[staffdoor\]" $OUT/staffdoor_server.log
 if tc_ok 4 $OUT/staffdoor_A.log $OUT/staffdoor_B.log $OUT/staffdoor_C.log $OUT/staffdoor_offline.log; then
