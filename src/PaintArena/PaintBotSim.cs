@@ -36,7 +36,11 @@ public partial class PaintBotSim : Node
     private long _idle, _squadTicks, _matchTicks;
     private int _from;
     private string _worstWhat = "";
-    private int _gc0;
+    private int _gc0, _gcSeen0, _gcSeen1, _gcSeen2, _stalls;
+    private readonly Process _self = Process.GetCurrentProcess();
+    private TimeSpan _cpuAt, _pauseAt;
+    /// <summary>A frame this long is told with what the process did in it: a CPU time near the wall time is our own work, far below it the PC's.</summary>
+    private const double StallMs = 250;
 
     // the totals
     private int _winsA, _winsB, _draws, _winsFirst, _winsSecond, _bots;
@@ -55,6 +59,7 @@ public partial class PaintBotSim : Node
         sim._started = CmdArgs.Int("--paintsimfrom") ?? 0;
         sim._total += sim._started;
         sim._from = sim._started;
+        PaintNav.Of(ArenaLayout.ById("dorfplatz")!);   // a simulation waits for the waypoints: its bots move from the first tick, run after run the same
         return sim;
     }
 
@@ -82,6 +87,13 @@ public partial class PaintBotSim : Node
         long now = Stopwatch.GetTimestamp();
         // a whole frame of the server with the bots in it (fixed fps, no wait between frames)
         double ms = _tickAt == 0 ? 0 : (now - _tickAt) * 1000.0 / Stopwatch.Frequency;
+        var cpu = _self.TotalProcessorTime;
+        var pause = GC.GetTotalPauseDuration();
+        int gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2);
+        if (ms >= StallMs && _runs.Count > 0 && _stalls++ < 60)
+            GD.Print($"[paintsim] stall: {F(ms, "F0")} ms wall, {F((cpu - _cpuAt).TotalMilliseconds, "F0")} ms cpu (all threads), {F((pause - _pauseAt).TotalMilliseconds, "F0")} ms GC pause, "
+                + $"gen0/1/2 {gc0 - _gcSeen0}/{gc1 - _gcSeen1}/{gc2 - _gcSeen2}, {_runs[0].Match.State.Phase} at {F(_runs[0].Match.State.PlayingAt - BotDirector.Clock, "F0")} s");
+        (_cpuAt, _pauseAt, _gcSeen0, _gcSeen1, _gcSeen2) = (cpu, pause, gc0, gc1, gc2);
         if (_tickAt != 0 && _runs.Count > 0)
         {
             _tickMs += ms;
@@ -166,6 +178,7 @@ public partial class PaintBotSim : Node
             + $"with nobody {F(_idleMs / Math.Max(1, _idle), "F2")} ms");
         double per_ = 1000.0 / Stopwatch.Frequency / Math.Max(1, _ticks);
         GD.Print($"[paintsim] of a frame: match rules and shots {F(_matchTicks * per_, "F2")} ms, squad feed {F(_squadTicks * per_, "F2")} ms, bots' keys {F(PaintSquad.ControlTicks * per_, "F2")} ms, thinking {F(PaintSquad.ThinkTicks * per_, "F2")} ms");
+        GD.Print($"[paintsim] {_stalls} frames of {F(StallMs, "F0")} ms or more; GC paused {F(GC.GetTotalPauseDuration().TotalSeconds)} s in all, gen0/1/2 {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
         GD.Print($"[paintsim] bots left: {BotDirector.Instance?.Count ?? -1}; RESULT: ok");
         GetTree().CreateTimer(0.5).Timeout += () => GetTree().Quit(0);
     }
