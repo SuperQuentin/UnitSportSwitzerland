@@ -184,15 +184,20 @@ public partial class CootProbe : Node
             Check(!_birds.TunePlaying, "the tune has faded out");
         }
 
-        // a shot ends the next raft's dance
+        await Gate(player, raft + Vector3.Back * 14f, Stand, east);
+        // the player's own zoom on a solo, with a mouse that is never quite still, at 10 and 20 m, in both views
         var second = raft + Vector3.Back * 14f;
-        foreach (var b in _birds.Birds.ToList()) { b.Node.QueueFree(); _birds.Remove(b); }
-        await Stand(beach, east - 0.45f);
-        Check(_birds.SpawnRaft(second, 5) && await Until(() => Dancers().Count == 5, 3), $"a second raft dances ({Dancers().Count})");
-        dancers = Dancers();
-        if (dancers.Count > 0) await Zoom(player, dancers[0], Stand, east);
+        foreach (var (far, thirdPerson, then) in new[] { (10f, true, "keys"), (20f, false, "turn"), (10f, false, "focus"), (20f, true, "turn") })
+        {
+            foreach (var b in _birds.Birds.ToList()) { b.Node.QueueFree(); _birds.Remove(b); }
+            await Stand(beach, east - 0.45f);
+            Check(_birds.SpawnRaft(second, 5) && await Until(() => Dancers().Count == 5, 3), $"a raft dances for the zoom ({Dancers().Count})");
+            if (Dancers().Count > 0) await Zoom(player, Dancers()[0], Stand, east, far, thirdPerson, then);
+        }
+        // a shot ends the next raft's dance
+        var dancers2 = Dancers();
         _birds.Shoot(player.GlobalPosition + Vector3.Up * 1.6f, Vector3.Up, player);
-        Check(dancers.Count > 0 && dancers.All(b => !b.Dancing && b.State == Bird.Mode.Flying), "a shot ends it and they all fly");
+        Check(dancers2.Count > 0 && dancers2.All(b => !b.Dancing && b.State == Bird.Mode.Flying), "a shot ends it and they all fly");
 
         // bolder than swimmers, but not to be walked into
         var third = raft + Vector3.Forward * 14f;
@@ -282,68 +287,137 @@ public partial class CootProbe : Node
         cam.QueueFree();
     }
 
-    /// <summary>
-    /// The player's own view, 20 m from a raft, looking 20 degrees to the side of it: it narrows on the solo and the
-    /// drawn view turns to the soloist, the look itself unmoved; a key press gives both back and it does not come again.
-    /// </summary>
-    private async Task Zoom(FootPlayer player, Bird dancer, Func<Vector3, float, Task> stand, float east)
+    private MouseHand _hand = null!;
+    private void Shake() => _hand.Shake();
+
+    private async Task Press(Key key)
     {
-        await stand(dancer.DanceCentre + Vector3.Left * 20f, east + 0.35f);
+        foreach (bool pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed });
+            await Frame();
+        }
+    }
+
+    /// <summary>
+    /// Looking at a raft as one does, from 6 to 44 m, in both views, level or down at the water (pitch -0.35 to 0.1): its
+    /// middle is in the zoom's gate. What the real camera arm gives, not a sum.
+    /// </summary>
+    private async Task Gate(FootPlayer player, Vector3 centre, Func<Vector3, float, Task> stand, float east)
+    {
+        var cam = player.Camera;
+        cam.MakeCurrent();
+        if (World.WaterField.TryLevelAt(centre, out float level)) centre.Y = level + 0.08f;
+        foreach (bool thirdPerson in new[] { true, false })
+        {
+            player.ProbeThirdPerson = thirdPerson;
+            foreach (float far in new[] { 6f, 10f, 20f, 44f })
+            {
+                await stand(centre + Vector3.Left * far, east);
+                float low = 90f, high = -90f, across = 0f;
+                bool framed = true;
+                foreach (float pitch in new[] { -0.35f, -0.2f, -0.1f, 0f, 0.1f })
+                {
+                    player.LookPitch = pitch;
+                    await Wait(0.3);
+                    var at = cam.GlobalTransform.AffineInverse() * centre;
+                    float up = Mathf.RadToDeg(Mathf.Atan2(at.Y, -at.Z));
+                    (low, high) = (Mathf.Min(low, up), Mathf.Max(high, up));
+                    across = Mathf.Max(across, Mathf.Abs(Mathf.RadToDeg(Mathf.Atan2(at.X, -at.Z))));
+                    framed &= SoloZoom.Framed(at.X, at.Y, at.Z);
+                }
+                Check(framed, $"{far:F0} m, {(thirdPerson ? "third" : "first")} person: looked at normally it is in the gate ({low:F1} to {high:F1} deg up, {across:F1} across)");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The player's own view, <paramref name="far"/> metres from a raft's middle, with the mouse captured and never still:
+    /// it narrows on the solo and the drawn view stays on the ring. Then <paramref name="then"/>: "keys" (modifiers leave
+    /// it, a late key press ends it for good), "turn" (a deliberate turn ends it, calm brings it back) or "focus" (the
+    /// mouse let go for a moment, and back).
+    /// </summary>
+    private async Task Zoom(FootPlayer player, Bird dancer, Func<Vector3, float, Task> stand, float east, float far, bool thirdPerson, string then)
+    {
+        string run = $"{far:F0} m, {(thirdPerson ? "third" : "first")} person";
+        player.ProbeThirdPerson = thirdPerson;
+        await stand(dancer.DanceCentre + Vector3.Left * far, east);
         double began = dancer.DanceStart;
         float Age() => (float)(Net.ClockSync.SimNow - began);
         var cam = player.Camera;
         cam.MakeCurrent();
         var soloist = Dancers().First(b => b.DanceIndex == b.DanceSoloist);
-        await Until(() => Age() >= CootDance.SoloStart - 0.6f, 45);
-        var look = new Vector2(player.LookYaw, player.LookPitch);
-        bool Unmoved() => new Vector2(player.LookYaw, player.LookPitch) == look;
-        Check(Mathf.Abs(cam.Fov - FootPlayer.BaseFov) < 0.05f && _birds.SoloTurn == Vector2.Zero,
-            $"20 m off, before the solo: the player's own view ({cam.Fov:F1} deg)");
+        await Until(() => Age() >= CootDance.SoloStart - 1f, 45);
+        // the path a person's mouse takes: captured (a test's window keeps the mode and never takes the real pointer)
+        if (!MouseCapture.TestWindow) { Check(false, "a test's window, for the captured mouse"); return; }
+        var was = (MouseCapture.Disabled, MouseCapture.Mode);
+        (MouseCapture.Disabled, MouseCapture.Mode) = (false, Input.MouseModeEnum.Captured);
+        Check(Mathf.Abs(cam.Fov - FootPlayer.BaseFov) < 0.05f, $"{run}, before the solo: the player's own view ({cam.Fov:F1} deg)");
         var hidden = new List<CanvasLayer>();
-        bool filming = _shots != null && DisplayServer.GetName() != "headless";
+        bool filming = then == "keys" && _shots != null && DisplayServer.GetName() != "headless";
         if (filming)
         {
             hidden = GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>().Where(l => l.Visible).ToList();
             foreach (var l in hidden) l.Visible = false;
             ClipRecorder.Film(GetTree(), "coot-zoom");
         }
-        await View("zoom_before");
+        if (then == "keys") await View("zoom_before");
+        var look = new Vector2(player.LookYaw, player.LookPitch);
+        var off = cam.GlobalTransform.AffineInverse() * (dancer.DanceCentre + Vector3.Up * 0.08f);
+        GD.Print($"[coots] {run}: the ring's middle is {Mathf.RadToDeg(Mathf.Atan2(off.X, -off.Z)):F1} deg across, {Mathf.RadToDeg(Mathf.Atan2(off.Y, -off.Z)):F1} up");
+        _hand = new MouseHand(this);
+        GetTree().ProcessFrame += Shake;
 
         float narrow = FootPlayer.BaseFov * SoloZoom.Narrow;
-        Check(await Until(() => cam.Fov < narrow + 0.3f, 6), $"the solo narrows it ({cam.Fov:F1} deg)");
-        // the soloist in the drawn frame (16:9), and no nearer its edge than half way
-        void Framed(string view)
+        Check(await Until(() => cam.Fov < narrow + 0.3f, 6), $"{run}: the solo narrows it with the mouse never still ({cam.Fov:F1} deg at {Age():F1} s)");
+        float wide = 0f, astray = 0f, moved = 0f;
+        await Until(() =>
         {
-            var at = _birds.DrawnView(cam).AffineInverse() * soloist.Node.GlobalPosition;
-            float high = Mathf.Tan(Mathf.DegToRad(cam.Fov) / 2f);
-            float x = at.X / -at.Z / (high * 16f / 9f), y = at.Y / -at.Z / high;
-            Check(at.Z < 0f && Mathf.Abs(x) < 0.5f && Mathf.Abs(y) < 0.5f && Unmoved(),
-                $"{view}: the soloist is in the zoomed frame ({x:F2}, {y:F2}), the view turned {Mathf.RadToDeg(_birds.SoloTurn.X):F0} deg, the look unmoved");
-        }
-        await Until(() => Age() >= CootDance.SoloStart + 3.3f, 8);   // mid-pirouette
-        bool Held() => (cam.CullMask & Items.HeldItemVisual.ViewmodelLayer) != 0;
-        Check(!Held(), "what is held is out of the zoomed view");
-        bool third = player.ProbeThirdPerson;
-        Framed(third ? "third person" : "first person");
-        await View("zoom_full");
-        player.ProbeThirdPerson = !third;
-        for (int i = 0; i < 4; i++) await Frame();
-        Framed(third ? "first person" : "third person");
-        await View("zoom_full_other");
-        player.ProbeThirdPerson = third;
-        for (int i = 0; i < 4; i++) await Frame();
+            wide = Mathf.Max(wide, cam.Fov);
+            var view = _birds.DrawnView(cam);
+            astray = Mathf.Max(astray, Mathf.RadToDeg((-view.Basis.Z).AngleTo(dancer.DanceCentre + Vector3.Up * 0.08f - view.Origin)));
+            moved = Mathf.Max(moved, new Vector2(Mathf.AngleDifference(look.X, player.LookYaw), player.LookPitch - look.Y).Length());
+            return Age() >= CootDance.SoloStart + 3.3f;
+        }, 8);
+        Check(wide < narrow + 0.3f && astray < 1.5f && moved > 0.01f && moved < Mathf.DegToRad(6f),
+            $"{run}: held, the drawn view on the ring (off by {astray:F2} deg) while the look moves {Mathf.RadToDeg(moved):F1} deg");
+        if (then == "keys") await View("zoom_full");
+        if (then == "focus") await View("zoom_full_other");
 
-        await Until(() => Age() >= CootDance.SoloStart + 4.5f, 8);   // held a little, for the film
-        foreach (bool pressed in new[] { true, false })
+        if (then == "keys")
         {
-            Input.ParseInputEvent(new InputEventKey { Keycode = Key.F24, PhysicalKeycode = Key.F24, Pressed = pressed });
-            await Frame();
+            await Press(Key.Shift);
+            await Press(Key.Alt);   // a tap frees the cursor (CursorToggle)
+            bool freed = CursorToggle.Free;
+            await Wait(0.3);
+            Check(freed && cam.Fov < narrow + 0.3f, $"{run}: Alt's free cursor leaves it ({cam.Fov:F1} deg)");
+            await Press(Key.Alt);
+            await Press(Key.Ctrl);
+            await Press(Key.Meta);
+            await Wait(0.3);
+            Check(cam.Fov < narrow + 0.3f, $"{run}: Shift, Alt, Ctrl and Meta leave it ({cam.Fov:F1} deg)");
+            await Until(() => Age() >= CootDance.SoloStart + 5.3f, 8);
+            await Press(Key.F24);
+            Check(await Until(() => cam.Fov > FootPlayer.BaseFov - 1f, 2.5), $"{run}: a key press ends it ({cam.Fov:F1} deg)");
+            await Wait(0.3);
+            Check(cam.Fov > FootPlayer.BaseFov - 1f, $"{run}: and with under 3 s of solo left it stays so");
         }
-        bool Back() => Mathf.Abs(cam.Fov - FootPlayer.BaseFov) < 0.05f && _birds.SoloTurn == Vector2.Zero
-            && _birds.DrawnView(cam) == cam.GetCameraTransform();
-        Check(await Until(() => Back() && Held(), 3) && Unmoved(), $"a key press ends it, the view and the direction the player's own again ({cam.Fov:F1} deg)");
-        await Wait(0.5);
-        Check(Age() < CootDance.SoloEnd && Back() && dancer.Dancing, "and it stays so for the rest of the solo, the dance going on");
+        else
+        {
+            GetTree().ProcessFrame -= Shake;
+            if (then == "turn") _hand.Move(new Vector2(110f, 0f));   // 14 degrees
+            else MouseCapture.Mode = Input.MouseModeEnum.Visible;
+            Check(await Until(() => cam.Fov > narrow + 3f, 1), $"{run}: {(then == "turn" ? "a deliberate turn" : "the mouse let go")} ends it ({cam.Fov:F1} deg)");
+            if (then == "focus") MouseCapture.Mode = Input.MouseModeEnum.Captured;
+            _hand = new MouseHand(this);   // from where the look is now
+            GetTree().ProcessFrame += Shake;
+            Check(await Until(() => cam.Fov < 30f, CootDance.SoloEnd - Age()), $"{run}: calm again, it comes back ({cam.Fov:F1} deg at {Age():F1} s)");
+        }
+        await Until(() => Age() >= CootDance.SoloEnd + 0.1f, 8);
+        Check(await Until(() => Mathf.Abs(cam.Fov - FootPlayer.BaseFov) < 0.05f && _birds.SoloTurn == Vector2.Zero, 3) && _birds.DrawnView(cam) == cam.GetCameraTransform(),
+            $"{run}: after the solo the view and the direction are the player's own again ({cam.Fov:F1} deg)");
+        GetTree().ProcessFrame -= Shake;
+        (MouseCapture.Disabled, MouseCapture.Mode) = was;
         if (!filming) return;
         ClipRecorder.Cut();
         foreach (var l in hidden) l.Visible = true;
@@ -393,5 +467,33 @@ public partial class CootProbe : Node
         foreach (var l in layers) l.Visible = true;
         was?.MakeCurrent();
         cam.QueueFree();
+    }
+}
+
+/// <summary>
+/// A hand on a mouse, through the game's own input: <see cref="Shake"/> each frame gives a few counts back and forth and
+/// a slow sway, never more than about 4 degrees from where it began.
+/// </summary>
+internal sealed class MouseHand
+{
+    private readonly Node _node;
+    private int _frame;
+    private Vector2 _at;
+
+    public MouseHand(Node node) => _node = node;
+
+    public void Shake()
+    {
+        _frame++;
+        var at = new Vector2(24f * Mathf.Sin(_frame * 0.05f) + (_frame % 2 == 0 ? 3f : 0f), 12f * Mathf.Sin(_frame * 0.037f) + (_frame % 4 < 2 ? 2f : 0f));
+        Move(at - _at);
+        _at = at;
+    }
+
+    public void Move(Vector2 by)
+    {
+        // a parsed event is a window's: a window of another size than the game's scales it, which a hand's counts are not
+        by *= _node.GetTree().Root.GetFinalTransform().Scale;
+        Input.ParseInputEvent(new InputEventMouseMotion { Relative = by, ScreenRelative = by });
     }
 }

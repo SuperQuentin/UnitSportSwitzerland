@@ -54,7 +54,8 @@ public partial class BirdNetProbe : ChatProbe
 
         if (CmdArgs.Has("--birdcoots"))
         {
-            if (_role == "A") await CootsA(Me!, life); else await CootsB(Me!, life);
+            if (CmdArgs.Has("--cootzoom")) await CootsZoom(Me!, life);
+            else if (_role == "A") await CootsA(Me!, life); else await CootsB(Me!, life);
             await Finish(1.0);
             return;
         }
@@ -345,6 +346,49 @@ public partial class BirdNetProbe : ChatProbe
         Say("fired");
         Expect(dancers.Count > 0 && await Until(() => dancers.All(b => !b.Dancing && b.State == Bird.Mode.Flying), 5), "the shot ends the dance and they fly");
         await Heard("B", "done", 20);
+    }
+
+    /// <summary>
+    /// <c>--cootzoom</c>, one client as a person plays (windowed, third person): 10 m from the server's dancing raft, the
+    /// mouse captured and never still, the zoom comes on the solo; a picture of it.
+    /// </summary>
+    private async Task CootsZoom(FootPlayer me, BirdLife life)
+    {
+        await Beach(me, life, 0f, east: false);
+        Expect(await Until(() => life.Birds.Count(b => b.Species.Name == "Eurasian Coot" && b.State == Bird.Mode.Swimming) >= 3, 40), "the raft swims off the beach");
+        me.LookYaw = -Mathf.Pi * 0.5f;
+        Expect(await Until(() => Dancers(life).Count >= 3, 6), $"looking at them, they dance ({Dancers(life).Count})");
+        var centre = Dancers(life)[0].DanceCentre;
+        double began = Dancers(life)[0].DanceStart;
+        float Age() => (float)(Net.ClockSync.SimNow - began);
+        var at = centre + Vector3.Left * 10f;
+        at.Y = life.Ground(at) + 0.5f;
+        me.LeaveInterior(at, 0f);
+        me.Velocity = Vector3.Zero;
+        me.LookYaw = -Mathf.Pi * 0.5f;
+        me.LookPitch = -0.15f;
+        // the captured mouse a person has; this window is a test's, which never takes the real pointer
+        if (!MouseCapture.TestWindow) { Fail("a test's window, for the captured mouse"); return; }
+        (MouseCapture.Disabled, MouseCapture.Mode) = (false, Input.MouseModeEnum.Captured);
+        var hand = new MouseHand(this);
+        void Shake() => hand.Shake();
+        await Until(() => Age() >= CootDance.SoloStart - 1f, 45);
+        GetTree().ProcessFrame += Shake;
+        var look = me.LookYaw;
+        float narrow = FootPlayer.BaseFov * SoloZoom.Narrow;
+        Expect(me.Camera.Fov > FootPlayer.BaseFov - 1f, $"before the solo: the player's own view ({me.Camera.Fov:F1} deg)");
+        Expect(await Until(() => me.Camera.Fov < narrow + 0.3f, 7), $"the solo narrows it, the mouse never still ({me.Camera.Fov:F1} deg at {Age():F1} s)");
+        await Until(() => Age() >= CootDance.SoloStart + 3.5f, 8);
+        Expect(me.Camera.Fov < narrow + 0.3f && Mathf.Abs(Mathf.AngleDifference(look, me.LookYaw)) > 0.005f,
+            $"held, the look moving ({Mathf.RadToDeg(Mathf.AngleDifference(look, me.LookYaw)):F1} deg off where it began)");
+        if (DisplayServer.GetName() != "headless")
+        {
+            await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            var path = ProjectSettings.GlobalizePath("res://test_output/birdnet_cootzoom.png");
+            GetViewport().GetTexture().GetImage().SavePng(path);
+        }
+        Expect(await Until(() => me.Camera.Fov > FootPlayer.BaseFov - 0.05f, 10), $"after the solo the player's own view again ({me.Camera.Fov:F1} deg)");
+        GetTree().ProcessFrame -= Shake;
     }
 
     private async Task CootsB(FootPlayer me, BirdLife life)

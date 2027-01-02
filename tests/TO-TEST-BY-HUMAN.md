@@ -18,8 +18,11 @@ On a real lake with coots (or `--world fixture --chunks fixture:lake`), on foot 
 - [ ] A real-size region (Léman, Zurichsee): natural flocks are tight enough to count as a raft, and the ring stays off piers, boats and the shore
 - [ ] Two players on a real server: both see the same moves at the same moment
 - [ ] Watch from the shore to the end → about 30 s in one coot dances alone in the middle (shuffle, double spin, a run on the water, a bow), facing you: readable at 20 m? The tune brightens with it
-- [ ] Stand still on the shore about 20 m off and keep looking through the solo → the view closes in gently and opens again after it: the view closes in about 3.6 times and turns towards the soloist: does it feel kind, or does it take the view from you? Right strength and speed, in first and third person? With something in your hand (first person) it goes and comes back without looking odd; name tags or prompts on screen then do not jar
-- [ ] During the zoom touch the stick, a key or a button → it lets go at once, your own view and direction come back without a jump, and it stays out; a worn pad's drift does not end it
+- [ ] With your own mouse, third person, watch a raft from about 10 m and from 20 m, looking at it as you normally would → when one dances alone the view closes in (about 3.6 times) and stays while your hand just rests on the mouse; it opens again after
+- [ ] Does it feel kind, or does it take the view from you? Right strength and speed, in first and third person? With something in your hand (first person) it goes and comes back without looking odd
+- [ ] Turn away on purpose (a little more than a nudge) → it lets go without a jump and the turn is yours; look back and stay still → it comes back after a second or so. Not sticky?
+- [ ] Walk, jump, press a key or click → it lets go at once; Alt (free cursor), Shift alone or alt-tabbing and back do not lose it for the rest of the solo
+- [ ] A pad: right stick nudges leave it, a real turn ends it
 - [ ] VR: watch a solo → nothing about the view changes
 
 ## Swiss restaurants, cafés and bars on the new map ([#3236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3236))

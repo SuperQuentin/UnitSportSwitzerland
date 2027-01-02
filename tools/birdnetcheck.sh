@@ -23,6 +23,15 @@ if [ -n "${SWARM:-}" ]; then
         --connect 127.0.0.1:$PORT --cache "$OUT/birdnet_cache_swarm" --seconds 400 &
     _tc_servers+=($!)   # stopped at exit, with the server
 fi
+# ZOOM=1 (with COOTS=1): one client only, the zoom on the solo with the mouse never still (--cootzoom)
+if [ -n "${ZOOM:-}" ]; then
+    EXTRA="$EXTRA --cootzoom"
+    client A
+    tc_stop
+    grep -h "\[birdnet\|\[birds\] \(solo\|no zoom\)" "$OUT/birdnet_A.log"
+    if tc_ok 1 "$OUT/birdnet_A.log"; then echo "[cootzoomcheck] RESULT: ok"; exit 0; fi
+    echo "[cootzoomcheck] RESULT: FAILED (see $OUT/birdnet_*.log)"; exit 1
+fi
 client A & A=$!
 client B & B=$!
 wait $A $B
