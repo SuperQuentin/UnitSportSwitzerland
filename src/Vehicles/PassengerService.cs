@@ -160,6 +160,7 @@ public partial class PassengerService : Node
         seat = 0;
         if (peer == host || RideOf(peer) != null) return "You are already aboard.";
         var (me, them) = (Player(peer), Player(host));
+        if (me != null && them is { InBox: true, RidingAlong: false }) return ShareBox(peer, me, host, them, out seat);
         if (me == null || them == null || them.Ride == RideKind.OnFoot || them.RidingAlong) return "Nobody is driving that.";
         if (me.Ride != RideKind.OnFoot) return "Get off first.";
         var vehicle = CarSetups.Ride(them.Ride, them.CarSetupId, them.TuningBits) ?? Rideable.Create(them.Ride);
@@ -189,6 +190,26 @@ public partial class PassengerService : Node
         ride.Riders.Add((peer, seat));
         _byRider[peer] = ride;
         GD.Print($"[passengers] {peer} takes seat {seat} in {host}'s {them.Ride} ({ride.Riders.Count} aboard)");
+        return null;
+    }
+
+    /// <summary>
+    /// Server: <paramref name="peer"/> gets under <paramref name="host"/>'s standing cardboard box (#3294) as its one
+    /// rider (seat 1), or why not. It is carried like any rider, and leaves the same way.
+    /// </summary>
+    private string? ShareBox(long peer, FootPlayer me, long host, FootPlayer them, out int seat)
+    {
+        seat = 0;
+        if (me.Ride != RideKind.OnFoot || me.InBox || me.Down != 0) return "Not now.";
+        if (them.BoxMoving) return "It is moving.";
+        if (me.GlobalPosition.DistanceTo(them.GlobalPosition) > Items.CardboardBoxRules.ShareReach + 1f) return "Too far from it.";
+        var ride = _byHost.GetValueOrDefault(host);
+        if (ride?.Riders.Count > 0) return "It is full.";
+        if (ride == null) _byHost[host] = ride = new Ride { Host = host };
+        seat = 1;
+        ride.Riders.Add((peer, seat));
+        _byRider[peer] = ride;
+        GD.Print($"[passengers] {peer} gets under {host}'s box");
         return null;
     }
 

@@ -270,6 +270,8 @@ public partial class ItemController : Node
         }
 
         player.HeldItemId = player.PhoneState != 0 ? 0 : (int)_inventory.HeldId;
+        // under the box only while it is what one holds (#3294): another slot, holstered, dropped or the phone takes it off
+        if (player.Boxed && (_inventory.HeldId != ItemId.CardboardBox || _inventory.Holstered || player.PhoneState != 0)) player.LeaveBox();
         // a radio plays in the hand too, and on the back once put away: everyone near hears what
         // the stack's data says (#168, #261); one not in the hand is drawn on the back
         int radio = _inventory.RadioSlot();
@@ -549,7 +551,7 @@ public partial class ItemController : Node
         }
 
         // being used or aimed, a throw, a cast, a phone, a menu: the clock restarts (no item type is exempt)
-        bool busy = !usable || !GameSettings.Current.AutoHolster || _inventory.Holstered || _inventory.Held.IsEmpty
+        bool busy = !usable || player.Boxed || !GameSettings.Current.AutoHolster || _inventory.Holstered || _inventory.Held.IsEmpty
                     || _inventory.InMatch || _useBusy || _planting || _throw.Active || _aimingScope || _aimingPhoto
                     || _ui.IsOpen || _ui.WheelOpen || _photoUi.Blocking || UiFocus.TextEntryActive || player.PhoneState != 0
                     || _fishing.State != UnitSport.Items.Fishing.FishingRod.Phase.Idle
@@ -670,6 +672,7 @@ public partial class ItemController : Node
         player ??= UsablePlayer;
         var stack = _inventory[slot];
         if (player == null || stack.IsEmpty || ItemDefs.Get(stack.Id) is not { } def) return;
+        if (player.Boxed && def.Use != ItemUse.Box) { _ui.Toast("Not from under the box."); return; }   // #3294
 
         switch (def.Use)
         {
@@ -896,6 +899,15 @@ public partial class ItemController : Node
                 ItemEvents.Instance?.Send(ItemEventKind.Smoke, at, aim);
                 break;
             }
+
+            case ItemUse.Box:
+                if (slot != _inventory.Selected) _ui.Toast("Put the box in your hand to get under it.");
+                else
+                {
+                    DrawHeld(player);   // from a holstered slot too, else the frame after takes it off again
+                    if (player.ToggleBox() is { } noBox) _ui.Toast(noBox);
+                }
+                break;
 
             case ItemUse.Fish:
                 // only from the hand: the pack panel's Use has nothing to cast with (#493)

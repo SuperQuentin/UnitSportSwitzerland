@@ -363,3 +363,4 @@ work (#437, #438); 8 fixed by #435.
 | Shooting range: hold the breath, start the series | `sprint` Shift / L3, `jump` Space / A | new: L3, A | keep |
 | Shooting range (#2499): choose a Swiss programme; start it, the next string or stage | `range_programme` G / X, `jump` Space / A | new: the left X through `XrPad`, A; the commands, the clock and the result sheet are on the HUD panel | keep |
 | Shooting range (#2498): click the sights left / right / up / down (the hits move one ring) | `sight_left/right/up/down` the arrow keys / the D-pad | new: the right stick, all four ways, through `XrPad` while a lane is held (the snap turn is off there; `RangeSession.Held`) | read the monitor in the hand, turn the sight's drum by hand (`gap`) |
+| cardboard box (#3294): get under / out, share a friend's | Use item (LMB / RT), Jump comes out, E / X at a friend's box | Use, jump and interact through `XrPad` | the same; lowering the box over your head by hand later |

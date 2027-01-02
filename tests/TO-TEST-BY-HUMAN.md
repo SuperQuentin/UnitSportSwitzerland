@@ -13,6 +13,14 @@ Format: `- [ ] what to do → what should happen` under the feature's heading, w
 - [ ] On real terrain walk or ride up to a real pass or summit: it starts near the top, not halfway and not at a bump on the flat; try a long walk in the valley too
 - [ ] The level beside the game's sounds, and the title's place, size and time (also on a phone and in the headset)
 
+## Cardboard box ([#3294](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3294))
+
+- [ ] With two people: hide and creep past each other; is 15 m / 4 s for the "!" fun, and is the sting right by ear?
+- [ ] From inside (first person): can you see enough through the slot, also looking up and down?
+- [ ] Pad and VR: use (pad button, VR trigger) gets in and out, jump comes out; in VR the box does not clip the head
+- [ ] Parcel post on a real region: the board at a station while boxed shows half fares and you arrive still boxed
+- [ ] Two under one box: E beside a standing box, walk around, leave with E or Jump
+
 ## Swiss restaurants, cafés and bars on the new map ([#3236](https://github.com/SuperQuentin/UnitSportSwitzerland/issues/3236))
 
 On the leaves (`--frame earth`), at Pâquis in Geneva (`--at 2500205,1118560`) and at Carouge (`--at 2499830,1115690`):

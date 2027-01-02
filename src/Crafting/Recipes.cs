@@ -73,6 +73,7 @@ public static class Recipes
         // ---- by hand ----
         Hands(ItemId.Bandage, 2, I(ItemId.Cloth, 2)),
         Hands(ItemId.Rope, 1, I(ItemId.Cloth, 3)),
+        Hands(ItemId.CardboardBox, 1, I(ItemId.Cloth, 2), I(ItemId.Rope)),
         Hands(ItemId.DuctTape, 1, I(ItemId.Cloth), I(ItemId.Plastic, 2)),
         Hands(ItemId.SandBag, 1, I(ItemId.Cloth), I(ItemId.Stone, 3)),
         Hands(ItemId.Campfire, 1, I(ItemId.Firewood, 5), I(ItemId.Stone, 4)),

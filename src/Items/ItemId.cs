@@ -313,6 +313,10 @@ public enum ItemId
     // ---- the punk stage look (#2555, Avatar.Garments): double hoops (ears), the rose sweatshirt (top), PVC trousers (bottom) ----
     DoubleHoops = 670, RoseSweatshirt = 671, PvcTrousers = 672,
 
+    // ---- the cardboard box (#3294, docs/notes/items/cardboard-box.md; 680 is its own) ----
+    /// <summary>A cardboard box to hide under (<see cref="ItemUse.Box"/>).</summary>
+    CardboardBox = 680,
+
     // ---- the sky balloon (#3293, docs/notes/items/sky-balloon.md) ----
     /// <summary>Use ties it to the player in front, else to yourself (<see cref="Balloons"/>).</summary>
     SkyBalloon = 681,
@@ -447,6 +451,8 @@ public enum ItemUse
     Read,
     /// <summary>Use opens it: a gift that turns into what it holds (<see cref="ItemId.BirthdayGift"/>, #1423).</summary>
     Open,
+    /// <summary>Use gets under it, Use again (or Jump) comes out (<see cref="ItemId.CardboardBox"/>, #3294); it is not used up.</summary>
+    Box,
     /// <summary>Use ties the sky balloon to the player in front, else to yourself (#3293, <see cref="Balloons"/>).</summary>
     Balloon,
 }
