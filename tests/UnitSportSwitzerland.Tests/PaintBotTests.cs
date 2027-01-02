@@ -102,6 +102,35 @@ public class PaintBotTests
     private static readonly PaintNav Nav = PaintNav.Of(Layout);
 
     [Fact]
+    public void The_indexed_paint_lookup_answers_as_a_scan_of_every_panel()
+    {
+        var grid = new PaintGrid(Layout);
+        var rng = new Random(2590);
+        var b = Layout.Bounds.Grow(1f);
+        int found = 0;
+        for (int i = 0; i < 6000; i++)
+        {
+            var at = b.Position + new Vector3(rng.NextSingle() * b.Size.X, rng.NextSingle() * 4f, rng.NextSingle() * b.Size.Z);
+            var normal = (i % 3) switch { 0 => Vector3.Up, 1 => Vector3.Right, _ => Vector3.Forward };
+            float reach = i % 2 == 0 ? 0.3f : 0.5f;
+            int expected = -1;
+            float best = reach;
+            for (int p = 0; p < grid.Panels.Count; p++)
+            {
+                var panel = grid.Panels[p];
+                if (panel.Normal.Normalized().Dot(normal) < 0.5f) continue;
+                float dist = MathF.Abs(panel.Project(at, out float u, out float v));
+                if (dist >= best || u < 0 || v < 0 || u >= panel.SizeU || v >= panel.SizeV) continue;
+                (best, expected) = (dist, p);
+            }
+            grid.Near(at, normal, reach, out int got);
+            Assert.Equal(expected, got);
+            if (got >= 0) found++;
+        }
+        Assert.True(found > 300, $"only {found} places had a panel");
+    }
+
+    [Fact]
     public void Every_waypoint_is_reached_from_both_spawns_and_leads_back_to_both_teams_ground()
     {
         Assert.InRange(Nav.Count, 800, 2500);
