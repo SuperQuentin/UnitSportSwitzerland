@@ -145,7 +145,7 @@ internal static class PlayerProbes
         if (Interiors.SiteUpperNetProbe.Role != null) w.Add(new Interiors.SiteUpperNetProbe(w.Items, w.Origin));
         if (Loot.LockSyncProbe.Role != null) w.Add(new Loot.LockSyncProbe(w.Items, w.Origin));
         if (Interiors.LiftSyncProbe.Role != null) w.Add(new Interiors.LiftSyncProbe(w.Items, w.Origin));
-        if (Interiors.StaffDoorProbe.Role != null) w.Add(new Interiors.StaffDoorProbe(w.Items, w.Origin));
+        if (Interiors.StaffDoorProbe.Role != null) w.Add(new Interiors.StaffDoorProbe(w.Items, w.Origin, w.ToggleMode));
         if (Interiors.HallCarProbe.Role != null) w.Add(new Interiors.HallCarProbe(w.Items, w.Origin));
         if (Loot.BankProbe.Role != null) w.Add(new Loot.BankProbe(w.Items, w.Origin));
         if (Net.IdsNetProbe.Role != null) w.Add(new Net.IdsNetProbe(w.Items));

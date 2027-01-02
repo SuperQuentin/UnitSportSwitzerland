@@ -22,9 +22,13 @@ public partial class StaffDoorProbe : ChatProbe
 
     private readonly WorldOrigin _origin;
 
-    public StaffDoorProbe(ItemController items, WorldOrigin origin) : base(items, "staffdoor", "SD", "staffdoor_") => _origin = origin;
+    private readonly Action? _toggleMode;
 
-    public StaffDoorProbe() : this(null!, null!) { }
+    /// <param name="toggleMode">T: off the fly camera, which a game without a server starts on.</param>
+    public StaffDoorProbe(ItemController items, WorldOrigin origin, Action? toggleMode) : base(items, "staffdoor", "SD", "staffdoor_") =>
+        (_origin, _toggleMode) = (origin, toggleMode);
+
+    public StaffDoorProbe() : this(null!, null!, null) { }
 
     protected override bool EchoSay => false;
 
@@ -35,7 +39,12 @@ public partial class StaffDoorProbe : ChatProbe
     {
         _role = Role ?? "A";
         bool alone = _role == "OFFLINE";
-        if (alone) { if (!await Until(() => Me is { } p && p.IsOnFloor(), 120)) { Fail("no player on the ground"); return; } }
+        if (alone)
+        {
+            await Seconds(0.5);
+            _toggleMode?.Invoke();
+            if (!await Until(() => Me is { } p && p.IsOnFloor(), 120)) { Fail("no player on the ground"); return; }
+        }
         else if (!await Joined(120)) return;
         var me = Me!;
         var interiors = InteriorManager.Instance!;
