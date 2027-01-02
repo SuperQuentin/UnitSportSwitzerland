@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Human review</title>
+<style>
+:root { color-scheme: light dark; --bg:#f4f4f1; --panel:#fff; --text:#1d1f23; --dim:#5d626b; --line:#d6d6d0; --amber:#9a6400; --amberbg:#fff0c8; --good:#1c7a38; --bad:#b3261e; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141519; --panel:#1d1f25; --text:#e9eaee; --dim:#a2a7b2; --line:#33363f; --amber:#fab81a; --amberbg:#3a2f10; --good:#6fd48c; --bad:#ff8a80; } }
+* { box-sizing: border-box; }
+body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:320px 1fr; height:100vh; }
+:focus-visible { outline:3px solid var(--amber); outline-offset:1px; }
+aside { border-right:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; padding:12px; gap:8px; }
+main { overflow:auto; padding:24px clamp(16px,4vw,56px); }
+button, input, select, textarea { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:5px 10px; }
+button { cursor:pointer; }
+button.primary { background:var(--amberbg); border-color:var(--amber); font-weight:600; }
+button:disabled { opacity:.45; cursor:default; }
+kbd { font:12px ui-monospace, monospace; border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:4px; color:var(--dim); }
+code { font:0.9em ui-monospace, monospace; background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 4px; overflow-wrap:anywhere; }
+a { color:var(--amber); }
+.dim { color:var(--dim); }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#sections { overflow:auto; flex:1; margin:0; padding:0; list-style:none; border-top:1px solid var(--line); }
+#sections button { width:100%; text-align:left; border:0; border-radius:6px; display:flex; gap:8px; justify-content:space-between; font-size:13px; }
+#sections .current button { background:var(--amberbg); }
+progress { width:100%; accent-color:var(--amber); }
+article { max-width:900px; }
+h1 { font-size:20px; margin:0 0 4px; }
+.tag { border:1px solid var(--line); border-radius:99px; padding:0 8px; font-size:12px; color:var(--dim); }
+.context { color:var(--dim); border-left:3px solid var(--line); padding-left:12px; margin:12px 0; }
+.do { font-size:21px; margin:20px 0 10px; }
+.expect { font-size:21px; margin:10px 0 20px; background:var(--amberbg); border-radius:10px; padding:10px 14px; }
+.launch { display:flex; gap:8px; margin:6px 0; }
+.launch input { flex:1; font:13px ui-monospace, monospace; }
+textarea { width:100%; min-height:56px; resize:vertical; margin:12px 0 8px; }
+.pass { border-color:var(--good); color:var(--good); } .fail { border-color:var(--bad); color:var(--bad); }
+.state { font-weight:600; }
+pre { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; max-height:280px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+#msg { color:var(--bad); white-space:pre-wrap; }
+dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; }
+@media (max-width:800px) { body { grid-template-columns:1fr; height:auto; } aside { max-height:50vh; } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="row"><progress id="bar" max="1" value="0" aria-label="Progress"></progress><span id="counts" class="dim"></span></div>
+  <input id="search" type="search" placeholder="Search ( / )" aria-label="Search">
+  <div id="setups" class="row"></div>
+  <div class="row">
+    <label>Show <select id="status"><option value="todo">to do</option><option value="later">later</option><option value="fail">failed</option><option value="pass">passed</option><option value="obsolete">no longer relevant</option><option value="all">all</option></select></label>
+    <label><input type="checkbox" id="group"> group by launch</label>
+  </div>
+  <ul id="sections"></ul>
+  <label class="dim">Always add these flags <input id="always" style="width:100%" placeholder="--chunks D:/.../terrain_chunks"></label>
+  <div class="row"><button id="apply">Apply to the list...</button><button id="help">Help<kbd>?</kbd></button></div>
+</aside>
+<main>
+  <div id="msg" role="alert"></div>
+  <article id="card"></article>
+  <hr>
+  <div class="row">
+    <span id="game" class="dim" role="status">No game started.</span>
+    <button id="stop">Stop game</button><button id="rebuild">Rebuild</button>
+    <label><input type="checkbox" id="showlog"> show log</label>
+  </div>
+  <pre id="log" hidden></pre>
+</main>
+<dialog id="keys">
+  <h1>Keys</h1>
+  <p><kbd>P</kbd> pass &nbsp; <kbd>F</kbd> fail: type what happened, <kbd>Enter</kbd> saves &nbsp; <kbd>L</kbd> later<br>
+  <kbd>X</kbd> no longer relevant &nbsp; <kbd>U</kbd> undo &nbsp; <kbd>G</kbd> launch the first command<br>
+  <kbd>J</kbd> next &nbsp; <kbd>K</kbd> previous &nbsp; <kbd>/</kbd> search &nbsp; <kbd>Esc</kbd> leave a field</p>
+  <p class="dim">Verdicts are saved at once. The list file changes only with "Apply to the list".</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const SETUPS = ['PC alone', 'pad', 'vr', 'phone', 'second player'];
+const saved = JSON.parse(localStorage.getItem('review') || '{}');
+const ui = { setups: saved.setups || ['PC alone'], status: saved.status || 'todo', search: saved.search || '', group: !!saved.group, current: saved.current || null };
+let D = { points: [], verdicts: {} }, visible = [], busy = false, gameTimer = null;
+
+// every list text goes in as text, never as HTML
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  e.append(...kids.filter(k => k !== null && k !== undefined && k !== ''));
+  return e;
+}
+function rich(text) {
+  return text.split(/(`[^`]+`)/).map(part => {
+    if (!/^`[^`]+`$/.test(part)) return part.replaceAll('**', '');
+    const code = part.slice(1, -1), out = el('span', null, el('code', { textContent: code }));
+    if (/^\/[A-Za-z]/.test(code)) out.append(el('button', { textContent: 'copy', title: 'Copy the command', onclick: e => { navigator.clipboard.writeText(code); e.target.textContent = 'copied'; } }));
+    return out;
+  });
+}
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw Object.assign(new Error(data.error), { status: r.status });
+  return data;
+}
+const fail = e => { $('msg').textContent = e.message; };
+
+const verdict = p => D.verdicts[p.id];
+const status = p => verdict(p) ? verdict(p).verdict : p.failed ? 'fail' : 'todo';
+const setupsOf = p => p.setups.length ? p.setups : ['PC alone'];
+const NAMES = { todo: 'to do', pass: 'passed', fail: 'failed', later: 'later', obsolete: 'no longer relevant' };
+
+function matches(p) {
+  if (ui.search) {
+    const hay = (p.heading + ' ' + p.do + ' ' + p.expect + ' ' + p.intro + ' ' + p.sub).toLowerCase();
+    if (!ui.search.toLowerCase().split(/\s+/).every(w => hay.includes(w))) return false;
+  }
+  return setupsOf(p).some(s => ui.setups.includes(s)) && (ui.status === 'all' || status(p) === ui.status);
+}
+function ordered() {
+  if (!ui.group) return D.points;
+  const groups = new Map();
+  for (const p of D.points) {
+    const key = p.launches[0] || '';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  }
+  return [...groups.values()].flat();
+}
+function remember() { localStorage.setItem('review', JSON.stringify(ui)); }
+
+// the filtered points, keeping the current one on screen even once it has a verdict that filters it out
+function filter() { visible = ordered().filter(matches); }
+function currentPoint() { return D.points.find(p => p.id === ui.current); }
+
+function go(point) { ui.current = point ? point.id : null; $('msg').textContent = ''; remember(); render(); }
+function step(by) {
+  if (!visible.length) return;
+  const all = ordered(), at = all.indexOf(currentPoint());
+  let i = visible.indexOf(currentPoint());
+  if (i < 0) {    // the current one left the filter: go on from its place
+    i = visible.findIndex(p => all.indexOf(p) > at);
+    if (i < 0) i = visible.length; if (by < 0) i -= 1; by = 0;
+  }
+  go(visible[Math.max(0, Math.min(visible.length - 1, i + by))]);
+}
+
+async function judge(ids, v, note) {
+  if (busy) return;
+  busy = true;
+  try {
+    const { changed } = await api('/api/verdict', { ids, verdict: v, note: note || '' });
+    for (const [id, record] of Object.entries(changed)) if (record) D.verdicts[id] = record; else delete D.verdicts[id];
+    const was = currentPoint(), all = ordered(), at = all.indexOf(was);
+    filter();
+    const next = visible.find(p => all.indexOf(p) > at) || visible[0];
+    if (ids.includes(ui.current)) go(next || was); else render();
+    $('msg').textContent = '';
+  } catch (e) { fail(e); } finally { busy = false; }
+}
+async function undo() {
+  try {
+    const { changed } = await api('/api/undo', {});
+    const ids = Object.keys(changed);
+    if (!ids.length) { $('msg').textContent = 'Nothing to undo.'; return; }
+    for (const [id, old] of Object.entries(changed)) if (old) D.verdicts[id] = old; else delete D.verdicts[id];
+    filter();
+    go(D.points.find(p => p.id === ids[0]));
+  } catch (e) { fail(e); }
+}
+function act(v) {
+  const p = currentPoint(), note = $('note');
+  if (!p || busy) return;    // the note stays in its box until the last verdict is saved
+  if (v === 'fail' && !note.value.trim()) { note.focus(); note.placeholder = 'What happened? Enter saves the fail.'; return; }
+  const text = note.value;
+  note.blur();
+  judge([p.id], v, text);
+}
+function bulk(v) {
+  const p = currentPoint();
+  const mine = D.points.filter(q => q.section === p.section);
+  const ids = mine.filter(q => matches(q) && ['todo', 'later'].includes(status(q))).map(q => q.id);
+  const left = mine.filter(q => ['todo', 'later'].includes(status(q))).length - ids.length;
+  if (!ids.length) { $('msg').textContent = 'No point of this section is open in this view.'; return; }
+  if (confirm(`Mark ${ids.length} point(s) of "${p.title}" as ${NAMES[v]}?` + (left ? `\n${left} open point(s) hidden by the filters stay as they are.` : ''))) judge(ids, v);
+}
+async function launch(flags, replace) {
+  try { showGame(await api('/api/launch', { flags, replace })); $('msg').textContent = ''; }
+  catch (e) {
+    if (e.status === 409) { if (confirm('A game started here is still running. Close it and start this one?')) launch(flags, true); }
+    else fail(e);
+  }
+}
+function showGame(g) {
+  $('game').textContent = g.building ? 'Building...' : g.running ? 'Game running: ' + g.flags : 'No game running.';
+  $('stop').disabled = !g.running && !g.building;
+  if (g.error) $('msg').textContent = g.error;
+  if ($('showlog').checked) { $('log').textContent = g.log || $('log').textContent; }
+  clearTimeout(gameTimer);
+  if (g.building || g.running) gameTimer = setTimeout(pollGame, 1500);
+}
+function pollGame() { api('/api/game?log=' + ($('showlog').checked ? 1 : 0)).then(showGame).catch(fail); }
+
+function issueUrl(p, note) {
+  const body = `**Point** (tests/TO-TEST-BY-HUMAN.md, "${p.heading}")\n\n${p.do}\n\n**Expected**: ${p.expect || '(not said)'}\n\n**What happened**: ${note}\n\n` +
+    p.launches.map(l => 'Launch: `' + l + '`\n').join('') + p.links.map(l => l.url + '\n').join('');
+  return D.repo + '/issues/new?title=' + encodeURIComponent('Playtest fail: ' + p.title).slice(0, 300) + '&body=' + encodeURIComponent(body.slice(0, 2000));
+}
+
+function renderCard() {
+  const p = currentPoint(), card = $('card');
+  // F pressed and typing started while the last verdict was still being saved: the text follows to the new card
+  const typing = document.activeElement && document.activeElement.id === 'note' ? document.activeElement.value : null;
+  card.replaceChildren();
+  if (!p) { card.append(el('h1', { textContent: 'Nothing left in this view.' }), el('p', { className: 'dim', textContent: 'Change the filters on the left.' })); return; }
+  const v = verdict(p), i = visible.indexOf(p);
+  card.append(
+    el('h1', { textContent: p.title }),
+    el('div', { className: 'row dim' },
+      el('span', { textContent: i < 0 ? 'outside the filters' : `${i + 1} of ${visible.length}` }),
+      ...setupsOf(p).map(s => el('span', { className: 'tag', textContent: s })),
+      ...p.links.filter(l => l.url.startsWith('https://') || l.url.startsWith('http://')).map(l => el('a', { href: l.url, textContent: l.label, target: '_blank', rel: 'noreferrer' }))));
+  for (const c of [p.intro, p.sub]) if (c) card.append(el('div', { className: 'context' }, ...rich(c)));
+  card.append(el('div', { className: 'do' }, ...rich(p.do)));
+  if (p.expect) card.append(el('div', { className: 'expect' }, '→ ', ...rich(p.expect)));
+  p.launches.forEach((flags, n) => {
+    const field = el('input', { value: flags, ariaLabel: 'Launch flags' });
+    field.addEventListener('keydown', e => { if (e.key === 'Enter') launch(field.value); });
+    card.append(el('div', { className: 'launch' }, el('button', { id: n ? '' : 'go', className: 'primary', onclick: () => launch(field.value) }, 'Launch', n ? '' : el('kbd', { textContent: 'G' })), field));
+  });
+  if (!p.launches.length) card.append(el('div', { className: 'launch' }, el('button', { id: 'go', onclick: () => launch('') }, 'Launch without flags', el('kbd', { textContent: 'G' }))));
+  if (v || p.failed) {
+    const line = v ? `${NAMES[v.verdict]} by ${v.who} on ${v.when.slice(0, 10)}${v.note ? ': ' + v.note : ''}` : `failed on ${p.failed.date}: ${p.failed.note}`;
+    const row = el('div', { className: 'row' }, el('span', { className: 'state ' + status(p), textContent: line }));
+    if (v) row.append(el('button', { textContent: 'Clear verdict', onclick: () => judge([p.id], null) }));
+    if (status(p) === 'fail' && D.repo) row.append(el('a', { href: issueUrl(p, v ? v.note : p.failed.note), textContent: 'Open issue', target: '_blank', rel: 'noreferrer' }));
+    card.append(row);
+  }
+  const note = el('textarea', { id: 'note', value: v ? v.note : '', placeholder: 'Note (needed for a fail)', ariaLabel: 'Note' });
+  note.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); act('fail'); } });
+  const b = (text, key, cls, fn) => el('button', { className: cls, onclick: fn }, text, key ? el('kbd', { textContent: key }) : '');
+  card.append(note,
+    el('div', { className: 'row' }, b('Pass', 'P', 'pass', () => act('pass')), b('Fail', 'F', 'fail', () => act('fail')), b('Later', 'L', '', () => act('later')),
+      b('No longer relevant', 'X', '', () => act('obsolete')), b('Undo', 'U', '', undo), b('Previous', 'K', '', () => step(-1)), b('Next', 'J', '', () => step(1))),
+    el('div', { className: 'row', style: 'margin-top:10px' }, el('span', { className: 'dim', textContent: 'Whole section:' }), b('Pass all', '', '', () => bulk('pass')), b('All no longer relevant', '', '', () => bulk('obsolete'))));
+  if (typing !== null) { note.value = typing; note.focus(); }
+}
+function renderSide() {
+  const open = new Map();
+  for (const p of visible) {
+    if (!open.has(p.section)) open.set(p.section, { title: p.title, n: 0, first: p });
+    open.get(p.section).n++;
+  }
+  const cur = currentPoint(), list = $('sections');
+  list.replaceChildren(...[...open].sort((a, b) => a[0] - b[0]).map(([n, s]) => el('li', { className: cur && cur.section === n ? 'current' : '' },
+    el('button', { onclick: () => go(s.first) }, el('span', { textContent: s.title }), el('span', { className: 'dim', textContent: s.n })))));
+  const now = list.querySelector('.current');
+  if (now) now.scrollIntoView({ block: 'nearest' });
+  const done = D.points.filter(p => !['todo', 'later'].includes(status(p))).length;
+  $('bar').value = D.points.length ? done / D.points.length : 0;
+  const today = Object.values(D.verdicts).filter(v => v.verdict !== 'later' && v.when.slice(0, 10) === D.today).length;
+  $('counts').textContent = `${done} of ${D.points.length} done, ${today} today, ${visible.length} in view`;
+}
+function render() { renderCard(); renderSide(); }
+
+function refilter() {
+  filter(); remember();
+  if (!visible.includes(currentPoint())) go(visible[0]); else render();
+}
+async function load() {
+  D = await api('/api/data');
+  $('always').value = D.always;
+  filter();
+  if (!currentPoint()) ui.current = visible.length ? visible[0].id : null;
+  render();
+}
+
+for (const name of SETUPS) {
+  const box = el('input', { type: 'checkbox', checked: ui.setups.includes(name) });
+  box.onchange = () => { ui.setups = box.checked ? [...ui.setups, name] : ui.setups.filter(s => s !== name); refilter(); };
+  $('setups').append(el('label', null, box, ' ' + name));
+}
+$('search').value = ui.search; $('status').value = ui.status; $('group').checked = ui.group;
+$('search').oninput = e => { ui.search = e.target.value; refilter(); };
+$('status').onchange = e => { ui.status = e.target.value; refilter(); e.target.blur(); };
+$('group').onchange = e => { ui.group = e.target.checked; refilter(); e.target.blur(); };
+$('always').onchange = e => api('/api/always', { always: e.target.value }).catch(fail);
+$('help').onclick = () => $('keys').showModal();
+$('stop').onclick = () => api('/api/stop', {}).then(showGame).catch(fail);
+$('rebuild').onclick = () => { $('msg').textContent = ''; api('/api/build', {}).then(showGame).catch(fail); };
+$('showlog').onchange = e => { $('log').hidden = !e.target.checked; pollGame(); };
+$('apply').onclick = async () => {
+  try {
+    const c = await api('/api/apply', { dry: true });
+    if (!c.removed && !c.failed) { $('msg').textContent = 'Nothing to apply.'; return; }
+    if (!confirm(`Change tests/TO-TEST-BY-HUMAN.md?\n\nRemove ${c.removed} point(s) and ${c.headings} empty heading(s), mark ${c.failed} point(s) as failed.\n\nSame as: tools/human-review.sh apply\nNothing is committed.`)) return;
+    await api('/api/apply', {});
+    await load();
+    $('msg').textContent = 'Applied. Check the diff, then commit it yourself.';
+  } catch (e) { fail(e); }
+};
+document.addEventListener('keydown', e => {
+  const t = e.target, typing = t.matches('textarea, select, input:not([type=checkbox])');
+  if (e.key === 'Escape' && typing) { t.blur(); return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || $('keys').open) return;
+  const key = e.key.toLowerCase();
+  const verdicts = { p: 'pass', f: 'fail', l: 'later', x: 'obsolete' };
+  if (e.repeat && key !== 'j' && key !== 'k') return;
+  if (verdicts[key]) act(verdicts[key]);
+  else if (key === 'u') undo();
+  else if (key === 'g' && $('go')) $('go').click();
+  else if (key === 'j') step(1);
+  else if (key === 'k') step(-1);
+  else if (key === '/') $('search').focus();
+  else if (key === '?') $('keys').showModal();
+  else return;
+  e.preventDefault();
+});
+load().then(pollGame).catch(fail);
+</script>
+</body>
+</html>
