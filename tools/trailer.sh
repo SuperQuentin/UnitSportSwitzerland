@@ -14,6 +14,9 @@
 # defaults: the published region D:/UnitSportSwitzerland/terrain_chunks_cube/regions/london, what players get,
 # and E:/UnitSportSwitzerland/ontario/terrain_chunks).
 #
+# SCRIPT=<file.json> instead of FILM (#3571, docs/notes/trailer/film-scripts.md): an explainer described as data, filmed like
+# the Workshop's episodes (the film's name is the script's); a script that does not check prints its problems and fails.
+#
 #   tools/trailer.sh preview [shots]   play in a window, each shot with its part of the song
 #   tools/trailer.sh stills  [shots]   first, middle and last frame of each shot as PNGs (at --fixed-fps 30, as render)
 #   tools/trailer.sh render  [shots]   film the shots (1920x1080, 30 fps, frame-exact) and cut them
@@ -71,23 +74,11 @@ FILM=${FILM:-story}
 # the explainer films (#3123, the Workshop): vertical, a silent clock for a song, a set under the ground and no terrain
 explainer=
 case $FILM in workshop|solar) explainer=1 ;; esac
+[ -n "${SCRIPT:-}" ] && explainer=1
 [ -n "$explainer" ] && SIZE=${SIZE:-1080x1920}
 SIZE=${SIZE:-1920x1080}
 main="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 TRAILERS=${TRAILERS:-$main/test_output/trailer}
-films=$TRAILERS/$FILM
-scratch=test_output/trailer/$FILM
-mkdir -p "$films" "$scratch"
-case $FILM in
-  drognens) title="I Got a Stick Feat James Gavins" ;;
-  fondue) title="Hep Cats" ;;
-  tourist) title="Mighty Like Us" ;;
-  invasion) title="Space 1990" ;;
-  workshop|solar) title="Workshop silence" ;;
-  *) title="Voxel Revolution" ;;
-esac
-song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
-
 # the chunks a terrain_location.json points at ({"chunks": "..."}), empty without one
 located() {
   [ -f "$1" ] && sed -n 's/.*"chunks"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1
@@ -113,6 +104,36 @@ case $CHUNKS in
   fixture:*) ;;
   *) [ "$FILM" = london ] || [ -f "$CHUNKS/manifest.json" ] || echo "warning: no manifest.json in $CHUNKS: the director will find no real tiles" >&2 ;;
 esac
+
+# a script's film is named by the script, checked by the game before anything is made under that name
+script=
+scripted=()
+if [ -n "${SCRIPT:-}" ]; then
+  [ -f "$SCRIPT" ] || { echo "no script $SCRIPT" >&2; exit 2; }
+  script=$(cd "$(dirname "$SCRIPT")" && pwd)/$(basename "$SCRIPT")
+  command -v cygpath > /dev/null && script=$(cygpath -m "$script")
+  scripted=(--trailer-script "$script" --chunks "$CHUNKS")
+  checked=$("$GODOT" --headless --path . -- --trailer-script-check "$script" --chunks "$CHUNKS" 2>&1 || true)
+  FILM=$(echo "$checked" | sed -n 's/^{"ok":true,"name":"\([a-z0-9-]*\)".*/\1/p' | head -1)
+  if [ -z "$FILM" ]; then
+    echo "$checked" | grep -E '^\{|\[script\]' >&2 || echo "$checked" | tail -20 >&2
+    echo "[script] RESULT: FAILED"
+    exit 1
+  fi
+fi
+films=$TRAILERS/$FILM
+scratch=test_output/trailer/$FILM
+mkdir -p "$films" "$scratch"
+case $FILM in
+  drognens) title="I Got a Stick Feat James Gavins" ;;
+  fondue) title="Hep Cats" ;;
+  tourist) title="Mighty Like Us" ;;
+  invasion) title="Space 1990" ;;
+  workshop|solar) title="Workshop silence" ;;
+  *) title="Voxel Revolution" ;;
+esac
+[ -n "$script" ] && title="Workshop silence"
+song=$TRAILERS/$(echo "$title" | tr 'A-Z ' 'a-z_').mp3
 
 [ "$FILM" = london ] && [ ! -f "$LEAVES/cube_manifest.json" ] && echo "warning: no cube_manifest.json in $LEAVES: no London leaves" >&2
 
@@ -175,6 +196,7 @@ extra=()
 engine=()
 [ -n "${GODOT_ARGS:-}" ] && read -r -a engine <<< "$GODOT_ARGS"
 game=(--chunks "$CHUNKS" --title "trailer $mode $shots" --trailer "$shots" --trailer-film "$FILM" --trailer-size "$SIZE" "${pins[@]}" ${film[@]+"${film[@]}"} ${log[@]+"${log[@]}"} ${extra[@]+"${extra[@]}"})
+[ -n "$script" ] && game+=(--trailer-script "$script")
 # the recorded voice (#3123), when `voice` has made one
 [ -f "$films/voice/manifest.json" ] && game+=(--trailer-voice "$(cd "$films/voice" && pwd)")
 # TEST_FRAME=earth|flat (#1710, as tools/test.sh passes it): the film in that frame
@@ -228,7 +250,7 @@ cut_film() {
     chain="volume=${gain}dB"
     # an episode (#3123) whose peaks would hold it under -16 LUFS: the full gain through a look-ahead limiter at -2.5 dBFS
     # (the AAC encode adds to the peaks), then a second pass for what the limiter took
-    if [ "$FILM" = solar ] && [ "$want" != "$gain" ]; then
+    if { [ "$FILM" = solar ] || [ -n "$script" ]; } && [ "$want" != "$gain" ]; then
       local limit="alimiter=limit=0.75:attack=5:release=60:level=disabled:latency=1" short
       short=$(ffmpeg -hide_banner -nostats -i "$out/shots/mix.wav" -af "volume=${want}dB,$limit,ebur128" -f null - 2>&1 |
         awk '/Summary:/ { s = 1 } s && $1 == "I:" { printf "%.2f", -16 - $2 }')
@@ -290,7 +312,7 @@ subtitle_tracks() {
   local inputs=() meta=() log
   rm -f "$out/$FILM".*.srt
   # the RESULT line decides, not Godot's exit code (docs/notes/general/headless-exit-139.md)
-  log=$("$GODOT" --headless --path . -- --trailer-subtitles "$out" --trailer-film "$FILM" 2>&1 || true)
+  log=$("$GODOT" --headless --path . -- --trailer-subtitles "$out" --trailer-film "$FILM" ${scripted[@]+"${scripted[@]}"} 2>&1 || true)
   echo "$log" | grep '\[subtitles\]' || true
   if ! echo "$log" | grep -q 'RESULT: ok'; then
     echo "no subtitles for this cut" >&2
@@ -364,7 +386,7 @@ case $mode in
     cut_film "$out"
     ;;
   voice)
-    log=$("$GODOT" --headless --path . -- --trailer-voice-lines "$scratch/voice_lines.json" --trailer-film "$FILM" 2>&1 || true)
+    log=$("$GODOT" --headless --path . -- --trailer-voice-lines "$scratch/voice_lines.json" --trailer-film "$FILM" ${scripted[@]+"${scripted[@]}"} 2>&1 || true)
     echo "$log" | grep '\[subtitles\]' || true
     echo "$log" | grep -q 'RESULT: ok' || { echo "no spoken lines in the $FILM film" >&2; exit 1; }
     python=${VOICE_PYTHON:-$HOME/.cache/supertonic/venv/Scripts/python.exe}
@@ -373,7 +395,7 @@ case $mode in
     "$python" tools/trailer-voice.py "$scratch/voice_lines.json" "$films/voice"
     ;;
   lines)
-    "$GODOT" --headless --path . -- --trailer-lines --trailer-film "$FILM" 2>&1 | grep '\[subtitles\]' || true
+    "$GODOT" --headless --path . -- --trailer-lines --trailer-film "$FILM" ${scripted[@]+"${scripted[@]}"} 2>&1 | grep '\[subtitles\]' || true
     ;;
   cut)
     version=${VERSION:-$(newest)}
@@ -381,7 +403,7 @@ case $mode in
     cut_film "$films/v$version"
     ;;
   *)
-    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|workshop|solar] tools/trailer.sh preview|stills|render [shots] | cut | lines | voice" >&2
+    echo "usage: [FILM=story|showcase|drognens|fondue|tourist|invasion|bubbles|ufo|workshop|solar] tools/trailer.sh preview|stills|render [shots] | cut | lines | voice (or SCRIPT=<file.json> instead of FILM)" >&2
     exit 2
     ;;
 esac

@@ -117,6 +117,13 @@ public partial class Main : Node
 		}
 
 #if TRAILER
+		// a film script (#3571): checked before any world is built; --trailer-script-check only prints
+		if (UnitSport.Trailer.ScriptFilm.FromCommandLine() is { } refused)
+		{
+			GetTree().Quit(refused);
+			return;
+		}
+
 		// the films' subtitle files (#862): no world, a file job for tools/trailer.sh
 		if (UnitSport.Trailer.SubtitleCut.Requested)
 		{

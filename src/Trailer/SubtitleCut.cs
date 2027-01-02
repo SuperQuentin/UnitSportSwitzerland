@@ -26,7 +26,7 @@ public partial class SubtitleCut : Node
 {
     public static bool Requested => CmdArgs.Has("--trailer-subtitles") || CmdArgs.Has("--trailer-lines") || CmdArgs.Has("--trailer-voice-lines");
 
-    private static string Film => CmdArgs.Value("--trailer-film") ?? "story";
+    private static string Film => TrailerDirector.FilmName;
 
     /// <summary>The film's translations file, in the project's <c>docs/trailer/</c>.</summary>
     public static string TranslationsPath => ProjectSettings.GlobalizePath($"res://docs/trailer/{Film}.subtitles.json");
